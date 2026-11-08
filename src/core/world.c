@@ -24,7 +24,9 @@ write_tile(const rlk_wg_ctx_t *ctx, const void *data, rlk_tile_t *out) {
     pirr_tile_vals_t *v = &d->vals[(size_t)ctx->wy * (size_t)d->w + (size_t)ctx->wx];
     v->altitude    = alt * 1200.0f;                                  /* m */
     v->humidity    = hum;
-    v->temperature = 18.0f - 22.0f * ((float)ctx->wy / (float)d->h)
+    /* Latitude from absolute world Y: values stay a pure function of
+     * (seed, wx, wy), independent of any map or chunk size. */
+    v->temperature = 18.0f - 22.0f * ((float)ctx->wy / 512.0f)
                    + (tmpn - 0.5f) * 4.0f;                             /* deg C */
     /* Sampled FBM fields are in [0,1) by construction (rlk/wg.h field-range
      * contract), and hum*(1-0.5*alt) stays in [0,1) too: no clamp needed. */
@@ -43,7 +45,7 @@ pirr_world_init(pirr_world_t *w, uint64_t seed,
     *w = (pirr_world_t){0};
     w->seed = seed;
     w->vals = vals_buf;
-    w->writer = (pirr_world_writer_t){ .vals = vals_buf, .w = PIRR_WORLD_W, .h = PIRR_WORLD_H };
+    w->writer = (pirr_world_writer_t){ .vals = vals_buf, .w = PIRR_WORLD_W };
 
     rlk_wg_t *wg = &w->wg;
     wg->seed = seed;

@@ -4,7 +4,9 @@
 /* Test world: a single fixed-size map generated from the seed by
  * the rlk worldgen pipeline. Continuous tile values live in a caller-owned
  * side grid over the same lattice (rlk's prescribed extension point for
- * dense per-tile game data); the rlk tile carries the classified type. */
+ * dense per-tile game data); the rlk tile carries the classified type.
+ * Every tile value is a pure function of (seed, wx, wy): the same world
+ * tile has the same values in any map or chunk containing it. */
 
 #include <stdint.h>
 
@@ -40,7 +42,7 @@ typedef struct {
  * same per-tile pass that writes the rlk tile. */
 typedef struct {
     pirr_tile_vals_t *vals;
-    int w, h;
+    int w;
 } pirr_world_writer_t;
 
 typedef struct {

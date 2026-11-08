@@ -14,3 +14,8 @@
   sibling .seed and the final hash compared to the sibling .hash; a
   mismatch fails the build. `make replay SEED=.. JOURNAL=..` is only the
   manual inspection tool (full report); the oracle is `make test`.
+- Tile values: each tile carries a closed vector of continuous values
+  (altitude in m, humidity 0-1, temperature in degC, fertility 0-1,
+  cover 0-1) in a caller-owned side grid; the rlk tile carries the
+  classified type. Every value is a pure function of (seed, wx, wy): the
+  same world tile has the same values in any map or chunk containing it.

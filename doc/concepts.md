@@ -7,7 +7,15 @@
   tiles and tile values (`pirr_sim_hash`). Same seed + same journal = same
   hash; a hash that changes is a mechanics change, never silent.
 - Golden replay: a committed (seed, journal, hash) triple under
-  test/golden/; `make replay` must reproduce the reference hash.
+  test/golden/; `make replay` must reproduce the reference hash. Because
+  core worldgen is IEEE-exact (no transcendental libm calls, no FMA
+  contraction), the reference hash reproduces on any conforming machine:
+  this is the cross-machine reproducibility check.
+- Tile values: the closed per-tile vector of continuous values (altitude
+  in m, humidity 0-1, temperature in degC, fertility 0-1, cover 0-1).
+  Pure function of (seed, wx, wy), so a tile has the same values in any
+  chunk containing it; biome and surface material are derived from these
+  values, never painted by hand.
 - Devlog entry: a dated, numbered note in devlog/ telling what the game can
   now do, with facts and screenshots. It is not a test: the non-regression
   oracle is `test/golden/` (see doc/devlog.md).
