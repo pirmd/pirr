@@ -1,0 +1,45 @@
+#ifndef PIRR_ACTION_H
+#define PIRR_ACTION_H
+
+/* Action log (journal) format, version 1.
+ *
+ * A journal is a text file: first line is the magic "pirr-journal v1",
+ * then one action per line. Blank lines and lines starting with '#' are
+ * ignored. Actions:
+ *   move N | move E | move S | move W    one tile, costs one turn
+ *   wait                                 costs one turn, no movement
+ *
+ * Bumping the format (new action, changed semantics) requires a version
+ * bump and regeneration of the golden replays in the same commit.
+ */
+
+#include <stdint.h>
+
+#define PIRR_JOURNAL_MAGIC "pirr-journal v1"
+
+typedef enum {
+    PIRR_ACT_NONE = 0,   /* no game action: the zero value, so a zero-init
+                           pirr_action_t is NONE. Input events with no game
+                           mapping; never in journals; pirr_sim_apply
+                           ignores it (no clock advance) */
+    PIRR_ACT_MOVE = 1,
+    PIRR_ACT_WAIT = 2,
+} pirr_act_kind_t;
+
+typedef struct {
+    uint8_t kind;   /* pirr_act_kind_t */
+    int8_t  dx;     /* PIRR_ACT_MOVE only */
+    int8_t  dy;
+} pirr_action_t;
+
+#define PIRR_ACTION_WAIT ((pirr_action_t){ .kind = PIRR_ACT_WAIT, .dx = 0, .dy = 0 })
+#define PIRR_ACTION_NONE ((pirr_action_t){ .kind = PIRR_ACT_NONE, .dx = 0, .dy = 0 })
+
+/* Check a journal header line: 1 if it carries the v1 magic, else 0. */
+int pirr_action_check_header(const char *line);
+
+/* Parse one journal line into out.
+ * Returns 1 on action, 0 on blank/comment line, -1 on malformed line. */
+int pirr_action_parse(const char *line, pirr_action_t *out);
+
+#endif /* PIRR_ACTION_H */

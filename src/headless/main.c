@@ -1,0 +1,182 @@
+/* headless - deterministic CLI over the pirr core (no rendering).
+ *
+ * Usage:
+ *   headless --seed N --journal file [--steps K] [--report-json out.json] [--hash-only]
+ *
+ * Exit codes: 0 ok, 2 usage error, 3 journal error.
+ * --hash-only prints only the final 16-hex-digit state hash (for scripts).
+ */
+
+#include <inttypes.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pirr.h"
+
+#define MAX_ACTIONS (1 << 20)
+#define CHECKPOINT_EVERY 64
+
+static rlk_tile_t     tile_buf[PIRR_WORLD_W * PIRR_WORLD_H];
+static pirr_tile_vals_t vals_buf[PIRR_WORLD_W * PIRR_WORLD_H];
+
+static void
+usage(const char *prog) {
+    fprintf(stderr,
+            "usage: %s --seed N --journal file [--steps K]"
+            " [--report-json out.json] [--hash-only]\n", prog);
+}
+
+static int
+entities_inside_world(const pirr_sim_t *sim) {
+    for (int i = 0; i < sim->ents.n; i++) {
+        const rlk_entity_t *e = &sim->ents.ents[i];
+        if (!rlk_tilemap_get(&sim->world.tm, e->x, e->y))
+            return 0;
+    }
+    return 1;
+}
+
+int
+main(int argc, char **argv) {
+    /* Program name in messages: basename of argv[0]. */
+    const char *slash = strrchr(argv[0], '/');
+    const char *prog = slash ? slash + 1 : argv[0];
+
+    uint64_t seed = 0;
+    const char *journal_path = NULL;
+    const char *report_path = NULL;
+    long steps = -1;   /* -1 = all */
+    int hash_only = 0;
+    int have_seed = 0;
+
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+            seed = strtoull(argv[++i], NULL, 0);
+            have_seed = 1;
+        } else if (strcmp(argv[i], "--journal") == 0 && i + 1 < argc) {
+            journal_path = argv[++i];
+        } else if (strcmp(argv[i], "--steps") == 0 && i + 1 < argc) {
+            steps = strtol(argv[++i], NULL, 0);
+        } else if (strcmp(argv[i], "--report-json") == 0 && i + 1 < argc) {
+            report_path = argv[++i];
+        } else if (strcmp(argv[i], "--hash-only") == 0) {
+            hash_only = 1;
+        } else {
+            usage(prog);
+            return 2;
+        }
+    }
+    if (!have_seed || !journal_path) {
+        usage(prog);
+        return 2;
+    }
+
+    FILE *f = fopen(journal_path, "r");
+    if (!f) {
+        fprintf(stderr, "%s: cannot open journal %s\n", prog, journal_path);
+        return 3;
+    }
+
+    char line[256];
+    if (!fgets(line, sizeof(line), f) || !pirr_action_check_header(line)) {
+        fprintf(stderr, "%s: %s: missing \"%s\" header\n",
+                prog, journal_path, PIRR_JOURNAL_MAGIC);
+        fclose(f);
+        return 3;
+    }
+
+    static pirr_action_t actions[MAX_ACTIONS];
+    long n_actions = 0;
+    while (fgets(line, sizeof(line), f)) {
+        pirr_action_t a;
+        int r = pirr_action_parse(line, &a);
+        if (r < 0) {
+            fprintf(stderr, "%s: %s: malformed line: %s", prog, journal_path, line);
+            fclose(f);
+            return 3;
+        }
+        if (r == 1) {
+            if (n_actions >= MAX_ACTIONS) {
+                fprintf(stderr, "%s: journal too large\n", prog);
+                fclose(f);
+                return 3;
+            }
+            actions[n_actions++] = a;
+        }
+    }
+    fclose(f);
+
+    long limit = (steps < 0 || steps > n_actions) ? n_actions : steps;
+
+    pirr_sim_t sim;
+    pirr_sim_init(&sim, seed, tile_buf, vals_buf);
+
+    static uint64_t cp_hash[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
+    static long    cp_step[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
+    int n_cp = 0;
+    cp_step[n_cp] = 0;
+    cp_hash[n_cp] = pirr_sim_hash(&sim);
+    n_cp++;
+
+    int invariant_ok = 1;
+    for (long i = 0; i < limit; i++) {
+        pirr_sim_apply(&sim, actions[i]);
+        if (!entities_inside_world(&sim))
+            invariant_ok = 0;
+        if ((i + 1) % CHECKPOINT_EVERY == 0) {
+            cp_step[n_cp] = (long)(i + 1);
+            cp_hash[n_cp] = pirr_sim_hash(&sim);
+            n_cp++;
+        }
+    }
+    uint64_t hash = pirr_sim_hash(&sim);
+    cp_step[n_cp] = limit;
+    cp_hash[n_cp] = hash;
+    n_cp++;
+
+    /* world summary: tile type counts */
+    long counts[PIRR_TILE_COUNT] = {0};
+    for (int i = 0; i < PIRR_WORLD_W * PIRR_WORLD_H; i++)
+        counts[sim.world.tm.tiles[i].type]++;
+    static const char *type_name[PIRR_TILE_COUNT] =
+        { "water", "sand", "grass", "forest", "rock" };
+
+    if (hash_only) {
+        printf("%016" PRIx64 "\n", hash);
+        return 0;
+    }
+
+    if (report_path) {
+        FILE *o = fopen(report_path, "w");
+        if (!o) {
+            fprintf(stderr, "%s: cannot write report %s\n", prog, report_path);
+            return 2;
+        }
+        fprintf(o, "{\n  \"format\": \"pirr-report v1\",\n");
+        fprintf(o, "  \"seed\": %" PRIu64 ",\n", seed);
+        fprintf(o, "  \"steps\": %ld,\n", limit);
+        fprintf(o, "  \"hash\": \"%016" PRIx64 "\",\n", hash);
+        fprintf(o, "  \"checkpoints\": [\n");
+        for (int i = 0; i < n_cp; i++)
+            fprintf(o, "    {\"step\": %ld, \"hash\": \"%016" PRIx64 "\"}%s\n",
+                    cp_step[i], cp_hash[i], i + 1 < n_cp ? "," : "");
+        fprintf(o, "  ],\n");
+        fprintf(o, "  \"invariants\": {\"entities_inside_world\": %s},\n",
+                invariant_ok ? "true" : "false");
+        fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d, \"tiles\": {",
+                PIRR_WORLD_W, PIRR_WORLD_H);
+        for (int t = 0; t < PIRR_TILE_COUNT; t++)
+            fprintf(o, "%s\"%s\": %ld", t ? ", " : "", type_name[t], counts[t]);
+        fprintf(o, "}}\n}\n");
+        fclose(o);
+    }
+
+    printf("seed %" PRIu64 "\n", seed);
+    printf("steps %ld\n", limit);
+    printf("hash %016" PRIx64 "\n", hash);
+    for (int t = 0; t < PIRR_TILE_COUNT; t++)
+        printf("%s %ld\n", type_name[t], counts[t]);
+    printf("invariants entities_inside_world %s\n", invariant_ok ? "ok" : "VIOLATED");
+    return 0;
+}

@@ -1,0 +1,41 @@
+pirr
+----
+
+Survival and rebuilding roguelike in a rural world emptied of its people:
+a few simple rules let the player and the world write the story.
+
+Solo, desktop. One game = one character's life, ending at death without an
+heir; the world, however, persists. Survive first (eat, drink, keep warm,
+rest, heal), then settle, build, farm, learn, and meet the rare other
+characters. No levels, no quests: variety comes from the world (random
+events, ecology, decay), never from tasks to repeat.
+
+Game actions (./pirr [--seed N]; one key press = one action = one turn):
+  arrow keys   move one tile
+  space        wait
+  escape       quit
+
+Binaries (at the repo root):
+  pirr       the game: pxl window, keyboard input, turn-by-turn
+  headless   CLI over the core simulation: --seed N --journal file
+             [--steps K] [--report-json out] [--hash-only]
+
+Commands:
+  make                            # pirr + headless binaries
+  make test                       # build + unit tests + golden replay check
+                                  # (test/golden/ hashes must reproduce)
+  make lint                       # lint all modules
+  make replay SEED=.. JOURNAL=..  # manual inspection: replays a journal,
+                                  # prints the full report and state hash
+  ./test-all.sh                   # full check: lint + tests, both pxl backends
+
+Documentation:
+  doc/pitch.md          # the pitch
+  doc/concepts.md       # game concepts, one definition each, as they land
+  doc/architecture.md   # living architecture
+  doc/conventions.md    # project-specific conventions
+  doc/devlog.md         # devlog contract: one dated entry per notable change
+  devlog/               # dated entries telling what the game can now do
+
+License:
+  MIT. See LICENSE.

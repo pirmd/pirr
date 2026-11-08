@@ -1,0 +1,28 @@
+# pirr user config - copy this file to config.mk and edit as needed.
+#
+#   cp config.mk.example config.mk
+#
+# Every Makefile does `-include config.mk` before Makefile.inc: paths set
+# here must be absolute (or pass RLK_DIR=/abs/rlk on the make command line).
+
+# External deps (defaults: sibling checkouts in devel/)
+#RLK_DIR = /home/lechat/devel/rlk
+#PXL_DIR = /home/lechat/devel/pxl
+
+# pxl backend: x11 (default) or sdl
+#PXL_BACKEND = sdl
+
+# Release build: optimizations + assertions disabled.
+# NOTE: these flags REPLACE the default CFLAGS base (-O0 -g, defined in each
+# Makefile); the mandatory -std=c99 -Wall -Wextra are always appended, and
+# PIRR_CFLAGS (-ffp-contract=off, determinism contract) afterwards.
+#CFLAGS = -O2 -DNDEBUG
+
+# Extra lint flags, appended to CFLAGS_LINT by every lint target. Keep the
+# repo-wide lint set conservative and portable: the same -W flag can emit
+# different diagnostics across compilers/versions, and lint runs with
+# -Werror, so platform-specific extras belong here, local to your config.mk
+# (gitignored), not in the shared Makefiles.
+#CFLAGS_LINT_LOCAL = -Wno-unused-function
+
+#CC = clang
