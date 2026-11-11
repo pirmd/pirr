@@ -18,7 +18,12 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
     sim->ents.ents = sim->ents_buf;
     sim->ents.cap  = PIRR_MAX_ENTITIES;
     sim->ents.n    = 0;
-    int id = rlk_entity_push(&sim->ents, PIRR_WORLD_W / 2, PIRR_WORLD_H / 2);
+    /* Spawn on the macro layer (flat land near water); fallback to the
+     * world origin if the scan finds nothing. */
+    int sx = 0, sy = 0;
+    (void)pirr_world_spawn(&sim->world, &sx, &sy);
+    pirr_world_sync(&sim->world, sx, sy);
+    int id = rlk_entity_push(&sim->ents, sx, sy);
     assert(id == PIRR_PLAYER_ID);
 }
 
@@ -31,8 +36,17 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
 
     int moved = 1;
     if (a.kind == PIRR_ACT_MOVE) {
-        moved = rlk_entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
-                                a.dx, a.dy);
+        moved = 0;
+        rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
+        assert(p);
+        const rlk_tile_t *t =
+            pirr_world_tile(&sim->world, p->x + a.dx, p->y + a.dy);
+        if (t && pirr_tile_enterable(t->type)) {
+            moved = rlk_entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
+                                    a.dx, a.dy);
+            if (moved)
+                pirr_world_sync(&sim->world, p->x, p->y);
+        }
     } else {
         assert(a.kind == PIRR_ACT_WAIT);
     }
@@ -59,8 +73,15 @@ pirr_sim_hash(const pirr_sim_t *sim) {
         h = rlk_hash_sub(h, (uint64_t)(uint32_t)sim->ents.ents[i].y);
     }
 
-    const rlk_tile_t *t = sim->world.tm.tiles;
-    for (int i = 0; i < PIRR_WORLD_W * PIRR_WORLD_H; i++) {
+    /* The loaded window is a pure function of the player position, so
+     * folding its origin, tiles and values keeps the hash a pure function
+     * of (seed, action log). */
+    const rlk_tilemap_t *tm = &sim->world.tm;
+    h = rlk_hash_sub(h, (uint64_t)(uint32_t)tm->origin_x);
+    h = rlk_hash_sub(h, (uint64_t)(uint32_t)tm->origin_y);
+    const int n = tm->w * tm->h;
+    const rlk_tile_t *t = tm->tiles;
+    for (int i = 0; i < n; i++) {
         h = rlk_hash_sub(h, t[i].type);
         h = rlk_hash_sub(h, t[i].flags);
         h = rlk_hash_sub(h, t[i].biome);
@@ -69,7 +90,7 @@ pirr_sim_hash(const pirr_sim_t *sim) {
     }
 
     const pirr_tile_vals_t *v = sim->world.vals;
-    for (int i = 0; i < PIRR_WORLD_W * PIRR_WORLD_H; i++) {
+    for (int i = 0; i < n; i++) {
         h = fold_f32(h, v[i].altitude);
         h = fold_f32(h, v[i].humidity);
         h = fold_f32(h, v[i].temperature);

@@ -42,6 +42,13 @@ type_pal(int type) {
     }
 }
 
+/* Brightness factor of shade level s: 0 = darkest, PIRR_N_SHADES-1 =
+ * brightest. Matches the level mapping in render.c. */
+static float
+shade_factor(int s) {
+    return 0.55f + 0.70f * (float)s / (float)(PIRR_N_SHADES - 1);
+}
+
 void
 pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
     assert(t);
@@ -54,13 +61,15 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
                              .rows = PIRR_ATLAS_TILES / PIRR_TILES_PER_ROW };
 
     /* Terrain tiles: flat fill + deterministic per-pixel brightness noise,
-     * stronger for higher variants (2-3 variants per type, from the seed
-     * and the tile position in the atlas). */
+     * per variant (from the seed and the tile position in the atlas) and
+     * per shade level (hillshading baked into the atlas). */
     for (int idx = 0; idx < PIRR_SPRITE_TILE; idx++) {
-        int type = idx / PIRR_N_VARIANTS;
-        int variant = idx % PIRR_N_VARIANTS;
+        int base_idx = idx / PIRR_N_SHADES;
+        int shade_lvl = idx % PIRR_N_SHADES;
+        int type = base_idx / PIRR_N_VARIANTS;
+        int variant = base_idx % PIRR_N_VARIANTS;
         pxl_t base = pirr_palette[type_pal(type)];
-        float vf = 0.85f + 0.15f * (float)variant;
+        float vf = (0.85f + 0.15f * (float)variant) * shade_factor(shade_lvl);
         int col = idx % PIRR_TILES_PER_ROW, row = idx / PIRR_TILES_PER_ROW;
         for (int py = 0; py < PIRR_TILE_PX; py++) {
             for (int px = 0; px < PIRR_TILE_PX; px++) {

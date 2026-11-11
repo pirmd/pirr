@@ -1,21 +1,25 @@
 # Architecture
 
-- src/core/ is the library: deterministic C99 simulation, depends on rlk
-  only; public API in src/core/pirr.h. No display, no input.
-- ./headless: CLI over the library, replays an action journal
-  (--seed N --journal file [--steps K] [--report-json out] [--hash-only]).
-- ./pirr: the game. src/app/ adds the pxl window, input and rendering on
-  top of core. Strict flow: input -> actions -> sim_apply -> state ->
-  rendering, never the reverse.
-- Determinism: state = f(seed, action log). Golden replays in
-  test/golden/ must reproduce their reference hash.
-- Tests: unit tests in test/ via `make test`, which also runs the golden
-  replay oracle: every test/golden/*.journal is replayed with its
-  sibling .seed and the final hash compared to the sibling .hash; a
-  mismatch fails the build. `make replay SEED=.. JOURNAL=..` is only the
-  manual inspection tool (full report); the oracle is `make test`.
-- Tile values: each tile carries a closed vector of continuous values
-  (altitude in m, humidity 0-1, temperature in degC, fertility 0-1,
-  cover 0-1) in a caller-owned side grid; the rlk tile carries the
-  classified type. Every value is a pure function of (seed, wx, wy): the
-  same world tile has the same values in any map or chunk containing it.
+- C99, two binaries at the repo root: `pirr` (game) and `headless`
+  (headless simulation CLI).
+- src/core/: pure deterministic simulation, depends on rlk only (modules:
+  action, world, sim; public umbrella header pirr.h); compiles and runs
+  with neither display nor input.
+- src/app/: pxl + input + rendering glue (palette, tiles, sprite, render);
+  depends on core and pxl, never the reverse. App modules include core
+  only through the pirr.h umbrella.
+- World: infinite and chunked (rlk_world_t, chunk = 32 tiles). Fine tiles
+  and continuous values are pure functions of (seed, wx, wy); the macro
+  layer (rlk_world_field) is consultable without generating fine tiles.
+  The sim keeps a sliding window of 3x3 chunks (96x96 tiles) loaded around
+  the player, regenerated when the player crosses a chunk boundary.
+  Spawn: first flat enterable tile near water, scanned on the macro layer
+  (rlk_world_find). Water blocks movement.
+- ./headless CLI: --seed N --journal file [--steps K] [--report-json out]
+  [--hash-only]; journal format v2; golden replays in test/golden/.
+- Strict flow: input -> actions -> sim_apply -> state -> rendering.
+  Never the reverse.
+- Determinism: final state = f(seed, action log); same seed + same log =
+  same state hash (reference values live in test/golden/*.hash).
+- Tests: unit tests in test/ via `make test` (including seam-coherence and
+  spawn-plausibility invariants); replay oracle `make replay`.

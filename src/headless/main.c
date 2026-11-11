@@ -17,8 +17,8 @@
 #define MAX_ACTIONS (1 << 20)
 #define CHECKPOINT_EVERY 64
 
-static rlk_tile_t     tile_buf[PIRR_WORLD_W * PIRR_WORLD_H];
-static pirr_tile_vals_t vals_buf[PIRR_WORLD_W * PIRR_WORLD_H];
+static rlk_tile_t     tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
+static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 
 static void
 usage(const char *prog) {
@@ -28,7 +28,7 @@ usage(const char *prog) {
 }
 
 static int
-entities_inside_world(const pirr_sim_t *sim) {
+entities_inside_window(const pirr_sim_t *sim) {
     for (int i = 0; i < sim->ents.n; i++) {
         const rlk_entity_t *e = &sim->ents.ents[i];
         if (!rlk_tilemap_get(&sim->world.tm, e->x, e->y))
@@ -122,7 +122,7 @@ main(int argc, char **argv) {
     int invariant_ok = 1;
     for (long i = 0; i < limit; i++) {
         pirr_sim_apply(&sim, actions[i]);
-        if (!entities_inside_world(&sim))
+        if (!entities_inside_window(&sim))
             invariant_ok = 0;
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
             cp_step[n_cp] = (long)(i + 1);
@@ -135,9 +135,9 @@ main(int argc, char **argv) {
     cp_hash[n_cp] = hash;
     n_cp++;
 
-    /* world summary: tile type counts */
+    /* world summary: tile type counts over the loaded window */
     long counts[PIRR_TILE_COUNT] = {0};
-    for (int i = 0; i < PIRR_WORLD_W * PIRR_WORLD_H; i++)
+    for (int i = 0; i < sim.world.tm.w * sim.world.tm.h; i++)
         counts[sim.world.tm.tiles[i].type]++;
     static const char *type_name[PIRR_TILE_COUNT] =
         { "water", "sand", "grass", "forest", "rock" };
@@ -162,10 +162,10 @@ main(int argc, char **argv) {
             fprintf(o, "    {\"step\": %ld, \"hash\": \"%016" PRIx64 "\"}%s\n",
                     cp_step[i], cp_hash[i], i + 1 < n_cp ? "," : "");
         fprintf(o, "  ],\n");
-        fprintf(o, "  \"invariants\": {\"entities_inside_world\": %s},\n",
+        fprintf(o, "  \"invariants\": {\"entities_inside_window\": %s},\n",
                 invariant_ok ? "true" : "false");
         fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d, \"tiles\": {",
-                PIRR_WORLD_W, PIRR_WORLD_H);
+                sim.world.tm.w, sim.world.tm.h);
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
             fprintf(o, "%s\"%s\": %ld", t ? ", " : "", type_name[t], counts[t]);
         fprintf(o, "}}\n}\n");
@@ -177,6 +177,6 @@ main(int argc, char **argv) {
     printf("hash %016" PRIx64 "\n", hash);
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
         printf("%s %ld\n", type_name[t], counts[t]);
-    printf("invariants entities_inside_world %s\n", invariant_ok ? "ok" : "VIOLATED");
+    printf("invariants entities_inside_window %s\n", invariant_ok ? "ok" : "VIOLATED");
     return 0;
 }

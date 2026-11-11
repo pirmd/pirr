@@ -23,14 +23,16 @@ typedef struct {
     rlk_entity_list_t ents;
 } pirr_sim_t;
 
-/* Init: world from seed, player spawned at map centre. World buffers are
- * caller-provided (see pirr_world_init). */
+/* Init: infinite chunked world from seed, player spawned via
+ * pirr_world_spawn (flat land near water), loaded window synced on the
+ * spawn chunk. World buffers are caller-provided (see pirr_world_init). */
 void pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
                    rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf);
 
 /* Apply one action. MOVE and WAIT advance the clock by 1 turn, whether or
- * not a move succeeded. PIRR_ACT_NONE is a no-op: returns 0, clock
- * unchanged. Returns 1 if a move happened, 0 otherwise. */
+ * not a move succeeded; a MOVE into water or outside the loaded window is
+ * blocked (see pirr_tile_enterable). PIRR_ACT_NONE is a no-op: returns 0,
+ * clock unchanged. Returns 1 if a move happened, 0 otherwise. */
 int pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a);
 
 /* Deterministic state hash: folds seed, clock, entities, tiles and values. */

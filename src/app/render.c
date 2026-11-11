@@ -13,6 +13,37 @@ pirr_render_init(pirr_render_t *r, const pirr_sim_t *sim) {
     pirr_tileset_build(&r->tiles, sim->seed);
 }
 
+/* Shade level (0 = darkest .. PIRR_N_SHADES-1 = brightest) of a world
+ * tile, derived from its continuous values: hillshading from the
+ * altitude gradient (light from the NW) on land, depth ramp on water
+ * (shore bright, deep dark). The level mapping matches shade_factor in
+ * tiles.c, where the levels are baked into the atlas. */
+static int
+shade_level(pirr_sim_t *sim, int wx, int wy) {
+    const pirr_tile_vals_t *v = pirr_world_vals(&sim->world, wx, wy);
+    const rlk_tile_t *t = pirr_world_tile(&sim->world, wx, wy);
+    if (!v || !t)
+        return PIRR_N_SHADES / 2;
+    float f;
+    if (t->type == PIRR_TILE_WATER) {
+        float depth = rlk_smoothstep_ramp(0.0f, PIRR_SEA_LEVEL_M, v->altitude);
+        f = 1.15f - 0.50f * depth;
+    } else {
+        /* Lit when the terrain descends toward the SE (light from NW). */
+        const pirr_tile_vals_t *e = pirr_world_vals(&sim->world, wx + 1, wy);
+        const pirr_tile_vals_t *s = pirr_world_vals(&sim->world, wx, wy + 1);
+        float ae = e ? e->altitude : v->altitude;
+        float as = s ? s->altitude : v->altitude;
+        float g = (v->altitude - ae) + (v->altitude - as);   /* m per tile */
+        f = 1.0f + g * (6.0f / PIRR_ALT_SCALE_M);
+    }
+    f = rlk_clampf(f, 0.55f, 1.25f);
+    int s = (int)((f - 0.55f) / 0.70f * (float)(PIRR_N_SHADES - 1) + 0.5f);
+    if (s < 0) return 0;
+    if (s >= PIRR_N_SHADES) return PIRR_N_SHADES - 1;
+    return s;
+}
+
 void
 pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     assert(r && sim && cnv);
@@ -25,12 +56,16 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
                           PIRR_WIN_W / 2 - p->x * PIRR_TILE_PX - PIRR_TILE_PX / 2,
                           PIRR_WIN_H / 2 - p->y * PIRR_TILE_PX - PIRR_TILE_PX / 2);
 
-    /* Tile grid (scissor clips what is off-screen). */
-    for (int wy = 0; wy < PIRR_WORLD_H; wy++) {
-        for (int wx = 0; wx < PIRR_WORLD_W; wx++) {
+    /* Loaded window tiles, in world coords (scissor clips what is
+     * off-screen; the camera is world-aligned). */
+    const rlk_tilemap_t *tm = &sim->world.tm;
+    for (int wy = tm->origin_y; wy < tm->origin_y + tm->h; wy++) {
+        for (int wx = tm->origin_x; wx < tm->origin_x + tm->w; wx++) {
             const rlk_tile_t *t = pirr_world_tile(&sim->world, wx, wy);
-            pxl_draw_tile(cnv, &r->tiles.ts, pirr_tile_index(t),
-                          wx * PIRR_TILE_PX, wy * PIRR_TILE_PX);
+            if (t)
+                pxl_draw_tile(cnv, &r->tiles.ts,
+                              pirr_tile_index(t, shade_level(sim, wx, wy)),
+                              wx * PIRR_TILE_PX, wy * PIRR_TILE_PX);
         }
     }
 

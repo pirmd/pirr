@@ -1,7 +1,7 @@
 # Concepts
 
 - Action journal: a text log of player actions, one per line
-  (`move N|E|S|W`, `wait`), magic line `pirr-journal v1`. Together with the
+  (`move N|E|S|W`, `wait`), magic line `pirr-journal v2`. Together with the
   seed it fully determines the final state.
 - State hash: deterministic fold of seed, action clock, entities,
   tiles and tile values (`pirr_sim_hash`). Same seed + same journal = same

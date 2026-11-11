@@ -1,21 +1,23 @@
 #ifndef PIRR_ACTION_H
 #define PIRR_ACTION_H
 
-/* Action log (journal) format, version 1.
+/* Action log (journal) format, version 2.
  *
- * A journal is a text file: first line is the magic "pirr-journal v1",
+ * A journal is a text file: first line is the magic "pirr-journal v2",
  * then one action per line. Blank lines and lines starting with '#' are
  * ignored. Actions:
  *   move N | move E | move S | move W    one tile, costs one turn
  *   wait                                 costs one turn, no movement
  *
- * Bumping the format (new action, changed semantics) requires a version
- * bump and regeneration of the golden replays in the same commit.
+ * v2: infinite chunked world, spawn on flat land near water, water blocks
+ * movement (grammar unchanged from v1). Bumping the format (new action,
+ * changed semantics) requires a version bump and regeneration of the
+ * golden replays in the same commit.
  */
 
 #include <stdint.h>
 
-#define PIRR_JOURNAL_MAGIC "pirr-journal v1"
+#define PIRR_JOURNAL_MAGIC "pirr-journal v2"
 
 typedef enum {
     PIRR_ACT_NONE = 0,   /* no game action: the zero value, so a zero-init
@@ -35,7 +37,7 @@ typedef struct {
 #define PIRR_ACTION_WAIT ((pirr_action_t){ .kind = PIRR_ACT_WAIT, .dx = 0, .dy = 0 })
 #define PIRR_ACTION_NONE ((pirr_action_t){ .kind = PIRR_ACT_NONE, .dx = 0, .dy = 0 })
 
-/* Check a journal header line: 1 if it carries the v1 magic, else 0. */
+/* Check a journal header line: 1 if it carries the journal magic, else 0. */
 int pirr_action_check_header(const char *line);
 
 /* Parse one journal line into out.

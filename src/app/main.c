@@ -10,8 +10,8 @@
 #include "pirr.h"
 #include "render.h"
 
-static rlk_tile_t       tile_buf[PIRR_WORLD_W * PIRR_WORLD_H];
-static pirr_tile_vals_t vals_buf[PIRR_WORLD_W * PIRR_WORLD_H];
+static rlk_tile_t       tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
+static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 
 int
 main(int argc, char **argv) {
@@ -70,7 +70,9 @@ main(int argc, char **argv) {
         if (pxl_backend_begin_frame(&pb) == PXL_SUCCESS) {
             pxl_canvas_t cnv;
             pxl_canvas_init(&cnv, &pb);
-            pxl_canvas_set_color(&cnv, 0xFF000000U);
+            /* opaque black; raw pxl_t literals are endianness-dependent,
+             * always go through pxl_argb (see pxl/color.h) */
+            pxl_canvas_set_color(&cnv, pxl_argb(0xFF, 0, 0, 0));
             pxl_canvas_clear(&cnv);
             pirr_render_draw(&view, &sim, &cnv);
             (void)pxl_backend_end_frame();
