@@ -6,4 +6,3 @@ config.mk
 
 /pirr
 /headless
-test/fuzz/

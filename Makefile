@@ -20,6 +20,7 @@ test: all
 	$(MAKE) -C test
 
 lint:
+	shellcheck -s sh check.sh test/fuzz.sh
 	$(MAKE) -C src/core lint
 	$(MAKE) -C src/headless lint
 	$(MAKE) -C src/app lint
@@ -41,7 +42,23 @@ replay: all
 	@echo "usage: make replay SEED=<n> JOURNAL=<file>"
 	@exit 1
 .else
-	./headless --seed $(SEED) --journal $(JOURNAL)
+	./headless --seed $(SEED) $(JOURNAL)
 .endif
 
-.PHONY: all test lint clean replay
+# fuzz: N seeds (default 1000) x deterministic walk -> JSON report on stdout,
+# redirected here to test/fuzz/report.json (tracked; its git diff is the
+# non-regression oracle on worldgen changes, reviewed at commit time).
+# Only headless is built, not the pxl app.
+N ?= 1000
+
+fuzz:
+	$(MAKE) -C src/headless
+	@mkdir -p test/fuzz
+	@sh test/fuzz.sh $(N) > test/fuzz/report.json
+
+# check: full gate (check.sh): lint + tests + goldens on both pxl
+# backends, then make fuzz. Slow (~5 min, fuzz dominates); quick gate: test.
+check:
+	@sh ./check.sh
+
+.PHONY: all test lint clean replay fuzz check

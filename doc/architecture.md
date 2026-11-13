@@ -15,11 +15,23 @@
   the player, regenerated when the player crosses a chunk boundary.
   Spawn: first flat enterable tile near water, scanned on the macro layer
   (rlk_world_find). Water blocks movement.
-- ./headless CLI: --seed N --journal file [--steps K] [--report-json out]
-  [--hash-only]; journal format v2; golden replays in test/golden/.
+- ./headless CLI: --seed N [--steps K] [--report-json out] [--hash-only]
+  [journal] (no journal = stdin); journal format v2; golden replays in
+  test/golden/.
 - Strict flow: input -> actions -> sim_apply -> state -> rendering.
   Never the reverse.
 - Determinism: final state = f(seed, action log); same seed + same log =
   same state hash (reference values live in test/golden/*.hash).
-- Tests: unit tests in test/ via `make test` (including seam-coherence and
-  spawn-plausibility invariants); replay oracle `make replay`.
+- Non-regression oracles, all rc-based and driven by make targets:
+  - `make test` (quick local loop): unit tests (seam coherence, spawn
+    plausibility) + golden replays — test/golden/*.hash must reproduce
+    exactly; a changed hash means a mechanics change, never silent.
+  - `make replay SEED=.. JOURNAL=..`: manual inspection of one replay.
+  - `make fuzz` (script `test/fuzz.sh`): crash gate (rc=1 blocks) plus a
+    tracked baseline report test/fuzz/report.json. Automatic part: rerun
+    and compare (`sh test/fuzz.sh 1000 | cmp - test/fuzz/report.json`)
+    fails if the committed report is stale. The content diff itself is a
+    snapshot review done at commit time (worldgen changes must attach it).
+  - `make check` (script `check.sh`, slow): full gate for CI/pre-commit —
+    lint (C modules + shellcheck on the scripts) + tests on both pxl
+    backends + fuzz.

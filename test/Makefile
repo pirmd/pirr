@@ -32,7 +32,7 @@ golden: $(PIRR_DIR)/headless
 		base=$${j%.journal}; \
 		seed=$$(cat $$base.seed); \
 		want=$$(cat $$base.hash); \
-		got=$$($(PIRR_DIR)/headless --seed $$seed --journal $$j --hash-only); \
+		got=$$($(PIRR_DIR)/headless --seed $$seed $$j --hash-only); \
 		if [ "$$got" != "$$want" ]; then \
 			echo "GOLDEN FAIL $$j: got $$got want $$want"; exit 1; \
 		fi; \

@@ -17,8 +17,8 @@ Game actions (./pirr [--seed N]; one key press = one action = one turn):
 
 Binaries (at the repo root):
   pirr       the game: pxl window, keyboard input, turn-by-turn
-  headless   CLI over the core simulation: --seed N --journal file
-             [--steps K] [--report-json out] [--hash-only]
+  headless   CLI over the core simulation: --seed N [--steps K]
+             [--report-json out] [--hash-only] [journal]  (no journal = stdin)
 
 Commands:
   make                            # pirr + headless binaries
@@ -27,7 +27,10 @@ Commands:
   make lint                       # lint all modules
   make replay SEED=.. JOURNAL=..  # manual inspection: replays a journal,
                                   # prints the full report and state hash
-  ./test-all.sh                   # full check: lint + tests, both pxl backends
+  make fuzz [N=1000]              # fuzz N seeds, JSON report in test/fuzz/
+                                  # (tracked; its git diff is the oracle)
+  make check                      # full check: lint + tests + fuzz, both pxl
+                                  # backends (slow; script: check.sh)
 
 Documentation:
   doc/pitch.md          # the pitch

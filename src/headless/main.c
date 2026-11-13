@@ -1,7 +1,10 @@
 /* headless - deterministic CLI over the pirr core (no rendering).
  *
  * Usage:
- *   headless --seed N --journal file [--steps K] [--report-json out.json] [--hash-only]
+ *   headless --seed N [--steps K] [--report-json out.json] [--hash-only] [journal]
+ *
+ * The journal is the single optional positional argument; if omitted, it is
+ * read from stdin.
  *
  * Exit codes: 0 ok, 2 usage error, 3 journal error.
  * --hash-only prints only the final 16-hex-digit state hash (for scripts).
@@ -23,8 +26,8 @@ static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static void
 usage(const char *prog) {
     fprintf(stderr,
-            "usage: %s --seed N --journal file [--steps K]"
-            " [--report-json out.json] [--hash-only]\n", prog);
+            "usage: %s --seed N [--steps K] [--report-json out.json]"
+            " [--hash-only] [journal]\n", prog);
 }
 
 static int
@@ -51,37 +54,42 @@ main(int argc, char **argv) {
     int have_seed = 0;
 
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+        const char *a = argv[i];
+        if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
             seed = strtoull(argv[++i], NULL, 0);
             have_seed = 1;
-        } else if (strcmp(argv[i], "--journal") == 0 && i + 1 < argc) {
-            journal_path = argv[++i];
-        } else if (strcmp(argv[i], "--steps") == 0 && i + 1 < argc) {
+        } else if (strcmp(a, "--steps") == 0 && i + 1 < argc) {
             steps = strtol(argv[++i], NULL, 0);
-        } else if (strcmp(argv[i], "--report-json") == 0 && i + 1 < argc) {
+        } else if (strcmp(a, "--report-json") == 0 && i + 1 < argc) {
             report_path = argv[++i];
-        } else if (strcmp(argv[i], "--hash-only") == 0) {
+        } else if (strcmp(a, "--hash-only") == 0) {
             hash_only = 1;
-        } else {
+        } else if (a[0] == '-' && a[1] != '\0') {
+            usage(prog);            /* unknown option */
+            return 2;
+        } else if (journal_path) {  /* more than one positional */
             usage(prog);
             return 2;
+        } else {
+            journal_path = a;       /* positional: journal file */
         }
     }
-    if (!have_seed || !journal_path) {
+    if (!have_seed) {
         usage(prog);
         return 2;
     }
 
-    FILE *f = fopen(journal_path, "r");
+    const char *jname = journal_path ? journal_path : "<stdin>";
+    FILE *f = journal_path ? fopen(journal_path, "r") : stdin;
     if (!f) {
-        fprintf(stderr, "%s: cannot open journal %s\n", prog, journal_path);
+        fprintf(stderr, "%s: cannot open journal %s\n", prog, jname);
         return 3;
     }
 
     char line[256];
     if (!fgets(line, sizeof(line), f) || !pirr_action_check_header(line)) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n",
-                prog, journal_path, PIRR_JOURNAL_MAGIC);
+                prog, jname, PIRR_JOURNAL_MAGIC);
         fclose(f);
         return 3;
     }
@@ -92,7 +100,7 @@ main(int argc, char **argv) {
         pirr_action_t a;
         int r = pirr_action_parse(line, &a);
         if (r < 0) {
-            fprintf(stderr, "%s: %s: malformed line: %s", prog, journal_path, line);
+            fprintf(stderr, "%s: %s: malformed line: %s", prog, jname, line);
             fclose(f);
             return 3;
         }
