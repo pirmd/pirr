@@ -15,6 +15,12 @@
   the player, regenerated when the player crosses a chunk boundary.
   Spawn: first flat enterable tile near water, scanned on the macro layer
   (rlk_world_find). Water blocks movement.
+- Traces: a tile modification is recorded as a diff keyed by world tile
+  (`pirr_world_set`) and re-applied on every (re)generation of the tile,
+  its chunk or the loaded window; `pirr_world_save` / `pirr_world_load`
+  serialize (seed + chunk + diffs), so a saved world reloads its traces.
+  Only the rlk tile fields are modified — continuous values stay a pure
+  function of (seed, wx, wy).
 - ./headless CLI: --seed N [--steps K] [--report-json out] [--hash-only]
   [journal] (no journal = stdin); journal format v2; golden replays in
   test/golden/.

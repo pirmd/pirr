@@ -16,6 +16,11 @@
   Pure function of (seed, wx, wy), so a tile has the same values in any
   chunk containing it; biome and surface material are derived from these
   values, never painted by hand.
+- Trace: a recorded tile modification (a diff keyed by world tile),
+  re-applied whenever the tile, its chunk or the loaded window is
+  (re)generated, and serialized with the seed by `pirr_world_save` /
+  `pirr_world_load`. Only the rlk tile fields change; the continuous tile
+  values stay a pure function of (seed, wx, wy).
 - Devlog entry: a dated, numbered note in devlog/ telling what the game can
   now do, with facts and screenshots. It is not a test: the non-regression
   oracle is `test/golden/` (see doc/devlog.md).

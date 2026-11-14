@@ -111,16 +111,11 @@ pirr_world_init(pirr_world_t *w, uint64_t seed,
     pirr_world_sync(w, 0, 0);
 }
 
-void
-pirr_world_sync(pirr_world_t *w, int x, int y) {
-    assert(w);
-    const int ncx = chunk_of(x) - PIRR_WINDOW_CX / 2;
-    const int ncy = chunk_of(y) - PIRR_WINDOW_CY / 2;
-    if (ncx == w->win_cx && ncy == w->win_cy)
-        return;
-    w->win_cx = ncx;
-    w->win_cy = ncy;
-    const int ox = ncx * PIRR_CHUNK, oy = ncy * PIRR_CHUNK;
+/* (Re)generate the loaded window at the current win_cx/win_cy and apply
+ * the recorded diffs on top. */
+static void
+regen_window(pirr_world_t *w) {
+    const int ox = w->win_cx * PIRR_CHUNK, oy = w->win_cy * PIRR_CHUNK;
     w->tm.origin_x = ox;
     w->tm.origin_y = oy;
     w->writer = (pirr_world_writer_t){ .vals = w->vals, .w = PIRR_WINDOW_W,
@@ -132,6 +127,42 @@ pirr_world_sync(pirr_world_t *w, int x, int y) {
         const rlk_world_diff_t *d = &w->rw.diffs[i];
         rlk_tilemap_set(&w->tm, d->wx, d->wy, d->tile);
     }
+}
+
+void
+pirr_world_sync(pirr_world_t *w, int x, int y) {
+    assert(w);
+    const int ncx = chunk_of(x) - PIRR_WINDOW_CX / 2;
+    const int ncy = chunk_of(y) - PIRR_WINDOW_CY / 2;
+    if (ncx == w->win_cx && ncy == w->win_cy)
+        return;
+    w->win_cx = ncx;
+    w->win_cy = ncy;
+    regen_window(w);
+}
+
+rlk_err_t
+pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile) {
+    assert(w);
+    rlk_err_t e = rlk_world_set(&w->rw, wx, wy, tile);
+    if (e == RLK_OK)
+        rlk_tilemap_set(&w->tm, wx, wy, tile);  /* no-op outside the window */
+    return e;
+}
+
+rlk_err_t
+pirr_world_save(const pirr_world_t *w, FILE *f) {
+    assert(w && f);
+    return rlk_world_save(&w->rw, f);
+}
+
+rlk_err_t
+pirr_world_load(pirr_world_t *w, FILE *f) {
+    assert(w && f);
+    rlk_err_t e = rlk_world_load(&w->rw, f);
+    if (e == RLK_OK)
+        regen_window(w);   /* re-apply the loaded diffs to the window */
+    return e;
 }
 
 /* Spawn predicate: enterable land (no rock), locally flat, water nearby. */

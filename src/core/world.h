@@ -12,6 +12,7 @@
  * values in any window or chunk containing it. */
 
 #include <stdint.h>
+#include <stdio.h>
 
 #include "rlk.h"
 
@@ -85,6 +86,22 @@ void pirr_world_sync(pirr_world_t *w, int x, int y);
  * world origin that is enterable, flat and near water. Returns 1 and sets
  * the out params, 0 if no tile qualifies. */
 int pirr_world_spawn(pirr_world_t *w, int *out_x, int *out_y);
+
+/* Record a tile modification (a "trace"): stored as a diff keyed by world
+ * tile, applied on every (re)generation of the tile, its chunk or the
+ * loaded window. If the tile is inside the loaded window, it is updated
+ * immediately. Only the rlk tile is modified; the continuous vals stay a
+ * pure function of (seed, wx, wy). Returns RLK_E_INVALID if the diff
+ * list is full. */
+rlk_err_t pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile);
+
+/* Serialize (seed + chunk + diffs) to f / load them back into w (after
+ * pirr_world_init with the same seed; the stored seed and chunk are
+ * checked against w). pirr_world_load re-applies the loaded diffs to the
+ * current window. Native-endian, same-machine format (rlk_world_save /
+ * rlk_world_load). */
+rlk_err_t pirr_world_save(const pirr_world_t *w, FILE *f);
+rlk_err_t pirr_world_load(pirr_world_t *w, FILE *f);
 
 /* Continuous values at world tile (x, y), NULL if outside the loaded
  * window. */
