@@ -21,6 +21,14 @@
   serialize (seed + chunk + diffs), so a saved world reloads its traces.
   Only the rlk tile fields are modified — continuous values stay a pure
   function of (seed, wx, wy).
+- Chunk summary: at every window (re)generation, each of the 9 loaded
+  chunks gets an aggregated summary (per-type tile counts, altitude and
+  humidity min/max/mean, future flags/poi fields present and zero,
+  last-visit turn) computed from the pure world plus diffs, stored in a
+  bounded caller-provided table (PIRR_SUM_CAP) and serialized by
+  `pirr_world_save` / `pirr_world_load` (a pirr section after the rlk
+  one). `pirr_world_summary` inspects any chunk — computed on demand,
+  not stored, if never loaded. Not folded into the state hash.
 - ./headless CLI: --seed N [--steps K] [--report-json out] [--hash-only]
   [journal] (no journal = stdin); journal format v2; golden replays in
   test/golden/.

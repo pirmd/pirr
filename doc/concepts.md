@@ -21,6 +21,11 @@
   (re)generated, and serialized with the seed by `pirr_world_save` /
   `pirr_world_load`. Only the rlk tile fields change; the continuous tile
   values stay a pure function of (seed, wx, wy).
+- Chunk summary: per-chunk aggregated record (tile-type counts, continuous
+  field stats, visit timestamp, future fields present but empty), computed
+  at chunk generation and bit-identical to a recomputation from the pure
+  world plus diffs; lazy consumers (ecology, degradation, traces) read it
+  instead of re-evaluating every tile.
 - Devlog entry: a dated, numbered note in devlog/ telling what the game can
   now do, with facts and screenshots. It is not a test: the non-regression
   oracle is `test/golden/` (see doc/devlog.md).

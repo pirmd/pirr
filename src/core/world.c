@@ -1,6 +1,8 @@
 #include <assert.h>
+#include <float.h>
 #include <math.h>
 #include <stddef.h>
+#include <string.h>
 
 #include "rlk.h"
 #include "world.h"
@@ -56,14 +58,92 @@ chunk_of(int v) {
     return (r != 0 && v < 0) ? q - 1 : q;
 }
 
+/* --- chunk summaries ----------------------------------------------------
+ * Bounded per-chunk summary table over the caller's sum_buf: open
+ * addressing by hash of (seed, cx, cy), linear probing, no deletion. */
+static uint32_t
+sum_slot(const pirr_world_t *w, int cx, int cy) {
+    return (uint32_t)(rlk_hash_at(w->seed, cx, cy, 77) & (PIRR_SUM_CAP - 1));
+}
+
+static pirr_chunk_rec_t *
+sum_find(const pirr_world_t *w, int cx, int cy) {
+    const uint32_t start = sum_slot(w, cx, cy);
+    for (int n = 0; n < PIRR_SUM_CAP; n++) {
+        pirr_chunk_rec_t *r = &w->sum_buf[(start + (uint32_t)n) & (PIRR_SUM_CAP - 1)];
+        if (!r->used)
+            return NULL;                    /* empty slot: not stored */
+        if (r->cx == cx && r->cy == cy)
+            return r;
+    }
+    return NULL;                            /* table full */
+}
+
+static pirr_chunk_rec_t *
+sum_upsert(pirr_world_t *w, int cx, int cy) {
+    const uint32_t start = sum_slot(w, cx, cy);
+    for (int n = 0; n < PIRR_SUM_CAP; n++) {
+        pirr_chunk_rec_t *r = &w->sum_buf[(start + (uint32_t)n) & (PIRR_SUM_CAP - 1)];
+        if (!r->used) {
+            r->cx = cx;
+            r->cy = cy;
+            r->used = 1;
+            memset(&r->sum, 0, sizeof r->sum);
+            return r;
+        }
+        if (r->cx == cx && r->cy == cy)
+            return r;
+    }
+    return NULL;                            /* table full: not stored */
+}
+
+/* Aggregate the summary of chunk (cx, cy) from the pure world: tile counts
+ * via single-tile evaluation (diffs applied), altitude/humidity stats via
+ * the macro fields. One code path for every caller, so a stored summary is
+ * bit-identical to a recomputation (debug invariant). last_visit is left
+ * zeroed; the caller owns it. */
+static void
+compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
+                      pirr_chunk_summary_t *out) {
+    const int ox = cx * PIRR_CHUNK, oy = cy * PIRR_CHUNK;
+    pirr_chunk_summary_t s;
+    memset(&s, 0, sizeof s);
+    s.alt_min = s.hum_min = FLT_MAX;
+    s.alt_max = s.hum_max = -FLT_MAX;
+    float alt_sum = 0.0f, hum_sum = 0.0f;
+    for (int dy = 0; dy < PIRR_CHUNK; dy++)
+        for (int dx = 0; dx < PIRR_CHUNK; dx++) {
+            const int wx = ox + dx, wy = oy + dy;
+            rlk_tile_t t;
+            rlk_world_tile(&w->rw, wx, wy, &t);
+            assert(t.type < PIRR_TILE_COUNT);
+            s.tiles[t.type]++;
+            const float a = rlk_world_field(&w->rw, F_ALT, wx, wy) * PIRR_ALT_SCALE_M;
+            const float h = rlk_world_field(&w->rw, F_HUM, wx, wy);
+            if (a < s.alt_min) s.alt_min = a;
+            if (a > s.alt_max) s.alt_max = a;
+            if (h < s.hum_min) s.hum_min = h;
+            if (h > s.hum_max) s.hum_max = h;
+            alt_sum += a;
+            hum_sum += h;
+        }
+    s.alt_mean = alt_sum / (float)(PIRR_CHUNK * PIRR_CHUNK);
+    s.hum_mean = hum_sum / (float)(PIRR_CHUNK * PIRR_CHUNK);
+    *out = s;
+}
+
 void
 pirr_world_init(pirr_world_t *w, uint64_t seed,
-                rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf) {
-    assert(w && tile_buf && vals_buf);
+                rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
+                pirr_chunk_rec_t *sum_buf) {
+    assert(w && tile_buf && vals_buf && sum_buf);
 
     *w = (pirr_world_t){0};
     w->seed = seed;
     w->vals = vals_buf;
+    w->sum_buf = sum_buf;
+    for (int i = 0; i < PIRR_SUM_CAP; i++)
+        sum_buf[i].used = 0;
 
     rlk_wg_t *wg = &w->rw.wg;
     wg->seed = seed;
@@ -108,7 +188,7 @@ pirr_world_init(pirr_world_t *w, uint64_t seed,
                      (size_t)PIRR_WINDOW_W * PIRR_WINDOW_H * sizeof(rlk_tile_t));
     w->win_cx = 0;
     w->win_cy = 0;
-    pirr_world_sync(w, 0, 0);
+    pirr_world_sync(w, 0, 0, 0);
 }
 
 /* (Re)generate the loaded window at the current win_cx/win_cy and apply
@@ -127,42 +207,141 @@ regen_window(pirr_world_t *w) {
         const rlk_world_diff_t *d = &w->rw.diffs[i];
         rlk_tilemap_set(&w->tm, d->wx, d->wy, d->tile);
     }
+    /* Aggregate the summary of each window chunk (post-diff), keeping the
+     * stored last_visit of records that already exist. */
+    for (int cy = w->win_cy; cy < w->win_cy + PIRR_WINDOW_CY; cy++)
+        for (int cx = w->win_cx; cx < w->win_cx + PIRR_WINDOW_CX; cx++) {
+            pirr_chunk_rec_t *r = sum_find(w, cx, cy);
+            const uint64_t lv = r ? r->sum.last_visit : 0;
+            if (!r)
+                r = sum_upsert(w, cx, cy);
+            if (!r)
+                continue;   /* table full: computed on demand instead */
+            compute_chunk_summary(w, cx, cy, &r->sum);
+            r->sum.last_visit = lv;
+        }
 }
 
 void
-pirr_world_sync(pirr_world_t *w, int x, int y) {
+pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn) {
     assert(w);
     const int ncx = chunk_of(x) - PIRR_WINDOW_CX / 2;
     const int ncy = chunk_of(y) - PIRR_WINDOW_CY / 2;
-    if (ncx == w->win_cx && ncy == w->win_cy)
-        return;
-    w->win_cx = ncx;
-    w->win_cy = ncy;
-    regen_window(w);
+    if (ncx != w->win_cx || ncy != w->win_cy) {
+        w->win_cx = ncx;
+        w->win_cy = ncy;
+        regen_window(w);
+    }
+    /* Visit timestamp on the chunk containing (x, y). */
+    pirr_chunk_rec_t *r = sum_find(w, chunk_of(x), chunk_of(y));
+    if (r)
+        r->sum.last_visit = turn;
 }
 
 rlk_err_t
 pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile) {
     assert(w);
     rlk_err_t e = rlk_world_set(&w->rw, wx, wy, tile);
-    if (e == RLK_OK)
+    if (e == RLK_OK) {
         rlk_tilemap_set(&w->tm, wx, wy, tile);  /* no-op outside the window */
+        /* Keep a stored summary of the affected chunk consistent. */
+        const int cx = chunk_of(wx), cy = chunk_of(wy);
+        pirr_chunk_rec_t *r = sum_find(w, cx, cy);
+        if (r) {
+            const uint64_t lv = r->sum.last_visit;
+            compute_chunk_summary(w, cx, cy, &r->sum);
+            r->sum.last_visit = lv;
+        }
+    }
     return e;
+}
+
+/* pirr save section, appended after the rlk section: magic, version,
+ * record count, then per stored record (cx, cy, summary). Native-endian,
+ * same-machine. */
+#define PSAVE_MAGIC   0x5053554Du   /* "PSUM" */
+#define PSAVE_VERSION 1u
+
+static int
+write_all(FILE *f, const void *p, size_t n) {
+    return fwrite(p, 1, n, f) == n;
+}
+
+static int
+read_all(FILE *f, void *p, size_t n) {
+    return fread(p, 1, n, f) == n;
 }
 
 rlk_err_t
 pirr_world_save(const pirr_world_t *w, FILE *f) {
     assert(w && f);
-    return rlk_world_save(&w->rw, f);
+    const rlk_err_t e = rlk_world_save(&w->rw, f);
+    if (e != RLK_OK)
+        return e;
+    uint32_t n = 0;
+    for (int i = 0; i < PIRR_SUM_CAP; i++)
+        if (w->sum_buf[i].used)
+            n++;
+    const uint32_t magic = PSAVE_MAGIC, version = PSAVE_VERSION;
+    if (!write_all(f, &magic, sizeof magic) ||
+        !write_all(f, &version, sizeof version) ||
+        !write_all(f, &n, sizeof n))
+        return RLK_E_INVALID;
+    for (int i = 0; i < PIRR_SUM_CAP; i++) {
+        const pirr_chunk_rec_t *r = &w->sum_buf[i];
+        if (!r->used)
+            continue;
+        const int32_t cx = r->cx, cy = r->cy;
+        if (!write_all(f, &cx, sizeof cx) ||
+            !write_all(f, &cy, sizeof cy) ||
+            !write_all(f, &r->sum, sizeof r->sum))
+            return RLK_E_INVALID;
+    }
+    return RLK_OK;
 }
 
 rlk_err_t
 pirr_world_load(pirr_world_t *w, FILE *f) {
     assert(w && f);
-    rlk_err_t e = rlk_world_load(&w->rw, f);
-    if (e == RLK_OK)
-        regen_window(w);   /* re-apply the loaded diffs to the window */
-    return e;
+    for (int i = 0; i < PIRR_SUM_CAP; i++)
+        w->sum_buf[i].used = 0;
+    const rlk_err_t e = rlk_world_load(&w->rw, f);
+    if (e != RLK_OK)
+        return e;
+    uint32_t magic, version, n;
+    if (!read_all(f, &magic, sizeof magic) || magic != PSAVE_MAGIC ||
+        !read_all(f, &version, sizeof version) || version != PSAVE_VERSION ||
+        !read_all(f, &n, sizeof n) || n > (uint32_t)PIRR_SUM_CAP)
+        return RLK_E_INVALID;
+    for (uint32_t i = 0; i < n; i++) {
+        int32_t cx, cy;
+        pirr_chunk_summary_t s;
+        if (!read_all(f, &cx, sizeof cx) ||
+            !read_all(f, &cy, sizeof cy) ||
+            !read_all(f, &s, sizeof s))
+            return RLK_E_INVALID;
+        pirr_chunk_rec_t *r = sum_upsert(w, (int)cx, (int)cy);
+        if (!r)
+            return RLK_E_INVALID;
+        r->sum = s;
+    }
+    regen_window(w);   /* re-apply the diffs; refreshes the window chunks'
+                        * summaries, keeps the loaded last_visit values */
+    return RLK_OK;
+}
+
+int
+pirr_world_summary(const pirr_world_t *w, int wx, int wy,
+                   pirr_chunk_summary_t *out) {
+    assert(w && out);
+    const int cx = chunk_of(wx), cy = chunk_of(wy);
+    const pirr_chunk_rec_t *r = sum_find(w, cx, cy);
+    if (r) {
+        *out = r->sum;
+        return 1;
+    }
+    compute_chunk_summary(w, cx, cy, out);   /* on demand, not stored */
+    return 0;
 }
 
 /* Spawn predicate: enterable land (no rock), locally flat, water nearby. */

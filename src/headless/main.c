@@ -20,8 +20,9 @@
 #define MAX_ACTIONS (1 << 20)
 #define CHECKPOINT_EVERY 64
 
-static rlk_tile_t     tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
+static rlk_tile_t       tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
+static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
 
 static void
 usage(const char *prog) {
@@ -118,7 +119,7 @@ main(int argc, char **argv) {
     long limit = (steps < 0 || steps > n_actions) ? n_actions : steps;
 
     pirr_sim_t sim;
-    pirr_sim_init(&sim, seed, tile_buf, vals_buf);
+    pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
 
     static uint64_t cp_hash[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
     static long    cp_step[MAX_ACTIONS / CHECKPOINT_EVERY + 2];

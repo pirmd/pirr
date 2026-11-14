@@ -12,6 +12,7 @@
 
 static rlk_tile_t       tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
+static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
 
 int
 main(int argc, char **argv) {
@@ -31,7 +32,7 @@ main(int argc, char **argv) {
     }
 
     static pirr_sim_t sim;
-    pirr_sim_init(&sim, seed, tile_buf, vals_buf);
+    pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
 
     static pirr_render_t view;
     pirr_render_init(&view, &sim);

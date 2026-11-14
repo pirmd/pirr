@@ -7,13 +7,14 @@
 
 void
 pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
-              rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf) {
-    assert(sim && tile_buf && vals_buf);
+              rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
+              pirr_chunk_rec_t *sum_buf) {
+    assert(sim && tile_buf && vals_buf && sum_buf);
 
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
     sim->turn = 0;
-    pirr_world_init(&sim->world, seed, tile_buf, vals_buf);
+    pirr_world_init(&sim->world, seed, tile_buf, vals_buf, sum_buf);
 
     sim->ents.ents = sim->ents_buf;
     sim->ents.cap  = PIRR_MAX_ENTITIES;
@@ -22,7 +23,7 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
      * world origin if the scan finds nothing. */
     int sx = 0, sy = 0;
     (void)pirr_world_spawn(&sim->world, &sx, &sy);
-    pirr_world_sync(&sim->world, sx, sy);
+    pirr_world_sync(&sim->world, sx, sy, 0);
     int id = rlk_entity_push(&sim->ents, sx, sy);
     assert(id == PIRR_PLAYER_ID);
 }
@@ -34,6 +35,7 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
     if (a.kind == PIRR_ACT_NONE)
         return 0;   /* not a game action: no move, clock unchanged */
 
+    sim->turn++;
     int moved = 1;
     if (a.kind == PIRR_ACT_MOVE) {
         moved = 0;
@@ -41,16 +43,17 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         assert(p);
         const rlk_tile_t *t =
             pirr_world_tile(&sim->world, p->x + a.dx, p->y + a.dy);
-        if (t && pirr_tile_enterable(t->type)) {
+        if (t && pirr_tile_enterable(t->type))
             moved = rlk_entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
                                     a.dx, a.dy);
-            if (moved)
-                pirr_world_sync(&sim->world, p->x, p->y);
-        }
     } else {
         assert(a.kind == PIRR_ACT_WAIT);
     }
-    sim->turn++;
+    /* Sync the window on the player and stamp the visit turn (cheap no-op
+     * when the window does not move). */
+    rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
+    assert(p);
+    pirr_world_sync(&sim->world, p->x, p->y, sim->turn);
     return moved;
 }
 

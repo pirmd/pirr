@@ -27,7 +27,8 @@ typedef struct {
  * pirr_world_spawn (flat land near water), loaded window synced on the
  * spawn chunk. World buffers are caller-provided (see pirr_world_init). */
 void pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
-                   rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf);
+                   rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
+                   pirr_chunk_rec_t *sum_buf);
 
 /* Apply one action. MOVE and WAIT advance the clock by 1 turn, whether or
  * not a move succeeded; a MOVE into water or outside the loaded window is

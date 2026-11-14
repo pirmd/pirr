@@ -22,6 +22,7 @@
 #define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_CX)  /* window size, tiles */
 #define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_CY)
 #define PIRR_DIFF_CAP  1024                           /* max recorded tile diffs */
+#define PIRR_SUM_CAP   1024                           /* chunk summary slots (pow2) */
 
 #define PIRR_ALT_SCALE_M  1200.0f                     /* altitude field [0,1) -> m */
 #define PIRR_SEA_LEVEL_M  (0.40f * PIRR_ALT_SCALE_M)  /* altitude below: water */
@@ -59,6 +60,28 @@ typedef struct {
     int origin_x, origin_y;
 } pirr_world_writer_t;
 
+/* Aggregated per-chunk summary, computed at window (re)generation from the
+ * pure world plus the recorded diffs (single-tile evaluation + macro
+ * fields), so a stored summary is bit-identical to a recomputation. The
+ * flags/poi fields are future consumers' slots, present and zero for now;
+ * last_visit is the action clock of the last visit (0 = never), stamped by
+ * pirr_world_sync. Not folded into the state hash. */
+typedef struct {
+    uint16_t tiles[PIRR_TILE_COUNT];  /* per-type tile counts */
+    float alt_min, alt_max, alt_mean; /* m */
+    float hum_min, hum_max, hum_mean; /* 0..1 */
+    uint32_t flags;                   /* future: present, 0 */
+    uint32_t poi;                     /* future: present, 0 */
+    uint64_t last_visit;              /* action clock of last visit */
+} pirr_chunk_summary_t;
+
+/* One slot of the bounded per-chunk summary table (hash + linear probing). */
+typedef struct {
+    int32_t cx, cy;
+    uint8_t used;
+    pirr_chunk_summary_t sum;
+} pirr_chunk_rec_t;
+
 typedef struct {
     uint64_t             seed;
     rlk_world_t          rw;       /* chunked world: macro layer + diffs */
@@ -67,20 +90,25 @@ typedef struct {
                                     * caller's tile_buf: must outlive w */
     pirr_tile_vals_t    *vals;     /* borrowed: must outlive w;
                                     * PIRR_WINDOW_W*PIRR_WINDOW_H entries */
+    pirr_chunk_rec_t    *sum_buf;  /* borrowed: must outlive w;
+                                    * PIRR_SUM_CAP entries */
     pirr_world_writer_t  writer;
     int win_cx, win_cy;            /* chunk coords of the window origin */
 } pirr_world_t;
 
 /* Init the world from seed and load the window around the origin.
  * tile_buf must hold PIRR_WINDOW_W*PIRR_WINDOW_H rlk_tile_t, vals_buf the
- * same count of pirr_tile_vals_t. Both buffers are borrowed, not copied:
- * they must outlive w. Deterministic: same seed, same buffers content. */
+ * same count of pirr_tile_vals_t, sum_buf PIRR_SUM_CAP pirr_chunk_rec_t.
+ * All buffers are borrowed, not copied: they must outlive w.
+ * Deterministic: same seed, same buffers content. */
 void pirr_world_init(pirr_world_t *w, uint64_t seed,
-                     rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf);
+                     rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
+                     pirr_chunk_rec_t *sum_buf);
 
 /* Ensure the loaded window covers world tile (x, y): recentre the window
- * on the chunk containing (x, y) and regenerate it if that chunk moved. */
-void pirr_world_sync(pirr_world_t *w, int x, int y);
+ * on the chunk containing (x, y) and regenerate it if that chunk moved.
+ * Stamps last_visit = turn on that chunk's summary record (visit clock). */
+void pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn);
 
 /* Spawn search over the macro layer: first tile of a scan rect around the
  * world origin that is enterable, flat and near water. Returns 1 and sets
@@ -95,13 +123,22 @@ int pirr_world_spawn(pirr_world_t *w, int *out_x, int *out_y);
  * list is full. */
 rlk_err_t pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile);
 
-/* Serialize (seed + chunk + diffs) to f / load them back into w (after
- * pirr_world_init with the same seed; the stored seed and chunk are
- * checked against w). pirr_world_load re-applies the loaded diffs to the
- * current window. Native-endian, same-machine format (rlk_world_save /
- * rlk_world_load). */
+/* Serialize (seed + chunk + diffs + chunk summaries) to f / load them back
+ * into w (after pirr_world_init with the same seed; the stored seed, chunk
+ * and summary section are checked against w). pirr_world_load re-applies
+ * the loaded diffs to the current window and refreshes the window chunks'
+ * summaries while keeping the loaded last_visit values. Native-endian,
+ * same-machine format: the rlk section (rlk_world_save / rlk_world_load)
+ * followed by a pirr section. */
 rlk_err_t pirr_world_save(const pirr_world_t *w, FILE *f);
 rlk_err_t pirr_world_load(pirr_world_t *w, FILE *f);
+
+/* Chunk summary inspector: fills *out with the summary of the chunk
+ * containing world tile (x, y). Returns 1 if it comes from the stored
+ * table (the chunk was loaded at least once), 0 if computed on demand
+ * without storing (chunk never loaded). */
+int pirr_world_summary(const pirr_world_t *w, int wx, int wy,
+                       pirr_chunk_summary_t *out);
 
 /* Continuous values at world tile (x, y), NULL if outside the loaded
  * window. */
