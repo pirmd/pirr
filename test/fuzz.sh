@@ -1,6 +1,6 @@
 #!/bin/sh
-# fuzz.sh - fuzz seeds 1..N with a deterministic walk policy; JSON report on
-# stdout, summary on stderr
+# fuzz.sh - fuzz seeds 1..N with a deterministic policy (walk, 10% wait,
+# 5% place); JSON report on stdout, summary on stderr
 #
 # usage:
 #   sh test/fuzz.sh [N]       fuzz seeds 1..N (default 1000), JSON report on
@@ -25,10 +25,12 @@ gen_journal() {
 	awk -v seed="$1" -v steps="$2" 'BEGIN {
 		s = (seed * 2654435761) % 2147483647
 		if (s <= 0) s += 2147483646
-		print "pirr-journal v2"
+		print "pirr-journal v3"
 		for (i = 0; i < steps; i++) {
 			s = (16807 * s) % 2147483647
-			if (s / 2147483647 < 0.15) { print "wait"; continue }
+			r = s / 2147483647
+			if (r < 0.10) { print "wait"; continue }
+			if (r < 0.15) { print "place"; continue }
 			s = (16807 * s) % 2147483647
 			print "move " substr("NESW", int((s / 2147483647) * 4) + 1, 1)
 		}
@@ -66,7 +68,7 @@ cat <<EOF
 {
   "format": "pirr-fuzz v1",
   "seeds": $N, "steps_per_seed": $STEPS,
-  "policy": "park-miller lcg walk, journal v2 (repro: sh test/fuzz.sh journal SEED)",
+  "policy": "park-miller lcg walk (10% wait, 5% place), journal v3 (repro: sh test/fuzz.sh journal SEED)",
   "summary": {"crashes": $nc, "unplayable": $nu, "invariant_violations": $nv, "balance_anomalies": 0},
   "crashes": [$crashes],
   "unplayable": [$unplayable],

@@ -1,8 +1,8 @@
 # Concepts
 
 - Action journal: a text log of player actions, one per line
-  (`move N|E|S|W`, `wait`), magic line `pirr-journal v2`. Together with the
-  seed it fully determines the final state.
+  (`move N|E|S|W`, `wait`, `place`), magic line `pirr-journal v3`. Together
+  with the seed it fully determines the final state.
 - State hash: deterministic fold of seed, action clock, entities,
   tiles and tile values (`pirr_sim_hash`). Same seed + same journal = same
   hash; a hash that changes is a mechanics change, never silent.
@@ -20,7 +20,14 @@
   re-applied whenever the tile, its chunk or the loaded window is
   (re)generated, and serialized with the seed by `pirr_world_save` /
   `pirr_world_load`. Only the rlk tile fields change; the continuous tile
-  values stay a pure function of (seed, wx, wy).
+  values stay a pure function of (seed, wx, wy). The player poses one with
+  the `place` action (key `p`), which sets `PIRR_TILE_FLAG_MARKED` on the
+  current tile.
+- Save file: a serialized game (seed, clock, entities, then the world with
+  its traces and chunk summaries) written/read by `pirr_sim_save` /
+  `pirr_sim_load` (`headless --save` / `--load`). A save/load roundtrip
+  preserves the state hash; the `--seed` given at load must match the
+  saved seed.
 - Chunk summary: per-chunk aggregated record (tile-type counts, continuous
   field stats, visit timestamp, future fields present but empty), computed
   at chunk generation and bit-identical to a recomputation from the pure

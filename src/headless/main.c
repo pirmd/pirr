@@ -1,12 +1,15 @@
 /* headless - deterministic CLI over the pirr core (no rendering).
  *
  * Usage:
- *   headless --seed N [--steps K] [--report-json out.json] [--hash-only] [journal]
+ *   headless --seed N [--steps K] [--report-json out.json] [--hash-only]
+ *             [--load save.bin] [--save save.bin] [journal]
  *
  * The journal is the single optional positional argument; if omitted, it is
- * read from stdin.
+ * read from stdin. --load restores a save written by --save, right after
+ * init (the --seed value must match the saved seed); the journal, if any,
+ * is then applied on top. --save writes the final state after the journal.
  *
- * Exit codes: 0 ok, 2 usage error, 3 journal error.
+ * Exit codes: 0 ok, 2 usage error, 3 journal error, 4 save/load error.
  * --hash-only prints only the final 16-hex-digit state hash (for scripts).
  */
 
@@ -28,7 +31,8 @@ static void
 usage(const char *prog) {
     fprintf(stderr,
             "usage: %s --seed N [--steps K] [--report-json out.json]"
-            " [--hash-only] [journal]\n", prog);
+            " [--hash-only] [--load in.bin] [--save out.bin] [journal]\n",
+            prog);
 }
 
 static int
@@ -50,6 +54,8 @@ main(int argc, char **argv) {
     uint64_t seed = 0;
     const char *journal_path = NULL;
     const char *report_path = NULL;
+    const char *load_path = NULL;
+    const char *save_path = NULL;
     long steps = -1;   /* -1 = all */
     int hash_only = 0;
     int have_seed = 0;
@@ -65,6 +71,10 @@ main(int argc, char **argv) {
             report_path = argv[++i];
         } else if (strcmp(a, "--hash-only") == 0) {
             hash_only = 1;
+        } else if (strcmp(a, "--load") == 0 && i + 1 < argc) {
+            load_path = argv[++i];
+        } else if (strcmp(a, "--save") == 0 && i + 1 < argc) {
+            save_path = argv[++i];
         } else if (a[0] == '-' && a[1] != '\0') {
             usage(prog);            /* unknown option */
             return 2;
@@ -121,6 +131,18 @@ main(int argc, char **argv) {
     pirr_sim_t sim;
     pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
 
+    if (load_path) {
+        FILE *sf = fopen(load_path, "rb");
+        rlk_err_t e = sf ? pirr_sim_load(&sim, sf) : RLK_E_INVALID;
+        if (sf)
+            fclose(sf);
+        if (e != RLK_OK) {
+            fprintf(stderr, "%s: cannot load %s (bad file or seed mismatch)\n",
+                    prog, load_path);
+            return 4;
+        }
+    }
+
     static uint64_t cp_hash[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
     static long    cp_step[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
     int n_cp = 0;
@@ -143,6 +165,17 @@ main(int argc, char **argv) {
     cp_step[n_cp] = limit;
     cp_hash[n_cp] = hash;
     n_cp++;
+
+    if (save_path) {
+        FILE *sf = fopen(save_path, "wb");
+        rlk_err_t e = sf ? pirr_sim_save(&sim, sf) : RLK_E_INVALID;
+        if (sf)
+            fclose(sf);
+        if (e != RLK_OK) {
+            fprintf(stderr, "%s: cannot write save %s\n", prog, save_path);
+            return 4;
+        }
+    }
 
     /* world summary: tile type counts over the loaded window */
     long counts[PIRR_TILE_COUNT] = {0};

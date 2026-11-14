@@ -143,12 +143,85 @@ test_sim_journal_parse(void) {
     assert(pirr_action_parse("  wait  \n", &a) == 1);
     assert(pirr_action_parse("# comment\n", &a) == 0);
     assert(pirr_action_parse("\n", &a) == 0);
+    assert(pirr_action_parse("place\n", &a) == 1 && a.kind == PIRR_ACT_PLACE);
+    assert(pirr_action_parse("place x", &a) == -1);
     assert(pirr_action_parse("jump", &a) == -1);
     assert(pirr_action_parse("move X", &a) == -1);
     assert(pirr_action_parse("move", &a) == -1);
-    assert(pirr_action_check_header("pirr-journal v2\n") == 1);
-    assert(pirr_action_check_header("pirr-journal v1\n") == 0);
+    assert(pirr_action_check_header("pirr-journal v3\n") == 1);
+    assert(pirr_action_check_header("pirr-journal v2\n") == 0);
     assert(pirr_action_check_header("move N") == 0);
+}
+
+/* PLACE poses a marker on the player's tile: the flag is set in the loaded
+ * window and in single-tile evaluation (the trace), the terrain type is
+ * unchanged, the action costs one turn and is not a move, and the state
+ * hash changes. Deterministic across two sims. */
+static void
+test_sim_place_marks_tile(void) {
+    static rlk_tile_t t1[N_TILES], t2[N_TILES];
+    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES];
+    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP];
+    pirr_sim_t s1, s2;
+    pirr_sim_init(&s1, 7, t1, v1, sb1);
+    pirr_sim_init(&s2, 7, t2, v2, sb2);
+    rlk_entity_t *p = rlk_entity_get(&s1.ents, PIRR_PLAYER_ID);
+    assert(p);
+    const rlk_tile_t *before = pirr_world_tile(&s1.world, p->x, p->y);
+    assert(before && !(before->flags & PIRR_TILE_FLAG_MARKED));
+    const uint64_t h0 = pirr_sim_hash(&s1);
+    assert(pirr_sim_apply(&s1, PIRR_ACTION_PLACE) == 0);   /* not a move */
+    assert(s1.turn == 1);
+    assert(pirr_sim_hash(&s1) != h0);
+    const rlk_tile_t *t = pirr_world_tile(&s1.world, p->x, p->y);
+    assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
+    assert(t->type == before->type);
+    rlk_tile_t single;
+    rlk_world_tile(&s1.world.rw, p->x, p->y, &single);
+    assert(single.flags & PIRR_TILE_FLAG_MARKED);
+    assert(s1.world.rw.ndiffs == 1);
+    pirr_sim_apply(&s2, PIRR_ACTION_PLACE);
+    assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
+}
+
+/* Sim save/load: a save holds the whole state (clock, entities, world with
+ * traces); loading it into a fresh same-seed sim preserves the state hash
+ * and the posed marker, and re-syncs the window on the player. A save from
+ * another seed is rejected. */
+static void
+test_sim_save_load_roundtrip(void) {
+    static rlk_tile_t t1[N_TILES], t2[N_TILES], t3[N_TILES];
+    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES], v3[N_TILES];
+    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP], sb3[PIRR_SUM_CAP];
+    pirr_sim_t a, b, c;
+    pirr_sim_init(&a, 42, t1, v1, sb1);
+    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++)
+        pirr_sim_apply(&a, script[i]);
+    pirr_sim_apply(&a, PIRR_ACTION_PLACE);
+    const uint64_t h = pirr_sim_hash(&a);
+
+    FILE *f = tmpfile();
+    assert(f);
+    assert(pirr_sim_save(&a, f) == RLK_OK);
+
+    pirr_sim_init(&b, 42, t2, v2, sb2);
+    rewind(f);
+    assert(pirr_sim_load(&b, f) == RLK_OK);
+    assert(b.turn == a.turn);
+    assert(pirr_sim_hash(&b) == h);
+    rlk_entity_t *p = rlk_entity_get(&b.ents, PIRR_PLAYER_ID);
+    assert(p && p->x == rlk_entity_get(&a.ents, PIRR_PLAYER_ID)->x &&
+           p->y == rlk_entity_get(&a.ents, PIRR_PLAYER_ID)->y);
+    const rlk_tile_t *t = pirr_world_tile(&b.world, p->x, p->y);
+    assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
+    rlk_tile_t single;
+    rlk_world_tile(&b.world.rw, p->x, p->y, &single);
+    assert(single.flags & PIRR_TILE_FLAG_MARKED);
+
+    pirr_sim_init(&c, 43, t3, v3, sb3);
+    rewind(f);
+    assert(pirr_sim_load(&c, f) == RLK_E_INVALID);
+    fclose(f);
 }
 
 /* Spawn invariant: over many seeds the player never starts on water and
@@ -177,5 +250,7 @@ main(void) {
     test_sim_long_walk_deterministic();
     test_sim_spawn_enterable();
     test_sim_journal_parse();
+    test_sim_place_marks_tile();
+    test_sim_save_load_roundtrip();
     return 0;
 }

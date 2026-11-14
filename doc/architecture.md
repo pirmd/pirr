@@ -20,7 +20,12 @@
   its chunk or the loaded window; `pirr_world_save` / `pirr_world_load`
   serialize (seed + chunk + diffs), so a saved world reloads its traces.
   Only the rlk tile fields are modified — continuous values stay a pure
-  function of (seed, wx, wy).
+  function of (seed, wx, wy). The `place` action poses a marker on the
+  player's tile (`PIRR_TILE_FLAG_MARKED`) through `pirr_world_set`.
+- Sim save/load: `pirr_sim_save` / `pirr_sim_load` serialize a pirr section
+  (magic, seed, clock, entities) followed by the world sections, so a whole
+  game reloads; a save/load roundtrip preserves the state hash. Exposed by
+  `headless --load` / `--save`.
 - Chunk summary: at every window (re)generation, each of the 9 loaded
   chunks gets an aggregated summary (per-type tile counts, altitude and
   humidity min/max/mean, future flags/poi fields present and zero,
@@ -30,8 +35,8 @@
   one). `pirr_world_summary` inspects any chunk — computed on demand,
   not stored, if never loaded. Not folded into the state hash.
 - ./headless CLI: --seed N [--steps K] [--report-json out] [--hash-only]
-  [journal] (no journal = stdin); journal format v2; golden replays in
-  test/golden/.
+  [--load in.bin] [--save out.bin] [journal] (no journal = stdin); journal
+  format v3; golden replays in test/golden/.
 - Strict flow: input -> actions -> sim_apply -> state -> rendering.
   Never the reverse.
 - Determinism: final state = f(seed, action log); same seed + same log =

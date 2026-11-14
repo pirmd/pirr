@@ -1,0 +1,8 @@
+pirr-journal v3
+# golden replay: pose markers while walking (seed 42)
+move E
+place
+move N
+place
+wait
+move S

@@ -38,6 +38,9 @@ typedef enum {
     PIRR_TILE_COUNT
 } pirr_tile_type_t;
 
+/* Game-defined rlk_tile_t.flags bits: traces posed on a tile. */
+#define PIRR_TILE_FLAG_MARKED 0x01   /* a marker stands on the tile */
+
 /* Closed vector of continuous tile values, explicit units. Adding a value
  * is an explicit decision, not a reflex. The 0..1 fields (humidity,
  * fertility, cover) are in range by construction: sampled FBM fields are

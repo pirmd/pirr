@@ -64,6 +64,8 @@ main(int argc, char **argv) {
             a = (pirr_action_t){ PIRR_ACT_MOVE, -1, 0 };
         else if (pxl_app_was_triggered(&app, PXL_KEYB_SPACE))
             a = PIRR_ACTION_WAIT;
+        else if (pxl_app_was_triggered(&app, PXL_KEYB_P))
+            a = PIRR_ACTION_PLACE;
 
         pirr_sim_apply(&sim, a);
 

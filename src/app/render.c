@@ -44,6 +44,15 @@ shade_level(pirr_sim_t *sim, int wx, int wy) {
     return s;
 }
 
+/* Filled diamond of radius r (Manhattan) centered on (cx, cy). */
+static void
+draw_diamond(pxl_canvas_t *cnv, int cx, int cy, int r) {
+    for (int dy = -r; dy <= r; dy++) {
+        int half = r - (dy < 0 ? -dy : dy);
+        pxl_fill_rect(cnv, cx - half, cy + dy, 2 * half + 1, 1);
+    }
+}
+
 void
 pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     assert(r && sim && cnv);
@@ -62,10 +71,21 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     for (int wy = tm->origin_y; wy < tm->origin_y + tm->h; wy++) {
         for (int wx = tm->origin_x; wx < tm->origin_x + tm->w; wx++) {
             const rlk_tile_t *t = pirr_world_tile(&sim->world, wx, wy);
-            if (t)
+            if (t) {
                 pxl_draw_tile(cnv, &r->tiles.ts,
                               pirr_tile_index(t, shade_level(sim, wx, wy)),
                               wx * PIRR_TILE_PX, wy * PIRR_TILE_PX);
+                if (t->flags & PIRR_TILE_FLAG_MARKED) {
+                    /* posed marker: outlined diamond at tile center,
+                     * so it reads on both light and dark ground */
+                    int cx = wx * PIRR_TILE_PX + PIRR_TILE_PX / 2;
+                    int cy = wy * PIRR_TILE_PX + PIRR_TILE_PX / 2;
+                    pxl_canvas_set_color(cnv, pirr_palette[PAL_OUTLINE]);
+                    draw_diamond(cnv, cx, cy, 4);
+                    pxl_canvas_set_color(cnv, pirr_palette[PAL_ACCENT]);
+                    draw_diamond(cnv, cx, cy, 3);
+                }
+            }
         }
     }
 

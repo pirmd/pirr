@@ -28,6 +28,10 @@ pirr_action_parse(const char *line, pirr_action_t *out) {
         *out = PIRR_ACTION_WAIT;
         return 1;
     }
+    if (strcmp(word, "place") == 0 && n == 1) {
+        *out = PIRR_ACTION_PLACE;
+        return 1;
+    }
     if (strcmp(word, "move") == 0 && n == 2 && arg[1] == '\0') {
         switch (arg[0]) {
         case 'N': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, -1 }; return 1;
