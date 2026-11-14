@@ -20,7 +20,7 @@ test: all
 	$(MAKE) -C test
 
 lint:
-	shellcheck -s sh check.sh test/fuzz.sh
+	shellcheck -s sh check.sh test/fuzz.sh test/worldcheck.sh
 	$(MAKE) -C src/core lint
 	$(MAKE) -C src/headless lint
 	$(MAKE) -C src/app lint
@@ -56,9 +56,21 @@ fuzz:
 	@mkdir -p test/fuzz
 	@sh test/fuzz.sh $(N) > test/fuzz/report.json
 
+# worldcheck: credibility check of generated worlds, seeds 1..M (default
+# 64) at init state -> JSON on stdout, redirected here to
+# test/worldcheck/report.json (tracked; its git diff is the non-regression
+# oracle on worldgen changes, like fuzz). Only headless is built, not the
+# pxl app.
+M ?= 64
+
+worldcheck:
+	$(MAKE) -C src/headless
+	@mkdir -p test/worldcheck
+	@sh test/worldcheck.sh $(M) > test/worldcheck/report.json
+
 # check: full gate (check.sh): lint + tests + goldens on both pxl
 # backends, then make fuzz. Slow (~5 min, fuzz dominates); quick gate: test.
 check:
 	@sh ./check.sh
 
-.PHONY: all test lint clean replay fuzz check
+.PHONY: all test lint clean replay fuzz worldcheck check

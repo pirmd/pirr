@@ -382,3 +382,72 @@ pirr_world_vals(const pirr_world_t *w, int x, int y) {
     int i = rlk_tilemap_index(&w->tm, x, y);
     return i < 0 ? NULL : &w->vals[(size_t)i];
 }
+
+/* Continuous field by index: 0=altitude 1=humidity 2=temperature
+ * 3=fertility 4=cover (the member order of pirr_tile_vals_t). */
+static float
+vals_field(const pirr_tile_vals_t *v, int f) {
+    switch (f) {
+    case 0:  return v->altitude;
+    case 1:  return v->humidity;
+    case 2:  return v->temperature;
+    case 3:  return v->fertility;
+    default: return v->cover;
+    }
+}
+
+void
+pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
+                   pirr_metrics_scratch_t *scr) {
+    assert(w && out && scr);
+    const int W = w->tm.w, H = w->tm.h;
+    const int n = W * H;
+    assert(W <= PIRR_WINDOW_W && H <= PIRR_WINDOW_H);
+
+    /* Type stream + the rlk_stats_raster bundle over it. */
+    for (int i = 0; i < n; i++)
+        scr->stream[i] = w->tm.tiles[i].type;
+    rlk_stats_raster(scr->stream, W, H, PIRR_TILE_COUNT, &out->raster, scr->ws);
+
+    memset(out->tiles, 0, sizeof(out->tiles));
+    for (int i = 0; i < n; i++)
+        out->tiles[scr->stream[i]]++;
+    out->water_frac = (float)out->tiles[PIRR_TILE_WATER] / (float)n;
+    out->land_frac = (float)(n - out->tiles[PIRR_TILE_WATER]) / (float)n;
+
+    /* Per-field min/max/mean/Moran over the continuous values. */
+    pirr_field_stats_t *fs[5] = { &out->alt, &out->hum, &out->temp,
+                                  &out->fert, &out->cover };
+    for (int f = 0; f < 5; f++) {
+        float mn = FLT_MAX, mx = -FLT_MAX, sum = 0.0f;
+        for (int i = 0; i < n; i++) {
+            float v = vals_field(&w->vals[i], f);
+            scr->fgrid[i] = v;
+            if (v < mn) mn = v;
+            if (v > mx) mx = v;
+            sum += v;
+        }
+        fs[f]->min = mn;
+        fs[f]->max = mx;
+        fs[f]->mean = sum / (float)n;
+        fs[f]->moran = rlk_stats_moran_i(scr->fgrid, W, H);
+    }
+
+    /* Walkable connectivity: 4-conn components of the enterable mask. */
+    for (int t = 0; t < PIRR_TILE_COUNT; t++)
+        scr->wflags[t] = (uint8_t)pirr_tile_enterable((uint8_t)t);
+    rlk_tile_props_t props = { .flags = scr->wflags, .ntypes = PIRR_TILE_COUNT };
+    rlk_mask_t m = { .lattice = rlk_tilemap_lattice(&w->tm),
+                     .weights = scr->wbuf };
+    assert(rlk_mask_from_tilemap(&m, &w->tm, &props, 1, NULL) == RLK_OK);
+    out->n_components = rlk_mask_components(&m, scr->labels, scr->fstack);
+    int *hist = scr->fstack;   /* free once rlk_mask_components has returned */
+    memset(hist, 0, (size_t)(out->n_components + 1) * sizeof(int));
+    for (int i = 0; i < n; i++)
+        if (scr->labels[i] > 0)
+            hist[scr->labels[i]]++;
+    out->largest_component = 0;
+    for (int c = 1; c <= out->n_components; c++)
+        if (hist[c] > out->largest_component)
+            out->largest_component = hist[c];
+}

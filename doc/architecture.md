@@ -34,9 +34,16 @@
   `pirr_world_save` / `pirr_world_load` (a pirr section after the rlk
   one). `pirr_world_summary` inspects any chunk — computed on demand,
   not stored, if never loaded. Not folded into the state hash.
-- ./headless CLI: --seed N [--steps K] [--report-json out] [--hash-only]
+  `pirr_world_metrics` computes descriptive metrics over the loaded
+  window on demand (headless report, tests; scratch caller-owned).
+- ./headless CLI: --seed N [--steps K] [--report-json out|-] [--hash-only]
   [--load in.bin] [--save out.bin] [journal] (no journal = stdin); journal
-  format v3; golden replays in test/golden/.
+  format v3; golden replays in test/golden/. --report-json emits a
+  "pirr-report v2" JSON ("-" = stdout): hash, checkpoints, invariants, and
+  the window metrics of pirr_world_metrics (tile fractions, entropy /
+  edge_frac / pair_entropy / patches / LZSS ratio over the type stream,
+  per-field min/max/mean/Moran, walkable components). Metrics are computed
+  only when a report is requested, so the fuzz path is unaffected.
 - Strict flow: input -> actions -> sim_apply -> state -> rendering.
   Never the reverse.
 - Determinism: final state = f(seed, action log); same seed + same log =
@@ -51,6 +58,12 @@
     and compare (`sh test/fuzz.sh 1000 | cmp - test/fuzz/report.json`)
     fails if the committed report is stale. The content diff itself is a
     snapshot review done at commit time (worldgen changes must attach it).
+  - `make worldcheck` (script `test/worldcheck.sh`): credibility check of
+    the generated worlds — one headless report per seed at init state,
+    seeds 1..64, in the tracked test/worldcheck/report.json. Its git diff
+    at commit time reviews worldgen drift on the credibility axis
+    (fractions, entropy, Moran, walkable connectivity), which the fuzz
+    report does not cover.
   - `make check` (script `check.sh`, slow): full gate for CI/pre-commit —
     lint (C modules + shellcheck on the scripts) + tests on both pxl
-    backends + fuzz.
+    backends + fuzz + worldcheck.

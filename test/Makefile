@@ -1,6 +1,6 @@
 # pirr - unit tests + golden replays
 
-TST = test_world test_sim
+TST = test_world test_sim test_metrics
 
 PIRR_DIR=..
 

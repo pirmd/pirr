@@ -1,6 +1,6 @@
 #!/bin/sh
-# pirr - full check: lint + unit tests + golden replays + fuzz, both pxl
-# backends.
+# pirr - full check: lint + unit tests + golden replays + fuzz + worldcheck,
+# both pxl backends.
 # Picks $MAKE if set, else make (BSD systems), else bmake.
 set -e
 
@@ -33,5 +33,8 @@ echo "Restoring default build and testing..." >&2
 
 echo "Fuzzing 1000 seeds (make fuzz -> test/fuzz/report.json)..." >&2
 "$MAKE" fuzz >/dev/null
+
+echo "World credibility check, 64 seeds (make worldcheck -> test/worldcheck/report.json)..." >&2
+"$MAKE" worldcheck >/dev/null
 
 echo "OK" >&2

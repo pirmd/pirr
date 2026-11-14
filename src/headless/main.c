@@ -1,13 +1,15 @@
 /* headless - deterministic CLI over the pirr core (no rendering).
  *
  * Usage:
- *   headless --seed N [--steps K] [--report-json out.json] [--hash-only]
+ *   headless --seed N [--steps K] [--report-json out.json|-] [--hash-only]
  *             [--load save.bin] [--save save.bin] [journal]
  *
  * The journal is the single optional positional argument; if omitted, it is
  * read from stdin. --load restores a save written by --save, right after
  * init (the --seed value must match the saved seed); the journal, if any,
  * is then applied on top. --save writes the final state after the journal.
+ * --report-json writes a "pirr-report v2" JSON (state hash, checkpoints,
+ * invariants, world window metrics); "-" writes it to stdout.
  *
  * Exit codes: 0 ok, 2 usage error, 3 journal error, 4 save/load error.
  * --hash-only prints only the final 16-hex-digit state hash (for scripts).
@@ -26,6 +28,7 @@
 static rlk_tile_t       tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+static pirr_metrics_scratch_t met_scr;
 
 static void
 usage(const char *prog) {
@@ -190,12 +193,16 @@ main(int argc, char **argv) {
     }
 
     if (report_path) {
-        FILE *o = fopen(report_path, "w");
+        FILE *o = strcmp(report_path, "-") == 0 ? stdout : fopen(report_path, "w");
         if (!o) {
             fprintf(stderr, "%s: cannot write report %s\n", prog, report_path);
             return 2;
         }
-        fprintf(o, "{\n  \"format\": \"pirr-report v1\",\n");
+        /* Window metrics, computed only on request (the fuzz path never
+         * asks for a report). */
+        pirr_metrics_t met;
+        pirr_world_metrics(&sim.world, &met, &met_scr);
+        fprintf(o, "{\n  \"format\": \"pirr-report v2\",\n");
         fprintf(o, "  \"seed\": %" PRIu64 ",\n", seed);
         fprintf(o, "  \"steps\": %ld,\n", limit);
         fprintf(o, "  \"hash\": \"%016" PRIx64 "\",\n", hash);
@@ -206,19 +213,57 @@ main(int argc, char **argv) {
         fprintf(o, "  ],\n");
         fprintf(o, "  \"invariants\": {\"entities_inside_window\": %s},\n",
                 invariant_ok ? "true" : "false");
-        fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d, \"tiles\": {",
+        fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d},\n",
                 sim.world.tm.w, sim.world.tm.h);
+        fprintf(o, "  \"metrics\": {\n");
+        fprintf(o, "    \"tiles\": {");
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            fprintf(o, "%s\"%s\": %ld", t ? ", " : "", type_name[t], counts[t]);
-        fprintf(o, "}}\n}\n");
-        fclose(o);
+            fprintf(o, "%s\"%s\": %ld", t ? ", " : "", type_name[t], met.tiles[t]);
+        fprintf(o, "},\n");
+        fprintf(o, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
+                met.water_frac, met.land_frac);
+        fprintf(o, "    \"entropy\": %.6f, \"edge_frac\": %.6f,"
+                   " \"pair_entropy\": %.6f,\n",
+                met.raster.entropy, met.raster.edge_frac,
+                met.raster.pair_entropy);
+        fprintf(o, "    \"n_patches\": %d, \"lzss_bits\": %ld,"
+                   " \"compress_ratio\": %.6f,\n",
+                met.raster.n_patches, met.raster.lzss_bits,
+                met.raster.compress_ratio);
+        fprintf(o, "    \"moran\": {\"altitude\": %.6f, \"humidity\": %.6f,"
+                   " \"temperature\": %.6f, \"fertility\": %.6f,"
+                   " \"cover\": %.6f},\n",
+                met.alt.moran, met.hum.moran, met.temp.moran,
+                met.fert.moran, met.cover.moran);
+        fprintf(o, "    \"fields\": {\n");
+        const struct { const char *name; const pirr_field_stats_t *fs; } fld[5] = {
+            { "altitude", &met.alt }, { "humidity", &met.hum },
+            { "temperature", &met.temp }, { "fertility", &met.fert },
+            { "cover", &met.cover }
+        };
+        for (int k = 0; k < 5; k++)
+            fprintf(o, "      \"%s\": {\"min\": %.6f, \"max\": %.6f,"
+                       " \"mean\": %.6f}%s\n",
+                    fld[k].name, fld[k].fs->min, fld[k].fs->max,
+                    fld[k].fs->mean, k + 1 < 5 ? "," : "");
+        fprintf(o, "    },\n");
+        fprintf(o, "    \"walkable\": {\"n_components\": %d,"
+                   " \"largest_component\": %d}\n",
+                met.n_components, met.largest_component);
+        fprintf(o, "  }\n}\n");
+        if (o != stdout)
+            fclose(o);
     }
 
-    printf("seed %" PRIu64 "\n", seed);
-    printf("steps %ld\n", limit);
-    printf("hash %016" PRIx64 "\n", hash);
-    for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        printf("%s %ld\n", type_name[t], counts[t]);
-    printf("invariants entities_inside_window %s\n", invariant_ok ? "ok" : "VIOLATED");
+    /* Plain summary on stdout, unless the report already went there. */
+    if (!report_path || strcmp(report_path, "-") != 0) {
+        printf("seed %" PRIu64 "\n", seed);
+        printf("steps %ld\n", limit);
+        printf("hash %016" PRIx64 "\n", hash);
+        for (int t = 0; t < PIRR_TILE_COUNT; t++)
+            printf("%s %ld\n", type_name[t], counts[t]);
+        printf("invariants entities_inside_window %s\n",
+               invariant_ok ? "ok" : "VIOLATED");
+    }
     return 0;
 }
