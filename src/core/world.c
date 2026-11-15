@@ -97,15 +97,19 @@ sum_upsert(pirr_world_t *w, int cx, int cy) {
     return NULL;                            /* table full: not stored */
 }
 
-/* Aggregate the summary of chunk (cx, cy) from the pure world: tile counts
- * via single-tile evaluation (diffs applied), altitude/humidity stats via
- * the macro fields. One code path for every caller, so a stored summary is
- * bit-identical to a recomputation (debug invariant). last_visit is left
- * zeroed; the caller owns it. */
+/* Aggregate the summary of chunk (cx, cy). A chunk inside the loaded
+ * window is read from the window buffers (tm.tiles + vals, post-diff)
+ * filled by the last regen_window: same values, accumulated in the same
+ * row-major order, so the result is bit-identical to evaluating the pure
+ * world (diffs applied) tile by tile. Out-of-window chunks use that pure
+ * path. last_visit is left zeroed; the caller owns it. */
 static void
 compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
                       pirr_chunk_summary_t *out) {
     const int ox = cx * PIRR_CHUNK, oy = cy * PIRR_CHUNK;
+    const int in_win =
+        cx >= w->win_cx && cx < w->win_cx + PIRR_WINDOW_CX &&
+        cy >= w->win_cy && cy < w->win_cy + PIRR_WINDOW_CY;
     pirr_chunk_summary_t s;
     memset(&s, 0, sizeof s);
     s.alt_min = s.hum_min = FLT_MAX;
@@ -114,12 +118,23 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
     for (int dy = 0; dy < PIRR_CHUNK; dy++)
         for (int dx = 0; dx < PIRR_CHUNK; dx++) {
             const int wx = ox + dx, wy = oy + dy;
-            rlk_tile_t t;
-            rlk_world_tile(&w->rw, wx, wy, &t);
-            assert(t.type < PIRR_TILE_COUNT);
-            s.tiles[t.type]++;
-            const float a = rlk_world_field(&w->rw, F_ALT, wx, wy) * PIRR_ALT_SCALE_M;
-            const float h = rlk_world_field(&w->rw, F_HUM, wx, wy);
+            int type;
+            float a, h;
+            if (in_win) {
+                const int i = rlk_tilemap_index(&w->tm, wx, wy);
+                assert(i >= 0);
+                type = w->tm.tiles[i].type;
+                a = w->vals[i].altitude;
+                h = w->vals[i].humidity;
+            } else {
+                rlk_tile_t t;
+                rlk_world_tile(&w->rw, wx, wy, &t);
+                type = t.type;
+                a = rlk_world_field(&w->rw, F_ALT, wx, wy) * PIRR_ALT_SCALE_M;
+                h = rlk_world_field(&w->rw, F_HUM, wx, wy);
+            }
+            assert(type < PIRR_TILE_COUNT);
+            s.tiles[type]++;
             if (a < s.alt_min) s.alt_min = a;
             if (a > s.alt_max) s.alt_max = a;
             if (h < s.hum_min) s.hum_min = h;
@@ -207,18 +222,19 @@ regen_window(pirr_world_t *w) {
         const rlk_world_diff_t *d = &w->rw.diffs[i];
         rlk_tilemap_set(&w->tm, d->wx, d->wy, d->tile);
     }
-    /* Aggregate the summary of each window chunk (post-diff), keeping the
-     * stored last_visit of records that already exist. */
+    /* Summaries of the chunks entering the window, read from the fresh
+     * window buffers (bit-identical to pure evaluation). Chunks that
+     * already have a record keep it: pirr_world_set keeps records
+     * consistent on diffs, so a stored summary is always current,
+     * last_visit included. */
     for (int cy = w->win_cy; cy < w->win_cy + PIRR_WINDOW_CY; cy++)
         for (int cx = w->win_cx; cx < w->win_cx + PIRR_WINDOW_CX; cx++) {
-            pirr_chunk_rec_t *r = sum_find(w, cx, cy);
-            const uint64_t lv = r ? r->sum.last_visit : 0;
-            if (!r)
-                r = sum_upsert(w, cx, cy);
+            if (sum_find(w, cx, cy))
+                continue;
+            pirr_chunk_rec_t *r = sum_upsert(w, cx, cy);
             if (!r)
                 continue;   /* table full: computed on demand instead */
             compute_chunk_summary(w, cx, cy, &r->sum);
-            r->sum.last_visit = lv;
         }
 }
 
