@@ -20,7 +20,7 @@ test: all
 	$(MAKE) -C test
 
 lint:
-	shellcheck -s sh check.sh test/fuzz.sh test/worldcheck.sh
+	shellcheck -s sh check.sh deps.sh test/fuzz.sh test/worldcheck.sh
 	$(MAKE) -C src/core lint
 	$(MAKE) -C src/headless lint
 	$(MAKE) -C src/app lint

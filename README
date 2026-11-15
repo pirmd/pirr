@@ -19,7 +19,8 @@ Game actions (./pirr [--seed N]; one key press = one action = one turn):
 Binaries (at the repo root):
   pirr       the game: pxl window, keyboard input, turn-by-turn
   headless   CLI over the core simulation: --seed N [--steps K]
-             [--report-json out] [--hash-only] [journal]  (no journal = stdin)
+             [--report-json out] [--hash-only] [--load in.bin] [--save out.bin]
+             [journal]  (no journal = stdin)
 
 Commands:
   make                            # pirr + headless binaries
@@ -30,8 +31,14 @@ Commands:
                                   # prints the full report and state hash
   make fuzz [N=1000]              # fuzz N seeds, JSON report in test/fuzz/
                                   # (tracked; its git diff is the oracle)
-  make check                      # full check: lint + tests + fuzz, both pxl
-                                  # backends (slow; script: check.sh)
+  make worldcheck [M=64]          # world credibility report, seeds 1..M, in
+                                  # test/worldcheck/ (tracked; diff = oracle)
+  make check                      # full check: lint + tests + fuzz + worldcheck,
+                                  # both pxl backends (slow; script: check.sh)
+  sh deps.sh                      # stamp DEPS with the rlk/pxl commits the
+                                  # oracle reports were built against (check.sh
+                                  # runs it too; rerun by hand after a manual
+                                  # make fuzz / make worldcheck)
 
 Documentation:
   doc/pitch.md          # the pitch

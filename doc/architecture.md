@@ -66,4 +66,14 @@
     report does not cover.
   - `make check` (script `check.sh`, slow): full gate for CI/pre-commit —
     lint (C modules + shellcheck on the scripts) + tests on both pxl
-    backends + fuzz + worldcheck.
+    backends + fuzz + worldcheck, then `deps.sh` refreshes the stamp below.
+  - `DEPS` (tracked; written by `deps.sh`, refreshed by `make check` after
+    fuzz + worldcheck): the rlk/pxl commits the oracle reports were
+    generated against, so a golden/report hash is always attributable to
+    exact dependency versions; a `dirty` flag means the dependency tree
+    had uncommitted changes when the reports were generated.
+- Naming: `stats` = raw rlk kernels (rlk_stats_*), `metrics` = assembled
+  quality measures (pirr_world_metrics, "metrics" section of the report),
+  `worldcheck` = the world-credibility tool. One tool = one name shared by
+  its script and its make target (test/worldcheck.sh ↔ make worldcheck,
+  test/fuzz.sh ↔ make fuzz, check.sh ↔ make check).

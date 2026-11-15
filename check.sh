@@ -37,4 +37,7 @@ echo "Fuzzing 1000 seeds (make fuzz -> test/fuzz/report.json)..." >&2
 echo "World credibility check, 64 seeds (make worldcheck -> test/worldcheck/report.json)..." >&2
 "$MAKE" worldcheck >/dev/null
 
+echo "Stamping dependency commits (deps.sh -> DEPS)..." >&2
+sh deps.sh
+
 echo "OK" >&2
