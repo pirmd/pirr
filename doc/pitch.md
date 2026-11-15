@@ -68,8 +68,6 @@ and books as objects -- the journal is filled by hand, and its sketches make
 the game's map --, graves, constructions, wear of time. A writing transmits
 the fact, never the gesture.
 
-Definitions and rationale: see `doc/concepts.md`.
-
 ## The world
 
 Generated in chunks with rlk, from a seed:
@@ -92,10 +90,9 @@ is a considered extension, not an initial goal.
 
 ## References
 
-Game concepts, each defined once: see `doc/concepts.md`.
-
 Main sources:
-- UnReal World (genre reference: roguelike survival, skills through use, a world without zombies)
+- UnReal World (genre reference: roguelike survival, skills through use,
+  a world without zombies)
 - NEO Scavenger (needs, wounds and diseases with very few systems)
 - Vintage Story (crafting with concrete prerequisites, seasons, temperature)
 - The Wild Darkness (free-form building and graphic atmosphere)

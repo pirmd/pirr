@@ -1,81 +1,97 @@
 # pirr - unit tests + golden replays
 
-TST = test_world test_sim test_metrics
-APP_TST = test_app   # app-layer test: compiles src/app tiles.c+render.c, links libpxl
+ROOT ?= .. # repo root
 
-PIRR_DIR=..
+TST_CORE = test_core_world test_core_sim test_core_metrics
+TST_APP  = test_app_tiles test_app_render
 
--include $(PIRR_DIR)/config.mk
-CC     ?= cc
-CFLAGS ?= -O0 -g
-# Mandatory flags: appended to whatever base came from sys.mk, the
-# environment or config.mk -- they can never be lost.
-CFLAGS += -std=c99 -Wall -Wextra
+-include $(ROOT)/config.mk
+include $(ROOT)/Makefile.inc
 
-include $(PIRR_DIR)/Makefile.inc
-# pxl flags/libs, for the app-layer test (test_app): header path for pxl.h,
-# archive + backend libs at link. Its CFLAGS_LINT content is identical to
-# ours, no clash.
-.include "$(PXL_DIR)/Makefile.inc"
+CFLAGS  += -I$(RLK_DIR) -I$(PXL_DIR) -I$(CORE_DIR) -I$(ROOT)/src/app
+LDFLAGS += -L$(CORE_DIR) -lpirr-core -L$(RLK_DIR) -lrlk -lm
 
-CFLAGS  += $(RLK_CFLAGS) $(PIRR_CFLAGS) $(PXL_CFLAGS) -I$(PIRR_DIR)/src/core -I$(PIRR_DIR)/src/app
-LDFLAGS += -L$(PIRR_DIR)/src/core -lpirr-core $(RLK_LDLIBS)
+CFLAGS += $(CFLAGS_SAN) # sanitizers, empty by default (config.mk.example)
+
+# OpenBSD malloc(3) hardening for every run under test/ (no-op on glibc).
+MALLOC_OPTIONS ?= SCFGJRU
+.export MALLOC_OPTIONS
+
+TST = $(TST_CORE) $(TST_APP)
+
+all: test golden
+
+test: $(TST)
+	@for t in $(TST); do \
+		./$${t} >/dev/null || { echo "$${t} FAIL"; exit 1; }; \
+		done
+
+.for t in $(TST_CORE)
+$(t): $(t).c $(CORE_LIB)
+	$(CC) $(CFLAGS) $(t).c -o $@ $(LDFLAGS)
+.endfor
+
+# App tests: one rule for both, link everything (`all` builds the libs
+# anyway; static archives only pull referenced members).
+.for t in $(TST_APP)
+$(t): $(t).c $(ROOT)/src/app/tiles.c $(ROOT)/src/app/render.c \
+	$(ROOT)/src/app/tiles.h $(ROOT)/src/app/render.h $(ROOT)/src/app/palette.h \
+	$(ROOT)/src/app/sprite.h $(CORE_LIB) $(PXL_DIR)/libpxl.a
+	$(CC) $(CFLAGS) $(t).c $(ROOT)/src/app/tiles.c $(ROOT)/src/app/render.c -o $@ \
+		$(LDFLAGS) -L$(PXL_DIR) -lpxl
+.endfor
+
 
 GOLDEN != ls golden/*.journal 2>/dev/null
 
-all: $(TST) $(APP_TST)
-	@for t in $(TST) $(APP_TST); do \
-		./$$t >/dev/null || { echo "$$t FAIL"; exit 1; }; \
-	done
-	@$(MAKE) golden
-
-golden: $(PIRR_DIR)/headless
-.if empty(GOLDEN)
-	@echo "golden: no replays yet"
-.else
+golden: $(ROOT)/headless
 	@for j in $(GOLDEN); do \
 		base=$${j%.journal}; \
 		seed=$$(cat $$base.seed); \
+		got=$$($(ROOT)/headless --seed $$seed $$j --hash-only); \
 		want=$$(cat $$base.hash); \
-		got=$$($(PIRR_DIR)/headless --seed $$seed $$j --hash-only); \
 		if [ "$$got" != "$$want" ]; then \
 			echo "GOLDEN FAIL $$j: got $$got want $$want"; exit 1; \
 		fi; \
 	done
-	@echo "golden OK"
-.endif
 
-.for t in $(TST)
-$(t): $(t).c $(PIRR_DIR)/src/core/libpirr-core.a
-	$(CC) $(CFLAGS) $(t).c -o $@ $(LDFLAGS)
-.endfor
 
-# Headless app test: offscreen pxl canvas over a plain pixel buffer.
-test_app: test_app.c $(PIRR_DIR)/src/app/tiles.c $(PIRR_DIR)/src/app/render.c \
-	$(PIRR_DIR)/src/app/tiles.h $(PIRR_DIR)/src/app/render.h \
-	$(PIRR_DIR)/src/app/palette.h $(PIRR_DIR)/src/app/sprite.h \
-	$(PIRR_DIR)/src/core/libpirr-core.a $(PXL_DIR)/libpxl.a
-	$(CC) $(CFLAGS) test_app.c $(PIRR_DIR)/src/app/tiles.c \
-		$(PIRR_DIR)/src/app/render.c -o $@ $(LDFLAGS) $(PXL_LDLIBS)
+# Fuzz = oracle gate only: fresh reports are byte-compared against the
+# tracked ones (REF=, rc=1 on any diff) and discarded. Record a new oracle
+# after an intentional change, then review the git diff before committing:
+#   sh test/fuzz-robustness.sh 1000 > test/fuzz/robustness.json
+#   sh test/fuzz-credibility.sh 64   > test/fuzz/credibility.json
+# then bmake deps (refresh the DEPS stamp in the same commit), review git diff
+fuzz: fuzz-robustness fuzz-credibility
 
-${TST} $(APP_TST): $(PIRR_HDR)
+N ?= 1000
+fuzz-robustness: $(ROOT)/headless
+	REF=fuzz/robustness.json sh fuzz-robustness.sh $(N) >/dev/null
 
-.PHONY: FORCE
-FORCE:
-
-$(PIRR_DIR)/src/core/libpirr-core.a: FORCE
-	$(MAKE) -C $(PIRR_DIR)/src/core
-
-$(PIRR_DIR)/headless: FORCE
-	$(MAKE) -C $(PIRR_DIR)/src/headless
-
-$(PXL_DIR)/libpxl.a: FORCE
-	$(MAKE) -C $(PXL_DIR) PXL_BACKEND=$(PXL_BACKEND)
+M ?= 64
+fuzz-credibility: $(ROOT)/headless
+	REF=fuzz/credibility.json sh fuzz-credibility.sh $(M) >/dev/null
 
 lint:
+	shellcheck -s sh *.sh
 	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) *.c
 
-clean:
-	rm -f $(TST) $(APP_TST)
+# The lib has no rule here: always delegate to the parent make, which
+# rebuilds it only when missing or stale (pirr FORCE pattern).
+.PHONY: FORCE
+FORCE:
+.PHONY: FORCE
 
-.PHONY: all golden lint clean
+$(CORE_LIB): FORCE
+	$(MAKE) -C $(CORE_DIR)
+
+$(ROOT)/headless: FORCE
+	$(MAKE) -C $(ROOT)/src/headless
+
+$(PXL_DIR)/libpxl.a: FORCE
+	$(MAKE) -C $(PXL_DIR)
+
+clean:
+	rm -f $(TST)
+
+.PHONY: all golden lint clean fuzz fuzz-robustness fuzz-credibility

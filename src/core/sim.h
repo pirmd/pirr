@@ -32,7 +32,7 @@ void pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
 
 /* Apply one action. MOVE, WAIT and PLACE advance the clock by 1 turn; a
  * MOVE into water or outside the loaded window is blocked (see
- * pirr_tile_enterable). PLACE poses a marker on the player's tile — a
+ * pirr_tile_enterable). PLACE poses a marker on the player's tile - a
  * persistent trace recorded by pirr_world_set. PIRR_ACT_NONE is a no-op:
  * returns 0, clock unchanged. Returns 1 if a move happened, 0 otherwise.
  */

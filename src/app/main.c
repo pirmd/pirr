@@ -5,7 +5,6 @@
  *   pirr --seed N --journal J --frames K --shots-dir D
  *                                          offscreen replay: K evenly spaced
  *                                          P6 PPM frames, no display needed
- *                                          (make shots)
  *
  * Shots-mode exit codes: 0 ok, 1 write error, 2 usage, 3 journal error.
  */

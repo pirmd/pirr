@@ -1,5 +1,5 @@
-#ifndef PIRR_WORLD_H_
-#define PIRR_WORLD_H_
+#ifndef PIRR_WORLD_H
+#define PIRR_WORLD_H
 
 /* Infinite chunked world on top of rlk_world_t. The fine layer is a pure
  * function of (seed, wx, wy) (chunks of PIRR_CHUNK tiles); the macro layer
@@ -179,6 +179,14 @@ typedef struct {
 void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         pirr_metrics_scratch_t *scr);
 
+/* Hard plausibility gate over the window metrics: domain bounds and
+ * playability only (water and land both present, fractions summing to 1,
+ * fields ordered and inside their domain, raster stats in range, Moran in
+ * [-1,1], one walkable component of at least 1% of the window). Returns 1
+ * if plausible, 0 otherwise. How much water / how clustered the fields are
+ * is a design choice: reviewed via the report diff, not asserted here. */
+int pirr_metrics_plausible(const pirr_world_t *w, const pirr_metrics_t *m);
+
 /* Continuous values at world tile (x, y), NULL if outside the loaded
  * window. */
 const pirr_tile_vals_t *pirr_world_vals(const pirr_world_t *w, int x, int y);
@@ -195,4 +203,4 @@ pirr_tile_enterable(uint8_t type) {
     return type != PIRR_TILE_WATER;
 }
 
-#endif /* PIRR_WORLD_H_ */
+#endif /* PIRR_WORLD_H */

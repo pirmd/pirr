@@ -10,46 +10,31 @@ rest, heal), then settle, build, farm, learn, and meet the rare other
 characters. No levels, no quests: variety comes from the world (random
 events, ecology, decay), never from tasks to repeat.
 
-Game actions (./pirr [--seed N]; one key press = one action = one turn):
-  arrow keys   move one tile
-  space        wait
-  p            place a marker on the current tile
-  escape       quit
+Play:
+  ./pirr [--seed N]   # one key press = one action = one turn
+    arrow keys        move one tile
+    space             wait
+    p                 place a marker on the current tile
+    escape            quit
 
-Binaries (at the repo root):
-  pirr       the game: pxl window, keyboard input, turn-by-turn
-  headless   CLI over the core simulation: --seed N [--steps K]
-             [--report-json out] [--hash-only] [--load in.bin] [--save out.bin]
-             [journal]  (no journal = stdin)
+Binaries (built at the repo root):
+  pirr      the game (pxl window, keyboard input, turn-by-turn)
+  headless  CLI over the core simulation (journal replay, report + state hash)
 
-Commands:
-  make                            # pirr + headless binaries
-  make test                       # build + unit tests + golden replay check
-                                  # (test/golden/ hashes must reproduce)
-  make lint                       # lint all modules
-  make replay SEED=.. JOURNAL=..  # manual inspection: replays a journal,
-                                  # prints the full report and state hash
-  make shots SEED=.. JOURNAL=..   # offscreen replay, no display: FRAMES PPM
-                                  # captures (default 8) in shots/ (default
-                                  # dir); convert one to PNG for devlog:
-                                  # convert shots/shot-0001.ppm img.png
-  make fuzz [N=1000]              # fuzz N seeds, JSON report in test/fuzz/
-                                  # (tracked; its git diff is the oracle)
-  make worldcheck [M=64]          # world credibility report, seeds 1..M, in
-                                  # test/worldcheck/ (tracked; diff = oracle)
-  make check                      # full check: lint + tests + fuzz + worldcheck,
-                                  # both pxl backends (slow; script: check.sh)
-  sh deps.sh                      # stamp DEPS with the rlk/pxl commits the
-                                  # oracle reports were built against (check.sh
-                                  # runs it too; rerun by hand after a manual
-                                  # make fuzz / make worldcheck)
+Build & dev:
+  make              # pirr + headless binaries at the repo root
+  make test         # unit tests + golden replays (test/golden/ hashes
+                    # must reproduce)
+  make check        # full gate, slow: lint + test + fuzz + deps stamp
+
+  Note: the Makefiles use BSD make (bmake syntax, e.g. `.for` loops). On Linux,
+  run `bmake` or `pmake` instead of GNU make.
 
 Documentation:
   doc/pitch.md          # the pitch
   doc/concepts.md       # game concepts, one definition each, as they land
-  doc/architecture.md   # living architecture
-  doc/conventions.md    # project-specific conventions
-  doc/devlog.md         # devlog contract: one dated entry per notable change
+  doc/architecture.md   # module layering + world model
+  doc/devel.md          # build/test commands, oracles, debugging
   devlog/               # dated entries telling what the game can now do
 
 License:

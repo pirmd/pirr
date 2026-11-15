@@ -5,24 +5,32 @@
 # Every Makefile does `-include config.mk` before Makefile.inc: paths set
 # here must be absolute (or pass RLK_DIR=/abs/rlk on the make command line).
 
-# External deps (defaults: sibling checkouts in devel/)
+# External deps (defaults: sibling checkouts)
 #RLK_DIR = /home/lechat/devel/rlk
 #PXL_DIR = /home/lechat/devel/pxl
 
-# pxl backend: x11 (default) or sdl
-#PXL_BACKEND = sdl
+# The pxl backend (x11 default, sdl) is pxl's own config: pxl/config.mk.
+# pirr follows it automatically via pxl/pxl.mk; env override works:
+#   PXL_BACKEND=sdl make
 
-# Release build: optimizations + assertions disabled.
-# NOTE: these flags REPLACE the default CFLAGS base (-O0 -g, defined in each
-# Makefile); the mandatory -std=c99 -Wall -Wextra are always appended, and
-# PIRR_CFLAGS (-ffp-contract=off, determinism contract) afterwards.
+# Release build: optimizations + assertions disabled. These flags REPLACE
+# the default CFLAGS base (-O0 -g, set in each Makefile); the mandatory flags
+# are appended with += (-std=c99 -Wall -Wextra, plus -ffp-contract=off in
+# src/core: determinism contract).
 #CFLAGS = -O2 -DNDEBUG
 
-# Extra lint flags, appended to CFLAGS_LINT by every lint target. Keep the
-# repo-wide lint set conservative and portable: the same -W flag can emit
-# different diagnostics across compilers/versions, and lint runs with
-# -Werror, so platform-specific extras belong here, local to your config.mk
-# (gitignored), not in the shared Makefiles.
-#CFLAGS_LINT_LOCAL = -Wno-unused-function
+# Lint flags: replace the default set (Makefile.inc) wholesale, same as
+# CFLAGS above. Keep it conservative and portable: lint runs with -Werror,
+# and the same -W flag can emit different diagnostics across compilers.
+#   CFLAGS_LINT = -Wall -Wextra -Wpedantic -Wno-unused-function
+
+# Sanitizers: empty by default, the normal build is never instrumented.
+# One-shot sanitized gate (clean first: make does not rebuild on flag
+# changes):
+#   bmake clean clean-deps check CFLAGS_SAN='-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer'
+# Or set here per host without a sanitizer runtime:
+#   CFLAGS_SAN =            (Debian clang without libclang-rt)
+#   CFLAGS_SAN = -fsanitize=undefined -fno-sanitize-recover=all  (OpenBSD)
+#   CFLAGS_SAN = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer (Debian)
 
 #CC = clang

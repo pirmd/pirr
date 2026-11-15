@@ -58,8 +58,7 @@ chunk_of(int v) {
     return (r != 0 && v < 0) ? q - 1 : q;
 }
 
-/* --- chunk summaries ----------------------------------------------------
- * Bounded per-chunk summary table over the caller's sum_buf: open
+/* Bounded per-chunk summary table over the caller's sum_buf: open
  * addressing by hash of (seed, cx, cy), linear probing, no deletion. */
 static uint32_t
 sum_slot(const pirr_world_t *w, int cx, int cy) {
@@ -466,4 +465,48 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
     for (int c = 1; c <= out->n_components; c++)
         if (hist[c] > out->largest_component)
             out->largest_component = hist[c];
+}
+
+int
+pirr_metrics_plausible(const pirr_world_t *w, const pirr_metrics_t *m) {
+    assert(w && m);
+    const int n = w->tm.w * w->tm.h;
+    const float eps = 1e-6f;
+    if (!(m->water_frac > 0.0f) || !(m->land_frac > 0.0f))
+        return 0;
+    const float frac_sum = m->water_frac + m->land_frac;
+    if (frac_sum < 1.0f - eps || frac_sum > 1.0f + eps)
+        return 0;
+    const float max_ent = log2f((float)PIRR_TILE_COUNT);
+    if (!(m->raster.entropy > 0.0f) || m->raster.entropy > max_ent + eps)
+        return 0;
+    if (m->raster.edge_frac < 0.0f || m->raster.edge_frac > 1.0f + eps)
+        return 0;
+    if (m->raster.pair_entropy < 0.0f
+        || m->raster.pair_entropy > 2.0f * max_ent + eps)
+        return 0;
+    if (m->raster.n_patches < 1 || m->raster.n_patches > n
+        || m->raster.lzss_bits <= 0 || !(m->raster.compress_ratio > 0.0f))
+        return 0;
+    const pirr_field_stats_t *fs[5] = { &m->alt, &m->hum, &m->temp,
+                                        &m->fert, &m->cover };
+    for (int f = 0; f < 5; f++) {
+        if (!(fs[f]->min <= fs[f]->mean && fs[f]->mean <= fs[f]->max))
+            return 0;
+        if (fs[f]->moran < -1.0f - eps || fs[f]->moran > 1.0f + eps)
+            return 0;
+    }
+    if (m->alt.min < 0.0f || m->alt.max > PIRR_ALT_SCALE_M + 1e-3f
+        || m->hum.min < 0.0f || m->hum.max > 1.0f + eps
+        || m->fert.min < 0.0f || m->fert.max > 1.0f + eps
+        || m->cover.min < 0.0f || m->cover.max > 1.0f + eps)
+        return 0;
+    const long walkable = n - m->tiles[PIRR_TILE_WATER];
+    if (m->n_components < 1 || m->n_components > walkable)
+        return 0;
+    /* One walkable component must cover at least 1% of the window, else the
+     * spawn neighbourhood is a puddle. */
+    if (m->largest_component < n / 100 || m->largest_component > walkable)
+        return 0;
+    return 1;
 }

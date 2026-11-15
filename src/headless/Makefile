@@ -1,34 +1,31 @@
 # headless - deterministic CLI over the pirr core (no rendering)
 
-BIN = $(PIRR_DIR)/headless
+ROOT ?= ../.. # repo root
 
-PIRR_DIR=../..
+BIN = $(ROOT)/headless
 
--include $(PIRR_DIR)/config.mk
-CC     ?= cc
-CFLAGS ?= -O0 -g
-# Mandatory flags: appended to whatever base came from sys.mk, the
-# environment or config.mk -- they can never be lost.
-CFLAGS += -std=c99 -Wall -Wextra
+-include $(ROOT)/config.mk
+include $(ROOT)/Makefile.inc
 
-include $(PIRR_DIR)/Makefile.inc
+CFLAGS  += -I$(RLK_DIR) -I$(CORE_DIR)
+LDFLAGS += -L$(CORE_DIR) -lpirr-core -L$(RLK_DIR) -lrlk -lm
 
-CFLAGS  += $(RLK_CFLAGS) $(PIRR_CFLAGS) -I$(PIRR_DIR)/src/core
-LDFLAGS += -L$(PIRR_DIR)/src/core -lpirr-core $(RLK_LDLIBS)
+CFLAGS += $(CFLAGS_SAN) # sanitizers, empty by default (config.mk.example)
 
 all: $(BIN)
 
-$(BIN): main.c $(PIRR_DIR)/src/core/libpirr-core.a
+$(BIN): main.c $(CORE_LIB)
 	$(CC) $(CFLAGS) main.c -o $@ $(LDFLAGS)
+
+
+lint:
+	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) main.c
 
 .PHONY: FORCE
 FORCE:
 
-$(PIRR_DIR)/src/core/libpirr-core.a: FORCE
-	$(MAKE) -C $(PIRR_DIR)/src/core
-
-lint:
-	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) main.c
+$(CORE_LIB): FORCE
+	$(MAKE) -C $(CORE_DIR)
 
 clean:
 	rm -f $(BIN)

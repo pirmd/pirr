@@ -1,0 +1,105 @@
+/* App-layer render tests, headless: offscreen pxl canvas over a plain
+ * pixel buffer -- no window, no display. Links tiles.c + render.c + libpxl. */
+#include <assert.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "pxl.h"
+
+#include "pirr.h"
+#include "palette.h"
+#include "render.h"
+#include "tiles.h"
+
+#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
+#define MOVE(dx_, dy_) ((pirr_action_t){ PIRR_ACT_MOVE, (int8_t)(dx_), (int8_t)(dy_) })
+
+static rlk_tile_t       tile_buf[N_TILES];
+static pirr_tile_vals_t vals_buf[N_TILES];
+static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+
+static pxl_t fb[PIRR_WIN_W * PIRR_WIN_H];
+
+static void
+draw_frame(pirr_render_t *r, pirr_sim_t *s) {
+    static pxl_buf_t buf;
+    buf = (pxl_buf_t){ .data = fb, .width = PIRR_WIN_W, .height = PIRR_WIN_H,
+                       .stride = PIRR_WIN_W };
+    pxl_canvas_t cnv;
+    pxl_canvas_init(&cnv, &buf);
+    memset(fb, 0, sizeof(fb));
+    pirr_render_draw(r, s, &cnv);
+}
+
+static void
+test_render_offscreen(void) {
+    pirr_sim_t s;
+    pirr_sim_init(&s, 42, tile_buf, vals_buf, sum_buf);
+    static pirr_render_t r;
+    pirr_render_init(&r, &s);
+
+    /* init builds the tileset for the sim's seed */
+    static pirr_tileset_t t2;
+    pirr_tileset_build(&t2, s.seed);
+    assert(memcmp(r.tiles.pixels, t2.pixels, sizeof(t2.pixels)) == 0);
+
+    draw_frame(&r, &s);
+    rlk_entity_t *p = rlk_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    /* camera centers the player: the sprite's cloth pixel lands at the
+     * screen center (sprite grid row 8, col 8 = 'C') */
+    assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] ==
+           pirr_palette[PAL_CLOTH]);
+}
+
+/* The posed marker is an outlined accent diamond on the tile: draw one,
+ * step off the tile, and read the pixels back. */
+static void
+test_render_marker(void) {
+    static const pirr_action_t dirs[4] = {
+        MOVE(1, 0), MOVE(0, 1), MOVE(-1, 0), MOVE(0, -1)
+    };
+    for (uint64_t seed = 1; seed <= 64; seed++) {
+        pirr_sim_t s;
+        pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
+        rlk_entity_t *p = rlk_entity_get(&s.ents, PIRR_PLAYER_ID);
+        assert(p);
+        int ox = p->x, oy = p->y;
+        assert(pirr_sim_apply(&s, PIRR_ACTION_PLACE) == 0);
+        const rlk_tile_t *t = pirr_world_tile(&s.world, ox, oy);
+        assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
+
+        int moved = 0;
+        for (int d = 0; d < 4 && !moved; d++) {
+            int x0 = p->x, y0 = p->y;
+            pirr_sim_apply(&s, dirs[d]);
+            moved = (p->x != x0 || p->y != y0);
+        }
+        if (!moved)
+            continue;   /* no walkable neighbor at spawn: next seed */
+
+        static pirr_render_t r;
+        pirr_render_init(&r, &s);
+        draw_frame(&r, &s);
+
+        /* marked tile center, in screen coords: screen = world + offset,
+         * and the camera offset centers the player tile on screen */
+        int mx = PIRR_WIN_W / 2 + (ox - p->x) * PIRR_TILE_PX;
+        int my = PIRR_WIN_H / 2 + (oy - p->y) * PIRR_TILE_PX;
+        assert(mx >= 0 && mx + 4 < PIRR_WIN_W && my >= 0 && my < PIRR_WIN_H);
+        assert(fb[my * PIRR_WIN_W + mx] == pirr_palette[PAL_ACCENT]);
+        assert(fb[my * PIRR_WIN_W + mx + 4] == pirr_palette[PAL_OUTLINE]);
+        assert(fb[my * PIRR_WIN_W + mx + 5] != pirr_palette[PAL_OUTLINE]);
+        return;
+    }
+    assert(0);   /* no seed in 1..64 with a walkable spawn neighbor */
+}
+
+int
+main(void) {
+    test_render_offscreen();
+    test_render_marker();
+    printf("test_app_render OK\n");
+    return 0;
+}

@@ -1,7 +1,7 @@
 #ifndef PIRR_PALETTE_H
 #define PIRR_PALETTE_H
 
-/* The game palette: one file, 22 base colors, the single source of hue.
+/* The game palette: one file, PAL_COUNT base colors, the single source of hue.
  * Sprite, shadow and HUD pixels use exact entries; terrain tiles scale a
  * base entry per pixel by a deterministic brightness factor (see
  * pirr_tileset_build), so they render as brightness-shaded derivatives of

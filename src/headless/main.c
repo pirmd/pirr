@@ -8,8 +8,8 @@
  * read from stdin. --load restores a save written by --save, right after
  * init (the --seed value must match the saved seed); the journal, if any,
  * is then applied on top. --save writes the final state after the journal.
- * --report-json writes a "pirr-report v2" JSON (state hash, checkpoints,
- * invariants, world window metrics); "-" writes it to stdout.
+ * --report-json writes a "pirr-report v3" JSON (state hash, checkpoints,
+ * invariants, credibility_ok, world window metrics); "-" writes it to stdout.
  *
  * Exit codes: 0 ok, 2 usage error, 3 journal error, 4 save/load error.
  * --hash-only prints only the final 16-hex-digit state hash (for scripts).
@@ -202,7 +202,8 @@ main(int argc, char **argv) {
          * asks for a report). */
         pirr_metrics_t met;
         pirr_world_metrics(&sim.world, &met, &met_scr);
-        fprintf(o, "{\n  \"format\": \"pirr-report v2\",\n");
+        int cred_ok = pirr_metrics_plausible(&sim.world, &met);
+        fprintf(o, "{\n  \"format\": \"pirr-report v3\",\n");
         fprintf(o, "  \"seed\": %" PRIu64 ",\n", seed);
         fprintf(o, "  \"steps\": %ld,\n", limit);
         fprintf(o, "  \"hash\": \"%016" PRIx64 "\",\n", hash);
@@ -213,6 +214,7 @@ main(int argc, char **argv) {
         fprintf(o, "  ],\n");
         fprintf(o, "  \"invariants\": {\"entities_inside_window\": %s},\n",
                 invariant_ok ? "true" : "false");
+        fprintf(o, "  \"credibility_ok\": %s,\n", cred_ok ? "true" : "false");
         fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d},\n",
                 sim.world.tm.w, sim.world.tm.h);
         fprintf(o, "  \"metrics\": {\n");

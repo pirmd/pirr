@@ -4,7 +4,7 @@ date: 2026-11-08
 title: skeleton
 ---
 
-# 001 — skeleton
+# 001 - skeleton
 
 First checkpoint of the project: a deterministic skeleton is playable.
 
@@ -17,19 +17,19 @@ First checkpoint of the project: a deterministic skeleton is playable.
   with seeded variants, 16x16 character sprite, dev HUD (coordinates, seed,
   tile inspector).
 - Reproduce exactly: same seed + same journal = same state hash, enforced
-  by the golden replay `test/golden/walk-42` —
+  by the golden replay `test/golden/walk-42` -
   `make replay SEED=42 JOURNAL=test/golden/walk-42.journal`, checked by
   `make test`.
 
 ## What changed
 
-- `src/core/` — headless deterministic simulation (C99, rlk only):
+- `src/core/` - headless deterministic simulation (C99, rlk only):
   `action`, `world`, `sim`, public header `pirr.h`. Strict flow:
   actions -> `pirr_sim_apply` -> state; `pirr_sim_hash` folds seed, clock,
   entities, tiles and values.
-- `src/headless/` — `./headless` CLI:
+- `src/headless/` - `./headless` CLI:
   `--seed N --journal file [--steps K] [--report-json out] [--hash-only]`.
-- `src/app/` — the `./pirr` pxl app.
+- `src/app/` - the `./pirr` pxl app.
 - rlk gained a generic entity API (`entity.h`, header-only POD) with
   `test_entity.c`; pirr is its first real consumer.
 - Journal format v1 (`pirr-journal v1` magic) and the first golden replay

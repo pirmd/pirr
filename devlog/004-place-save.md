@@ -4,7 +4,7 @@ date: 2026-11-14
 title: place a marker, save and reload a game
 ---
 
-# 004 — place a marker, save and reload a game
+# 004 - place a marker, save and reload a game
 
 The player can now leave a persistent trace in the world, and a game can be
 saved and resumed. Journal format is now v3.
@@ -44,10 +44,10 @@ capture; `make shots` produces new captures offscreen for future entries.
 
 ## Replays and fuzz
 
-- `make replay SEED=42 JOURNAL=test/golden/walk-42.journal` — regenerated
+- `make replay SEED=42 JOURNAL=test/golden/walk-42.journal` - regenerated
   with the v3 magic, reference hash unchanged (move/wait semantics
   untouched); reference in `test/golden/walk-42.hash`.
-- `make replay SEED=42 JOURNAL=test/golden/mark-42.journal` — new golden
+- `make replay SEED=42 JOURNAL=test/golden/mark-42.journal` - new golden
   replay exercising `place` end to end; reference in
   `test/golden/mark-42.hash`.
 - Fuzz rerun after the format bump (1000 seeds x 256 steps): crashes=0,

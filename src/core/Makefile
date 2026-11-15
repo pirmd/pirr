@@ -1,22 +1,19 @@
 # pirr core - headless deterministic simulation (depends on rlk only)
 
+ROOT ?= ../.. # repo root
+
 LIB = libpirr-core.a
 
 SRC = action.c world.c sim.c
 HDR = pirr.h action.h world.h sim.h
 
-PIRR_DIR=../..
+-include $(ROOT)/config.mk
+include $(ROOT)/Makefile.inc
 
--include $(PIRR_DIR)/config.mk
-CC     ?= cc
-CFLAGS ?= -O0 -g
-# Mandatory flags: appended to whatever base came from sys.mk, the
-# environment or config.mk -- they can never be lost.
-CFLAGS += -std=c99 -Wall -Wextra
+CFLAGS += -ffp-contract=off      # Determinism contract
+CFLAGS += -I$(RLK_DIR)
 
-include $(PIRR_DIR)/Makefile.inc
-
-CFLAGS += $(RLK_CFLAGS) $(PIRR_CFLAGS)
+CFLAGS += $(CFLAGS_SAN) # sanitizers, empty by default (config.mk.example)
 
 all: $(LIB)
 
@@ -28,14 +25,14 @@ $(LIB): $(OBJ)
 	rm -f $@
 	ar rcs $@ $(OBJ)
 
+lint:
+	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR)
+
 .PHONY: FORCE
 FORCE:
 
 $(RLK_DIR)/librlk.a: FORCE
 	$(MAKE) -C $(RLK_DIR)
-
-lint:
-	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR)
 
 clean:
 	rm -f *.o $(LIB)

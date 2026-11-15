@@ -1,12 +1,13 @@
 {
-  "format": "pirr-worldcheck v1",
+  "format": "pirr-fuzz-credibility v2",
   "seeds": 64,
   "runs": [
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 1,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2642, "sand": 1244, "grass": 3056, "forest": 2194, "rock": 80},
@@ -26,10 +27,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 2,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1659, "sand": 1392, "grass": 3409, "forest": 2714, "rock": 42},
@@ -49,10 +51,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 3,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 3095, "sand": 1279, "grass": 3274, "forest": 1463, "rock": 105},
@@ -72,10 +75,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 4,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2358, "sand": 1265, "grass": 3578, "forest": 1954, "rock": 61},
@@ -95,10 +99,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 5,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2165, "sand": 1029, "grass": 3303, "forest": 2624, "rock": 95},
@@ -118,10 +123,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 6,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2038, "sand": 1298, "grass": 3092, "forest": 2747, "rock": 41},
@@ -141,10 +147,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 7,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2094, "sand": 1109, "grass": 3570, "forest": 2321, "rock": 122},
@@ -164,10 +171,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 8,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2769, "sand": 1304, "grass": 3721, "forest": 1403, "rock": 19},
@@ -187,10 +195,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 9,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2603, "sand": 1195, "grass": 3718, "forest": 1694, "rock": 6},
@@ -210,10 +219,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 10,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1781, "sand": 1048, "grass": 3439, "forest": 2886, "rock": 62},
@@ -233,10 +243,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 11,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2164, "sand": 1068, "grass": 4002, "forest": 1914, "rock": 68},
@@ -256,10 +267,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 12,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1343, "sand": 1029, "grass": 4577, "forest": 2239, "rock": 28},
@@ -279,10 +291,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 13,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2293, "sand": 1376, "grass": 3622, "forest": 1925, "rock": 0},
@@ -302,10 +315,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 14,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2239, "sand": 1354, "grass": 3673, "forest": 1840, "rock": 110},
@@ -325,10 +339,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 15,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1949, "sand": 1097, "grass": 3927, "forest": 2239, "rock": 4},
@@ -348,10 +363,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 16,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1617, "sand": 1103, "grass": 4329, "forest": 2085, "rock": 82},
@@ -371,10 +387,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 17,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1843, "sand": 940, "grass": 3998, "forest": 2358, "rock": 77},
@@ -394,10 +411,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 18,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2056, "sand": 1067, "grass": 3355, "forest": 2480, "rock": 258},
@@ -417,10 +435,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 19,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2772, "sand": 1184, "grass": 3195, "forest": 1964, "rock": 101},
@@ -440,10 +459,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 20,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 3260, "sand": 1425, "grass": 2355, "forest": 2120, "rock": 56},
@@ -463,10 +483,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 21,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 3190, "sand": 1430, "grass": 3435, "forest": 1145, "rock": 16},
@@ -486,10 +507,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 22,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2092, "sand": 1060, "grass": 4348, "forest": 1641, "rock": 75},
@@ -509,10 +531,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 23,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2660, "sand": 1078, "grass": 3471, "forest": 1965, "rock": 42},
@@ -532,10 +555,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 24,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2068, "sand": 997, "grass": 3822, "forest": 2279, "rock": 50},
@@ -555,10 +579,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 25,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2205, "sand": 988, "grass": 3614, "forest": 2380, "rock": 29},
@@ -578,10 +603,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 26,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2531, "sand": 1173, "grass": 3320, "forest": 2029, "rock": 163},
@@ -601,10 +627,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 27,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1543, "sand": 1161, "grass": 3971, "forest": 2488, "rock": 53},
@@ -624,15 +651,16 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 28,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1700, "sand": 1406, "grass": 4078, "forest": 1942, "rock": 90},
         "water_frac": 0.184462, "land_frac": 0.815538,
-        "entropy": 1.922771, "edge_frac": 0.194627, "pair_entropy": 2.819381,
+        "entropy": 1.922770, "edge_frac": 0.194627, "pair_entropy": 2.819381,
         "n_patches": 282, "lzss_bits": 18084, "compress_ratio": 0.245280,
         "moran": {"altitude": 0.968483, "humidity": 0.947472, "temperature": 0.962295, "fertility": 0.948950, "cover": 0.947472},
         "fields": {
@@ -647,10 +675,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 29,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2276, "sand": 1219, "grass": 3723, "forest": 1904, "rock": 94},
@@ -670,10 +699,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 30,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1698, "sand": 994, "grass": 4290, "forest": 2168, "rock": 66},
@@ -693,10 +723,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 31,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1693, "sand": 1085, "grass": 4367, "forest": 2008, "rock": 63},
@@ -716,10 +747,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 32,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2861, "sand": 1293, "grass": 3047, "forest": 1976, "rock": 39},
@@ -739,10 +771,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 33,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2299, "sand": 1399, "grass": 3551, "forest": 1919, "rock": 48},
@@ -762,10 +795,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 34,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2476, "sand": 1203, "grass": 3488, "forest": 1985, "rock": 64},
@@ -785,10 +819,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 35,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1956, "sand": 927, "grass": 2669, "forest": 3566, "rock": 98},
@@ -808,15 +843,16 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 36,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2307, "sand": 1562, "grass": 3305, "forest": 1966, "rock": 76},
         "water_frac": 0.250326, "land_frac": 0.749674,
-        "entropy": 1.997321, "edge_frac": 0.198739, "pair_entropy": 2.912908,
+        "entropy": 1.997322, "edge_frac": 0.198739, "pair_entropy": 2.912908,
         "n_patches": 329, "lzss_bits": 18285, "compress_ratio": 0.248006,
         "moran": {"altitude": 0.967423, "humidity": 0.943337, "temperature": 0.958695, "fertility": 0.947549, "cover": 0.943337},
         "fields": {
@@ -831,10 +867,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 37,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2308, "sand": 1095, "grass": 3692, "forest": 2053, "rock": 68},
@@ -854,10 +891,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 38,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1671, "sand": 883, "grass": 4403, "forest": 2203, "rock": 56},
@@ -877,10 +915,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 39,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2086, "sand": 990, "grass": 3536, "forest": 2584, "rock": 20},
@@ -900,10 +939,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 40,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2091, "sand": 1078, "grass": 3287, "forest": 2707, "rock": 53},
@@ -923,10 +963,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 41,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2694, "sand": 1214, "grass": 3519, "forest": 1729, "rock": 60},
@@ -946,10 +987,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 42,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1896, "sand": 1275, "grass": 4030, "forest": 1987, "rock": 28},
@@ -969,10 +1011,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 43,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2188, "sand": 1146, "grass": 3781, "forest": 2049, "rock": 52},
@@ -992,15 +1035,16 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 44,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1982, "sand": 1365, "grass": 3632, "forest": 2180, "rock": 57},
         "water_frac": 0.215061, "land_frac": 0.784939,
-        "entropy": 1.951682, "edge_frac": 0.206250, "pair_entropy": 2.881858,
+        "entropy": 1.951683, "edge_frac": 0.206250, "pair_entropy": 2.881858,
         "n_patches": 339, "lzss_bits": 18364, "compress_ratio": 0.249078,
         "moran": {"altitude": 0.959896, "humidity": 0.944214, "temperature": 0.954077, "fertility": 0.946866, "cover": 0.944214},
         "fields": {
@@ -1015,10 +1059,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 45,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2174, "sand": 1091, "grass": 3961, "forest": 1882, "rock": 108},
@@ -1038,10 +1083,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 46,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1606, "sand": 1090, "grass": 4063, "forest": 2412, "rock": 45},
@@ -1061,10 +1107,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 47,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2449, "sand": 1161, "grass": 3931, "forest": 1668, "rock": 7},
@@ -1084,10 +1131,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 48,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2122, "sand": 846, "grass": 4366, "forest": 1841, "rock": 41},
@@ -1107,10 +1155,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 49,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2521, "sand": 1389, "grass": 3408, "forest": 1884, "rock": 14},
@@ -1130,10 +1179,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 50,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2260, "sand": 1192, "grass": 3823, "forest": 1911, "rock": 30},
@@ -1153,10 +1203,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 51,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1957, "sand": 1009, "grass": 3702, "forest": 2513, "rock": 35},
@@ -1176,10 +1227,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 52,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1853, "sand": 1149, "grass": 3682, "forest": 2506, "rock": 26},
@@ -1199,10 +1251,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 53,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1961, "sand": 1146, "grass": 3476, "forest": 2600, "rock": 33},
@@ -1222,10 +1275,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 54,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2607, "sand": 1208, "grass": 3265, "forest": 2094, "rock": 42},
@@ -1245,10 +1299,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 55,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1853, "sand": 864, "grass": 3889, "forest": 2534, "rock": 76},
@@ -1268,10 +1323,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 56,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2398, "sand": 1043, "grass": 3814, "forest": 1894, "rock": 67},
@@ -1291,10 +1347,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 57,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2037, "sand": 1213, "grass": 3819, "forest": 2018, "rock": 129},
@@ -1314,10 +1371,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 58,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1707, "sand": 872, "grass": 4110, "forest": 2410, "rock": 117},
@@ -1337,10 +1395,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 59,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2644, "sand": 1384, "grass": 3095, "forest": 2059, "rock": 34},
@@ -1360,15 +1419,16 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 60,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2807, "sand": 1349, "grass": 2880, "forest": 2137, "rock": 43},
         "water_frac": 0.304579, "land_frac": 0.695421,
-        "entropy": 1.977636, "edge_frac": 0.192708, "pair_entropy": 2.860030,
+        "entropy": 1.977635, "edge_frac": 0.192708, "pair_entropy": 2.860031,
         "n_patches": 336, "lzss_bits": 17497, "compress_ratio": 0.237318,
         "moran": {"altitude": 0.966985, "humidity": 0.948903, "temperature": 0.961120, "fertility": 0.952112, "cover": 0.948903},
         "fields": {
@@ -1383,10 +1443,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 61,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1787, "sand": 1098, "grass": 3375, "forest": 2906, "rock": 50},
@@ -1406,10 +1467,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 62,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 2856, "sand": 1309, "grass": 3051, "forest": 1960, "rock": 40},
@@ -1429,10 +1491,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 63,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1662, "sand": 1139, "grass": 3668, "forest": 2720, "rock": 27},
@@ -1452,10 +1515,11 @@
     }
 ,
     {
-      "format": "pirr-report v2",
+      "format": "pirr-report v3",
       "seed": 64,
       "steps": 0,
       "invariants": {"entities_inside_window": true},
+      "credibility_ok": true,
       "world": {"w": 96, "h": 96},
       "metrics": {
         "tiles": {"water": 1968, "sand": 1183, "grass": 4170, "forest": 1838, "rock": 57},
@@ -1473,5 +1537,6 @@
         "walkable": {"n_components": 7, "largest_component": 7202}
       }
     }
-  ]
+  ],
+  "hard_violations": []
 }

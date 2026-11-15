@@ -60,6 +60,7 @@ test_metrics_sane_ranges(void) {
         pirr_world_sync(&w, sx, sy, 0);
         pirr_metrics_t m;
         pirr_world_metrics(&w, &m, &scr);
+        assert(pirr_metrics_plausible(&w, &m) == 1);
 
         long total = 0;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
@@ -126,10 +127,38 @@ test_metrics_three_ambiances(void) {
     }
 }
 
+/* The hard gate accepts a normal window and rejects tampered metrics
+ * (domain / playability violations, not distribution choices). */
+static void
+test_metrics_plausible_gate(void) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_metrics_scratch_t scr;
+    pirr_world_t w;
+    pirr_world_init(&w, 1, tb, vb, sb);
+    pirr_metrics_t m;
+    pirr_world_metrics(&w, &m, &scr);
+    assert(pirr_metrics_plausible(&w, &m) == 1);
+
+    m.water_frac = 0.0f;
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    pirr_world_metrics(&w, &m, &scr);
+    m.raster.entropy = 99.0f;
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    pirr_world_metrics(&w, &m, &scr);
+    m.alt.moran = -2.0f;
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    pirr_world_metrics(&w, &m, &scr);
+    m.largest_component = 1;
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+}
+
 int
 main(void) {
     test_metrics_deterministic();
     test_metrics_sane_ranges();
     test_metrics_three_ambiances();
+    test_metrics_plausible_gate();
     return 0;
 }
