@@ -310,7 +310,7 @@
       "metrics": {
         "tiles": {"water": 2239, "sand": 1354, "grass": 3673, "forest": 1840, "rock": 110},
         "water_frac": 0.242947, "land_frac": 0.757053,
-        "entropy": 1.971710, "edge_frac": 0.192654, "pair_entropy": 2.856017,
+        "entropy": 1.971710, "edge_frac": 0.192654, "pair_entropy": 2.856016,
         "n_patches": 340, "lzss_bits": 18012, "compress_ratio": 0.244303,
         "moran": {"altitude": 0.967658, "humidity": 0.956477, "temperature": 0.959308, "fertility": 0.961853, "cover": 0.956477},
         "fields": {
@@ -1000,7 +1000,7 @@
       "metrics": {
         "tiles": {"water": 1982, "sand": 1365, "grass": 3632, "forest": 2180, "rock": 57},
         "water_frac": 0.215061, "land_frac": 0.784939,
-        "entropy": 1.951683, "edge_frac": 0.206250, "pair_entropy": 2.881858,
+        "entropy": 1.951682, "edge_frac": 0.206250, "pair_entropy": 2.881858,
         "n_patches": 339, "lzss_bits": 18364, "compress_ratio": 0.249078,
         "moran": {"altitude": 0.959896, "humidity": 0.944214, "temperature": 0.954077, "fertility": 0.946866, "cover": 0.944214},
         "fields": {
@@ -1368,7 +1368,7 @@
       "metrics": {
         "tiles": {"water": 2807, "sand": 1349, "grass": 2880, "forest": 2137, "rock": 43},
         "water_frac": 0.304579, "land_frac": 0.695421,
-        "entropy": 1.977635, "edge_frac": 0.192708, "pair_entropy": 2.860030,
+        "entropy": 1.977636, "edge_frac": 0.192708, "pair_entropy": 2.860030,
         "n_patches": 336, "lzss_bits": 17497, "compress_ratio": 0.237318,
         "moran": {"altitude": 0.966985, "humidity": 0.948903, "temperature": 0.961120, "fertility": 0.952112, "cover": 0.948903},
         "fields": {

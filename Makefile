@@ -45,6 +45,21 @@ replay: all
 	./headless --seed $(SEED) $(JOURNAL)
 .endif
 
+# shots: offscreen deterministic captures of a replay as P6 PPM frames in
+# SHOTS_DIR (no display needed). For devlog images, convert a frame:
+#   convert shots/shot-0001.ppm devlog/img/x.png
+# usage: make shots SEED=<n> JOURNAL=<file> [FRAMES=8] [SHOTS_DIR=shots]
+SHOTS_DIR ?= shots
+FRAMES ?= 8
+
+shots: all
+.if empty(SEED) || empty(JOURNAL)
+	@echo "usage: make shots SEED=<n> JOURNAL=<file> [FRAMES=<n>] [SHOTS_DIR=<dir>]"
+	@exit 1
+.else
+	./pirr --seed $(SEED) --journal $(JOURNAL) --frames $(FRAMES) --shots-dir $(SHOTS_DIR)
+.endif
+
 # fuzz: N seeds (default 1000) x deterministic walk -> JSON report on stdout,
 # redirected here to test/fuzz/report.json (tracked; its git diff is the
 # non-regression oracle on worldgen changes, reviewed at commit time).
@@ -73,4 +88,4 @@ worldcheck:
 check:
 	@sh ./check.sh
 
-.PHONY: all test lint clean replay fuzz worldcheck check
+.PHONY: all test lint clean replay shots fuzz worldcheck check

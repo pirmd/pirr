@@ -29,6 +29,10 @@ Commands:
   make lint                       # lint all modules
   make replay SEED=.. JOURNAL=..  # manual inspection: replays a journal,
                                   # prints the full report and state hash
+  make shots SEED=.. JOURNAL=..   # offscreen replay, no display: FRAMES PPM
+                                  # captures (default 8) in shots/ (default
+                                  # dir); convert one to PNG for devlog:
+                                  # convert shots/shot-0001.ppm img.png
   make fuzz [N=1000]              # fuzz N seeds, JSON report in test/fuzz/
                                   # (tracked; its git diff is the oracle)
   make worldcheck [M=64]          # world credibility report, seeds 1..M, in

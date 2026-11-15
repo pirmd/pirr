@@ -1,18 +1,120 @@
-/* pirr - game binary: pxl window, turn-by-turn input -> actions -> sim. */
+/* pirr - game binary: pxl window, turn-by-turn input -> actions -> sim.
+ *
+ * Two modes:
+ *   pirr [--seed N]                        interactive game window
+ *   pirr --seed N --journal J --frames K --shots-dir D
+ *                                          offscreen replay: K evenly spaced
+ *                                          P6 PPM frames, no display needed
+ *                                          (make shots)
+ *
+ * Shots-mode exit codes: 0 ok, 1 write error, 2 usage, 3 journal error.
+ */
 
+#include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 
 #include "pxl.h"
 
 #include "pirr.h"
 #include "render.h"
 
+#define MAX_ACTIONS (1 << 20)
+
 static rlk_tile_t       tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
 static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+
+static pxl_t fb[PIRR_WIN_W * PIRR_WIN_H];
+
+/* Render one frame offscreen and write it as dir/shot-%04d.ppm. */
+static int
+capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
+    pxl_buf_t pb = { .data = fb, .width = PIRR_WIN_W, .height = PIRR_WIN_H,
+                     .stride = PIRR_WIN_W };
+    pxl_canvas_t cnv;
+    pxl_canvas_init(&cnv, &pb);
+    memset(fb, 0, sizeof(fb));
+    pirr_render_draw(view, sim, &cnv);
+    char path[1024];
+    snprintf(path, sizeof(path), "%s/shot-%04d.ppm", dir, k);
+    return pxl_buf_save_ppm(&pb, path);
+}
+
+/* Offscreen replay of a journal: apply the actions, capture `frames` PPM
+ * shots evenly spaced over the action sequence (the last shot is the final
+ * state). The journal defaults to stdin, like headless. */
+static int
+shots_main(const char *prog, uint64_t seed, const char *journal_path,
+           long frames, const char *dir) {
+    const char *jname = journal_path ? journal_path : "<stdin>";
+    FILE *f = journal_path ? fopen(journal_path, "r") : stdin;
+    if (!f) {
+        fprintf(stderr, "%s: cannot open journal %s\n", prog, jname);
+        return 3;
+    }
+    char line[256];
+    if (!fgets(line, sizeof(line), f) || !pirr_action_check_header(line)) {
+        fprintf(stderr, "%s: %s: missing \"%s\" header\n", prog, jname,
+                PIRR_JOURNAL_MAGIC);
+        fclose(f);
+        return 3;
+    }
+    static pirr_action_t actions[MAX_ACTIONS];
+    long n = 0;
+    while (fgets(line, sizeof(line), f)) {
+        pirr_action_t a;
+        int r = pirr_action_parse(line, &a);
+        if (r < 0) {
+            fprintf(stderr, "%s: %s: malformed line: %s", prog, jname, line);
+            fclose(f);
+            return 3;
+        }
+        if (r == 1) {
+            if (n >= MAX_ACTIONS) {
+                fprintf(stderr, "%s: journal too large\n", prog);
+                fclose(f);
+                return 3;
+            }
+            actions[n++] = a;
+        }
+    }
+    fclose(f);
+
+    if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
+        fprintf(stderr, "%s: cannot create %s: %s\n", prog, dir,
+                strerror(errno));
+        return 1;
+    }
+    if (frames < 1)
+        frames = 1;
+    if (n == 0)
+        frames = 1;          /* empty journal: capture the initial state */
+    else if (frames > n)
+        frames = n;
+
+    pirr_sim_t sim;
+    pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
+    static pirr_render_t view;
+    pirr_render_init(&view, &sim);
+
+    long applied = 0;
+    for (long k = 0; k < frames; k++) {
+        long target = n > 0 ? (k + 1) * n / frames : 0;
+        while (applied < target) {
+            pirr_sim_apply(&sim, actions[applied]);
+            applied++;
+        }
+        if (capture(&view, &sim, dir, (int)k) != 0) {
+            fprintf(stderr, "%s: cannot write shot %ld in %s\n", prog, k, dir);
+            return 1;
+        }
+    }
+    return 0;
+}
 
 int
 main(int argc, char **argv) {
@@ -22,14 +124,29 @@ main(int argc, char **argv) {
     const char *prog = slash ? slash + 1 : argv[0];
 
     uint64_t seed = 1;
+    const char *journal_path = NULL;
+    const char *shots_dir = NULL;
+    long frames = 8;
     for (int i = 1; i < argc; i++) {
-        if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+        const char *a = argv[i];
+        if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
             seed = strtoull(argv[++i], NULL, 0);
+        } else if (strcmp(a, "--journal") == 0 && i + 1 < argc) {
+            journal_path = argv[++i];
+        } else if (strcmp(a, "--frames") == 0 && i + 1 < argc) {
+            frames = strtol(argv[++i], NULL, 0);
+        } else if (strcmp(a, "--shots-dir") == 0 && i + 1 < argc) {
+            shots_dir = argv[++i];
         } else {
-            fprintf(stderr, "usage: %s [--seed N]\n", prog);
+            fprintf(stderr,
+                    "usage: %s [--seed N] [--journal FILE] [--frames K]"
+                    " [--shots-dir DIR]\n", prog);
             return 2;
         }
     }
+
+    if (shots_dir)
+        return shots_main(prog, seed, journal_path, frames, shots_dir);
 
     static pirr_sim_t sim;
     pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);

@@ -23,8 +23,8 @@ saved and resumed. Journal format is now v3.
 spawn tile](img/004-place-marker.png)
 
 Capture: seed 42, keys `p` then Right (HUD reads `turn 2 pos -124,-128`).
-One-off Xvfb + ImageMagick shot of the game window; `make shots` does not
-exist yet, so this image is not regenerable by a make target.
+One-off Xvfb + ImageMagick shot of the game window, kept as a historical
+capture; `make shots` produces new captures offscreen for future entries.
 
 ## What changed in code
 

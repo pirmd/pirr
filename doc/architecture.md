@@ -36,6 +36,10 @@
   not stored, if never loaded. Not folded into the state hash.
   `pirr_world_metrics` computes descriptive metrics over the loaded
   window on demand (headless report, tests; scratch caller-owned).
+- ./pirr CLI: interactive window by default; with `--shots-dir D` it replays
+  `--journal F` offscreen (no display, canvas over a plain buffer) and
+  writes `--frames K` evenly spaced P6 PPM frames (shot-0000.ppm...) into D
+  via `make shots SEED=.. JOURNAL=.. [FRAMES=..] [SHOTS_DIR=..]`.
 - ./headless CLI: --seed N [--steps K] [--report-json out|-] [--hash-only]
   [--load in.bin] [--save out.bin] [journal] (no journal = stdin); journal
   format v3; golden replays in test/golden/. --report-json emits a
