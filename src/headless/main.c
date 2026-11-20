@@ -198,10 +198,6 @@ main(int argc, char **argv) {
         }
     }
 
-    /* world summary: tile type counts over the loaded window */
-    long counts[PIRR_TILE_COUNT] = {0};
-    for (int i = 0; i < sim.world.tm.w * sim.world.tm.h; i++)
-        counts[sim.world.tm.tiles[i].type]++;
     static const char *type_name[PIRR_TILE_COUNT] =
         { "water", "sand", "grass", "forest", "rock" };
 
@@ -277,6 +273,10 @@ main(int argc, char **argv) {
 
     /* Plain summary on stdout, unless the report already went there. */
     if (!report_path || strcmp(report_path, "-") != 0) {
+        /* world summary: tile type counts over the loaded window */
+        long counts[PIRR_TILE_COUNT] = {0};
+        for (int i = 0; i < sim.world.tm.w * sim.world.tm.h; i++)
+            counts[sim.world.tm.tiles[i].type]++;
         printf("seed %" PRIu64 "\n", seed);
         printf("steps %ld\n", limit);
         printf("hash %016" PRIx64 "\n", hash);
