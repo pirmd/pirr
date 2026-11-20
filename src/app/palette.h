@@ -16,11 +16,8 @@
 
 enum {
     PAL_WATER = 0,
-    PAL_WATER_DEEP,
     PAL_SAND,
-    PAL_GRASS_DRY,
     PAL_GRASS,
-    PAL_FOREST_DEEP,
     PAL_FOREST,
     PAL_ROCK_DARK,
     PAL_ROCK,
@@ -40,11 +37,8 @@ enum {
 
 static const uint8_t PIRR_PALETTE_RGB[PAL_COUNT][3] = {
     [PAL_WATER]       = { 0x2a, 0x4d, 0x8f },
-    [PAL_WATER_DEEP]  = { 0x1d, 0x33, 0x66 },
     [PAL_SAND]        = { 0xc2, 0xa8, 0x72 },
-    [PAL_GRASS_DRY]   = { 0x9a, 0x9a, 0x5a },
     [PAL_GRASS]       = { 0x5a, 0x8a, 0x3c },
-    [PAL_FOREST_DEEP] = { 0x2e, 0x5a, 0x2e },
     [PAL_FOREST]      = { 0x3c, 0x6e, 0x38 },
     [PAL_ROCK_DARK]   = { 0x55, 0x52, 0x5e },
     [PAL_ROCK]        = { 0x7a, 0x76, 0x82 },
