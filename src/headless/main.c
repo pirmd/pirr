@@ -1,8 +1,12 @@
 /* headless - deterministic CLI over the pirr core (no rendering).
  *
  * Usage:
- *   headless --seed N [--steps K] [--report-json out.json|-] [--hash-only]
+ *   headless [--seed N] [--steps K] [--report-json out.json|-] [--hash-only]
  *             [--load save.bin] [--save save.bin] [journal]
+ *
+ * The seed comes from --seed, or from a "# seed N" comment line in the
+ * journal when --seed is omitted; giving both with different values is a
+ * usage error.
  *
  * The journal is the single optional positional argument; if omitted, it is
  * read from stdin. --load restores a save written by --save, right after
@@ -33,7 +37,7 @@ static pirr_metrics_scratch_t met_scr;
 static void
 usage(const char *prog) {
     fprintf(stderr,
-            "usage: %s --seed N [--steps K] [--report-json out.json]"
+            "usage: %s [--seed N] [--steps K] [--report-json out.json]"
             " [--hash-only] [--load in.bin] [--save out.bin] [journal]\n",
             prog);
 }
@@ -55,6 +59,8 @@ main(int argc, char **argv) {
     const char *prog = slash ? slash + 1 : argv[0];
 
     uint64_t seed = 0;
+    uint64_t file_seed = 0;
+    int have_file_seed = 0;
     const char *journal_path = NULL;
     const char *report_path = NULL;
     const char *load_path = NULL;
@@ -88,11 +94,6 @@ main(int argc, char **argv) {
             journal_path = a;       /* positional: journal file */
         }
     }
-    if (!have_seed) {
-        usage(prog);
-        return 2;
-    }
-
     const char *jname = journal_path ? journal_path : "<stdin>";
     FILE *f = journal_path ? fopen(journal_path, "r") : stdin;
     if (!f) {
@@ -125,9 +126,26 @@ main(int argc, char **argv) {
                 return 3;
             }
             actions[n_actions++] = a;
+        } else if (strncmp(line, "# seed ", 7) == 0) {
+            file_seed = strtoull(line + 7, NULL, 0);
+            have_file_seed = 1;
         }
     }
     fclose(f);
+
+    if (have_file_seed) {
+        if (have_seed && seed != file_seed) {
+            fprintf(stderr, "%s: --seed %" PRIu64 " conflicts with journal"
+                    " \"# seed %" PRIu64 "\"\n", prog, seed, file_seed);
+            return 2;
+        }
+        seed = file_seed;
+        have_seed = 1;
+    }
+    if (!have_seed) {
+        usage(prog);
+        return 2;
+    }
 
     long limit = (steps < 0 || steps > n_actions) ? n_actions : steps;
 

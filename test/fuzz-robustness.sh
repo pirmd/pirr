@@ -7,8 +7,8 @@
 #                             stdout (redirect to record a new oracle:
 #                             sh test/fuzz-robustness.sh 1000 > test/fuzz/robustness.json)
 #   sh test/fuzz-robustness.sh journal S [K]  print seed S's journal (K steps, default
-#                             $FUZZ_STEPS/256) to replay one report item:
-#                             sh test/fuzz-robustness.sh journal S | ./headless --seed S
+#                             $FUZZ_STEPS/256); it replays standalone:
+#                             sh test/fuzz-robustness.sh journal S > j && ./headless j
 # env:   FUZZ_STEPS=256  HEADLESS=<repo>/headless  REF=<previous report.json>
 #          REF: byte-compare the fresh report against it (skipped silently when
 #          its "seeds" != N); any diff -> exit 1
@@ -27,6 +27,7 @@ gen_journal() {
 		s = (seed * 2654435761) % 2147483647
 		if (s <= 0) s += 2147483646
 		print "pirr-journal v3"
+		print "# seed " seed
 		for (i = 0; i < steps; i++) {
 			s = (16807 * s) % 2147483647
 			r = s / 2147483647

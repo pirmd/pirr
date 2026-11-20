@@ -5,7 +5,8 @@
  *
  * A journal is a text file: first line is the magic "pirr-journal v3",
  * then one action per line. Blank lines and lines starting with '#' are
- * ignored. Actions:
+ * ignored. A "# seed N" comment line conventionally carries the replay
+ * seed; headless uses it when --seed is omitted. Actions:
  *   move N | move E | move S | move W    one tile, costs one turn
  *   wait                                 costs one turn, no movement
  *   place                                pose a marker on the current tile,

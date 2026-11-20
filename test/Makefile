@@ -46,10 +46,8 @@ GOLDEN != ls golden/*.journal 2>/dev/null
 
 golden: $(ROOT)/headless
 	@for j in $(GOLDEN); do \
-		base=$${j%.journal}; \
-		seed=$$(cat $$base.seed); \
-		got=$$($(ROOT)/headless --seed $$seed $$j --hash-only); \
-		want=$$(cat $$base.hash); \
+		got=$$($(ROOT)/headless --hash-only $$j); \
+		want=$$(sed -n 's/^# hash //p' $$j); \
 		if [ "$$got" != "$$want" ]; then \
 			echo "GOLDEN FAIL $$j: got $$got want $$want"; exit 1; \
 		fi; \

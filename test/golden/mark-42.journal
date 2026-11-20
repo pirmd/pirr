@@ -1,4 +1,6 @@
 pirr-journal v3
+# seed 42
+# hash fcfbd0771b07a9e4
 # golden replay: pose markers while walking (seed 42)
 move E
 place
