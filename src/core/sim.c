@@ -38,11 +38,11 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         return 0;   /* not a game action: no move, clock unchanged */
 
     sim->turn++;
+    rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
+    assert(p);
     int moved = 1;
     if (a.kind == PIRR_ACT_MOVE) {
         moved = 0;
-        rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
-        assert(p);
         const rlk_tile_t *t =
             pirr_world_tile(&sim->world, p->x + a.dx, p->y + a.dy);
         if (t && pirr_tile_enterable(t->type))
@@ -52,8 +52,6 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         /* costs a turn, no movement */
     } else {
         assert(a.kind == PIRR_ACT_PLACE);
-        rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
-        assert(p);
         rlk_tile_t *t = pirr_world_tile(&sim->world, p->x, p->y);
         assert(t);   /* the player is always inside the loaded window */
         rlk_tile_t marked = *t;
@@ -65,8 +63,6 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
     }
     /* Sync the window on the player and stamp the visit turn (cheap no-op
      * when the window does not move). */
-    rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
-    assert(p);
     pirr_world_sync(&sim->world, p->x, p->y, sim->turn);
     return moved;
 }
