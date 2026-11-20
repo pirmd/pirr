@@ -97,6 +97,7 @@ typedef struct {
                                     * PIRR_SUM_CAP entries */
     pirr_world_writer_t  writer;
     int win_cx, win_cy;            /* chunk coords of the window origin */
+    int win_valid;                 /* tm/vals hold the window at win_cx/cy */
 } pirr_world_t;
 
 /* Init the world from seed and load the window around the origin.

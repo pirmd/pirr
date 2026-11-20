@@ -17,6 +17,10 @@
 # the default CFLAGS base (-O0 -g, set in each Makefile); the mandatory flags
 # are appended with += (-std=c99 -Wall -Wextra, plus -ffp-contract=off in
 # src/core: determinism contract).
+# -DNDEBUG is safe only because no assert in src/ wraps a function call
+# (the lint grep on src/ enforces it): a call inside assert silently
+# disappears under -DNDEBUG -- 2026-11-20 that made PLACE a no-op and broke
+# a golden replay.
 #CFLAGS = -O2 -DNDEBUG
 
 # Lint flags: replace the default set (Makefile.inc) wholesale, same as

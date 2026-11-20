@@ -57,7 +57,9 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         assert(t);   /* the player is always inside the loaded window */
         rlk_tile_t marked = *t;
         marked.flags |= PIRR_TILE_FLAG_MARKED;
-        assert(pirr_world_set(&sim->world, p->x, p->y, marked) == RLK_OK);
+        /* no call inside assert: under -DNDEBUG the call would vanish */
+        const rlk_err_t se = pirr_world_set(&sim->world, p->x, p->y, marked);
+        assert(se == RLK_OK);
         moved = 0;
     }
     /* Sync the window on the player and stamp the visit turn (cheap no-op

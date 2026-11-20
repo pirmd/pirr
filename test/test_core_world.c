@@ -153,6 +153,31 @@ test_world_sync_far_windows_coherent(void) {
     }
 }
 
+/* Sliding window one chunk at a time (the partial-fill path, plus far jumps
+ * that force a full regen): after each sync, every window tile still matches
+ * single-tile evaluation exactly. */
+static void
+test_world_slide_chunk_by_chunk_coherent(void) {
+    static rlk_tile_t t1[N_TILES];
+    static pirr_tile_vals_t v1[N_TILES];
+    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+    static const int spots[8][2] = { {33, 0}, {65, -31}, {96, 33}, {200, 200},
+                                     {-500, -500}, {32, 32}, {-64, 96}, {0, 0} };
+    pirr_world_t a;
+    pirr_world_init(&a, 42, t1, v1, sb1);
+    for (int s = 0; s < 8; s++) {
+        pirr_world_sync(&a, spots[s][0], spots[s][1], (uint64_t)(s + 1));
+        assert(rlk_tilemap_get(&a.tm, spots[s][0], spots[s][1]) != NULL);
+        for (int i = 0; i < N_TILES; i++) {
+            const int wx = a.tm.origin_x + i % PIRR_WINDOW_W;
+            const int wy = a.tm.origin_y + i / PIRR_WINDOW_W;
+            rlk_tile_t single;
+            rlk_world_tile(&a.rw, wx, wy, &single);
+            assert(memcmp(&a.tm.tiles[i], &single, sizeof(single)) == 0);
+        }
+    }
+}
+
 /* Spawn over many seeds: found, on enterable land, with water nearby. */
 static void
 test_world_spawn_plausible(void) {
@@ -418,6 +443,7 @@ main(void) {
     test_world_accessor_bounds();
     test_world_window_matches_single_tile_eval();
     test_world_sync_far_windows_coherent();
+    test_world_slide_chunk_by_chunk_coherent();
     test_world_spawn_plausible();
     test_world_set_applies_everywhere();
     test_world_save_load_roundtrip();

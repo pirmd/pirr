@@ -65,11 +65,21 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
                           PIRR_WIN_W / 2 - p->x * PIRR_TILE_PX - PIRR_TILE_PX / 2,
                           PIRR_WIN_H / 2 - p->y * PIRR_TILE_PX - PIRR_TILE_PX / 2);
 
-    /* Loaded window tiles, in world coords (scissor clips what is
-     * off-screen; the camera is world-aligned). */
+    /* Only the visible screen rect is drawn (the scissor would clip the
+     * rest anyway): PIRR_WIN_W/PIRR_TILE_PX by PIRR_WIN_H/PIRR_TILE_PX tiles
+     * around the player, clamped to the loaded window. The camera is
+     * world-aligned, so screen tile (0,0) is world tile (p->x - 20, ...). */
     const rlk_tilemap_t *tm = &sim->world.tm;
-    for (int wy = tm->origin_y; wy < tm->origin_y + tm->h; wy++) {
-        for (int wx = tm->origin_x; wx < tm->origin_x + tm->w; wx++) {
+    const int vx0 = p->x - PIRR_WIN_W / (2 * PIRR_TILE_PX);
+    const int vy0 = p->y - PIRR_WIN_H / (2 * PIRR_TILE_PX);
+    const int vx1 = vx0 + PIRR_WIN_W / PIRR_TILE_PX;
+    const int vy1 = vy0 + PIRR_WIN_H / PIRR_TILE_PX;
+    const int wx0 = vx0 < tm->origin_x ? tm->origin_x : vx0;
+    const int wy0 = vy0 < tm->origin_y ? tm->origin_y : vy0;
+    const int wx1 = vx1 > tm->origin_x + tm->w ? tm->origin_x + tm->w : vx1;
+    const int wy1 = vy1 > tm->origin_y + tm->h ? tm->origin_y + tm->h : vy1;
+    for (int wy = wy0; wy < wy1; wy++) {
+        for (int wx = wx0; wx < wx1; wx++) {
             const rlk_tile_t *t = pirr_world_tile(&sim->world, wx, wy);
             if (t) {
                 pxl_draw_tile(cnv, &r->tiles.ts,

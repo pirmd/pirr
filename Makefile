@@ -12,6 +12,8 @@ all:
 
 lint:
 	shellcheck -s sh *.sh
+	@! grep -rnE 'assert\(.*[a-z_][A-Za-z0-9_]*\(' src/ \
+	  || { echo 'lint: call inside assert (vanishes under -DNDEBUG)'; exit 1; }
 	$(MAKE) -C src/core lint
 	$(MAKE) -C src/headless lint
 	$(MAKE) -C src/app lint
