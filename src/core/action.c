@@ -20,9 +20,14 @@ pirr_action_parse(const char *line, pirr_action_t *out) {
         return 0;
 
     char word[32], arg[32];
-    int n = sscanf(line, "%31s %31s", word, arg);
+    int pos = 0;
+    int n = sscanf(line, "%31s %31s %n", word, arg, &pos);
     if (n < 1)
         return -1;
+    if (n == 2)   /* no trailing garbage after the second token */
+        for (const char *p = line + pos; *p != '\0'; p++)
+            if (*p != ' ' && *p != '\t' && *p != '\n' && *p != '\r')
+                return -1;
 
     if (strcmp(word, "wait") == 0 && n == 1) {
         *out = PIRR_ACTION_WAIT;

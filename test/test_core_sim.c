@@ -68,7 +68,7 @@ test_sim_move_enterable_only(void) {
     for (int d = 0; d < 4; d++) {
         static rlk_tile_t t1[N_TILES];
         static pirr_tile_vals_t v1[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+        static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
         pirr_sim_t s;
         pirr_sim_init(&s, 7, t1, v1, sb1);
         rlk_entity_t *p = rlk_entity_get(&s.ents, PIRR_PLAYER_ID);
@@ -145,8 +145,10 @@ test_sim_journal_parse(void) {
     assert(pirr_action_parse("\n", &a) == 0);
     assert(pirr_action_parse("place\n", &a) == 1 && a.kind == PIRR_ACT_PLACE);
     assert(pirr_action_parse("place x", &a) == -1);
+    assert(pirr_action_parse("wait x", &a) == -1);
     assert(pirr_action_parse("jump", &a) == -1);
     assert(pirr_action_parse("move X", &a) == -1);
+    assert(pirr_action_parse("move N junk", &a) == -1);
     assert(pirr_action_parse("move", &a) == -1);
     assert(pirr_action_check_header("pirr-journal v3\n") == 1);
     assert(pirr_action_check_header("pirr-journal v2\n") == 0);
