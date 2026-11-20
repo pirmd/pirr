@@ -42,13 +42,6 @@ type_pal(int type) {
     }
 }
 
-/* Brightness factor of shade level s: 0 = darkest, PIRR_N_SHADES-1 =
- * brightest. Matches the level mapping in render.c. */
-static float
-shade_factor(int s) {
-    return 0.55f + 0.70f * (float)s / (float)(PIRR_N_SHADES - 1);
-}
-
 void
 pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
     assert(t);
@@ -69,7 +62,7 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
         int type = base_idx / PIRR_N_VARIANTS;
         int variant = base_idx % PIRR_N_VARIANTS;
         pxl_t base = pirr_palette[type_pal(type)];
-        float vf = (0.85f + 0.15f * (float)variant) * shade_factor(shade_lvl);
+        float vf = (0.85f + 0.15f * (float)variant) * pirr_shade_factor(shade_lvl);
         int col = idx % PIRR_TILES_PER_ROW, row = idx / PIRR_TILES_PER_ROW;
         for (int py = 0; py < PIRR_TILE_PX; py++) {
             for (int px = 0; px < PIRR_TILE_PX; px++) {

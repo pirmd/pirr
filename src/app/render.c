@@ -16,8 +16,8 @@ pirr_render_init(pirr_render_t *r, const pirr_sim_t *sim) {
 /* Shade level (0 = darkest .. PIRR_N_SHADES-1 = brightest) of a world
  * tile, derived from its continuous values: hillshading from the
  * altitude gradient (light from the NW) on land, depth ramp on water
- * (shore bright, deep dark). The level mapping matches shade_factor in
- * tiles.c, where the levels are baked into the atlas. */
+ * (shore bright, deep dark). The level mapping is pirr_shade_level
+ * (tiles.h), inverse of the factor baked into the atlas. */
 static int
 shade_level(pirr_sim_t *sim, int wx, int wy) {
     const pirr_tile_vals_t *v = pirr_world_vals(&sim->world, wx, wy);
@@ -37,11 +37,7 @@ shade_level(pirr_sim_t *sim, int wx, int wy) {
         float g = (v->altitude - ae) + (v->altitude - as);   /* m per tile */
         f = 1.0f + g * (6.0f / PIRR_ALT_SCALE_M);
     }
-    f = rlk_clampf(f, 0.55f, 1.25f);
-    int s = (int)((f - 0.55f) / 0.70f * (float)(PIRR_N_SHADES - 1) + 0.5f);
-    if (s < 0) return 0;
-    if (s >= PIRR_N_SHADES) return PIRR_N_SHADES - 1;
-    return s;
+    return pirr_shade_level(f);
 }
 
 /* Filled diamond of radius r (Manhattan) centered on (cx, cy). */

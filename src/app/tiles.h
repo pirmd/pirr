@@ -16,6 +16,29 @@
 #define PIRR_N_VARIANTS  3
 #define PIRR_N_SHADES    5
 
+/* Shade levels: brightness factor of level s (0 = darkest ..
+ * PIRR_N_SHADES-1 = brightest) and its inverse. tiles.c bakes
+ * pirr_shade_factor(s) into the atlas, render.c maps a brightness back
+ * with pirr_shade_level(f): one contract, the two sides cannot drift. */
+#define PIRR_SHADE_MIN  0.55f
+#define PIRR_SHADE_SPAN 0.70f   /* brightest factor = MIN + SPAN */
+
+static inline float
+pirr_shade_factor(int s) {
+    return PIRR_SHADE_MIN
+         + PIRR_SHADE_SPAN * (float)s / (float)(PIRR_N_SHADES - 1);
+}
+
+static inline int
+pirr_shade_level(float f) {
+    f = rlk_clampf(f, PIRR_SHADE_MIN, PIRR_SHADE_MIN + PIRR_SHADE_SPAN);
+    int s = (int)((f - PIRR_SHADE_MIN) / PIRR_SHADE_SPAN
+                  * (float)(PIRR_N_SHADES - 1) + 0.5f);
+    if (s < 0) return 0;
+    if (s >= PIRR_N_SHADES) return PIRR_N_SHADES - 1;
+    return s;
+}
+
 /* Atlas layout: tile ((type * PIRR_N_VARIANTS + variant) * PIRR_N_SHADES
  * + shade), sprite last. Shade 0 is the darkest level. */
 #define PIRR_SPRITE_TILE (PIRR_TILE_COUNT * PIRR_N_VARIANTS * PIRR_N_SHADES)
