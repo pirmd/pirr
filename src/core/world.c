@@ -5,6 +5,7 @@
 #include <string.h>
 
 #include "rlk.h"
+#include "io_util.h"
 #include "world.h"
 
 /* Sampled field slots. */
@@ -368,16 +369,6 @@ pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile) {
 #define PSAVE_MAGIC   0x5053554Du   /* "PSUM" */
 #define PSAVE_VERSION 1u
 
-static int
-write_all(FILE *f, const void *p, size_t n) {
-    return fwrite(p, 1, n, f) == n;
-}
-
-static int
-read_all(FILE *f, void *p, size_t n) {
-    return fread(p, 1, n, f) == n;
-}
-
 rlk_err_t
 pirr_world_save(const pirr_world_t *w, FILE *f) {
     assert(w && f);
@@ -389,18 +380,18 @@ pirr_world_save(const pirr_world_t *w, FILE *f) {
         if (w->sum_buf[i].used)
             n++;
     const uint32_t magic = PSAVE_MAGIC, version = PSAVE_VERSION;
-    if (!write_all(f, &magic, sizeof magic) ||
-        !write_all(f, &version, sizeof version) ||
-        !write_all(f, &n, sizeof n))
+    if (!pirr_write_all(f, &magic, sizeof magic) ||
+        !pirr_write_all(f, &version, sizeof version) ||
+        !pirr_write_all(f, &n, sizeof n))
         return RLK_E_INVALID;
     for (int i = 0; i < PIRR_SUM_CAP; i++) {
         const pirr_chunk_rec_t *r = &w->sum_buf[i];
         if (!r->used)
             continue;
         const int32_t cx = r->cx, cy = r->cy;
-        if (!write_all(f, &cx, sizeof cx) ||
-            !write_all(f, &cy, sizeof cy) ||
-            !write_all(f, &r->sum, sizeof r->sum))
+        if (!pirr_write_all(f, &cx, sizeof cx) ||
+            !pirr_write_all(f, &cy, sizeof cy) ||
+            !pirr_write_all(f, &r->sum, sizeof r->sum))
             return RLK_E_INVALID;
     }
     return RLK_OK;
@@ -415,16 +406,16 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
     if (e != RLK_OK)
         return e;
     uint32_t magic, version, n;
-    if (!read_all(f, &magic, sizeof magic) || magic != PSAVE_MAGIC ||
-        !read_all(f, &version, sizeof version) || version != PSAVE_VERSION ||
-        !read_all(f, &n, sizeof n) || n > (uint32_t)PIRR_SUM_CAP)
+    if (!pirr_read_all(f, &magic, sizeof magic) || magic != PSAVE_MAGIC ||
+        !pirr_read_all(f, &version, sizeof version) || version != PSAVE_VERSION ||
+        !pirr_read_all(f, &n, sizeof n) || n > (uint32_t)PIRR_SUM_CAP)
         return RLK_E_INVALID;
     for (uint32_t i = 0; i < n; i++) {
         int32_t cx, cy;
         pirr_chunk_summary_t s;
-        if (!read_all(f, &cx, sizeof cx) ||
-            !read_all(f, &cy, sizeof cy) ||
-            !read_all(f, &s, sizeof s))
+        if (!pirr_read_all(f, &cx, sizeof cx) ||
+            !pirr_read_all(f, &cy, sizeof cy) ||
+            !pirr_read_all(f, &s, sizeof s))
             return RLK_E_INVALID;
         pirr_chunk_rec_t *r = sum_upsert(w, (int)cx, (int)cy);
         if (!r)

@@ -5,7 +5,7 @@ ROOT ?= ../.. # repo root
 LIB = libpirr-core.a
 
 SRC = action.c world.c sim.c
-HDR = pirr.h action.h world.h sim.h
+HDR = pirr.h action.h world.h sim.h io_util.h
 
 -include $(ROOT)/config.mk
 include $(ROOT)/Makefile.inc

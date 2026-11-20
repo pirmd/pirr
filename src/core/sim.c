@@ -4,6 +4,7 @@
 
 #include "rlk.h"
 
+#include "io_util.h"
 #include "sim.h"
 
 void
@@ -76,30 +77,20 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
 #define SIM_SAVE_VERSION 1u
 
-static int
-write_all(FILE *f, const void *p, size_t n) {
-    return fwrite(p, 1, n, f) == n;
-}
-
-static int
-read_all(FILE *f, void *p, size_t n) {
-    return fread(p, 1, n, f) == n;
-}
-
 rlk_err_t
 pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
     assert(sim && f);
     const uint32_t magic = SIM_SAVE_MAGIC, version = SIM_SAVE_VERSION;
     const uint32_t n = (uint32_t)sim->ents.n;
-    if (!write_all(f, &magic, sizeof magic) ||
-        !write_all(f, &version, sizeof version) ||
-        !write_all(f, &sim->seed, sizeof sim->seed) ||
-        !write_all(f, &sim->turn, sizeof sim->turn) ||
-        !write_all(f, &n, sizeof n))
+    if (!pirr_write_all(f, &magic, sizeof magic) ||
+        !pirr_write_all(f, &version, sizeof version) ||
+        !pirr_write_all(f, &sim->seed, sizeof sim->seed) ||
+        !pirr_write_all(f, &sim->turn, sizeof sim->turn) ||
+        !pirr_write_all(f, &n, sizeof n))
         return RLK_E_INVALID;
     for (int i = 0; i < sim->ents.n; i++) {
         const int32_t x = sim->ents.ents[i].x, y = sim->ents.ents[i].y;
-        if (!write_all(f, &x, sizeof x) || !write_all(f, &y, sizeof y))
+        if (!pirr_write_all(f, &x, sizeof x) || !pirr_write_all(f, &y, sizeof y))
             return RLK_E_INVALID;
     }
     return pirr_world_save(&sim->world, f);
@@ -110,17 +101,17 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     assert(sim && f);
     uint32_t magic, version, n;
     uint64_t seed, turn;
-    if (!read_all(f, &magic, sizeof magic) || magic != SIM_SAVE_MAGIC ||
-        !read_all(f, &version, sizeof version) || version != SIM_SAVE_VERSION ||
-        !read_all(f, &seed, sizeof seed) || seed != sim->seed ||
-        !read_all(f, &turn, sizeof turn) ||
-        !read_all(f, &n, sizeof n) || n == 0 || n > (uint32_t)sim->ents.cap)
+    if (!pirr_read_all(f, &magic, sizeof magic) || magic != SIM_SAVE_MAGIC ||
+        !pirr_read_all(f, &version, sizeof version) || version != SIM_SAVE_VERSION ||
+        !pirr_read_all(f, &seed, sizeof seed) || seed != sim->seed ||
+        !pirr_read_all(f, &turn, sizeof turn) ||
+        !pirr_read_all(f, &n, sizeof n) || n == 0 || n > (uint32_t)sim->ents.cap)
         return RLK_E_INVALID;
     sim->turn = turn;
     sim->ents.n = (int)n;
     for (uint32_t i = 0; i < n; i++) {
         int32_t x, y;
-        if (!read_all(f, &x, sizeof x) || !read_all(f, &y, sizeof y))
+        if (!pirr_read_all(f, &x, sizeof x) || !pirr_read_all(f, &y, sizeof y))
             return RLK_E_INVALID;
         sim->ents.ents[i] = (rlk_entity_t){ .x = x, .y = y };
     }
