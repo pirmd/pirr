@@ -331,8 +331,9 @@ regen_window(pirr_world_t *w, int old_cx, int old_cy) {
 void
 pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn) {
     assert(w);
-    const int ncx = chunk_of(x) - PIRR_WINDOW_CX / 2;
-    const int ncy = chunk_of(y) - PIRR_WINDOW_CY / 2;
+    const int cx = chunk_of(x), cy = chunk_of(y);
+    const int ncx = cx - PIRR_WINDOW_CX / 2;
+    const int ncy = cy - PIRR_WINDOW_CY / 2;
     if (ncx != w->win_cx || ncy != w->win_cy) {
         const int ocx = w->win_cx, ocy = w->win_cy;
         w->win_cx = ncx;
@@ -340,7 +341,7 @@ pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn) {
         regen_window(w, ocx, ocy);
     }
     /* Visit timestamp on the chunk containing (x, y). */
-    pirr_chunk_rec_t *r = sum_find(w, chunk_of(x), chunk_of(y));
+    pirr_chunk_rec_t *r = sum_find(w, cx, cy);
     if (r)
         r->sum.last_visit = turn;
 }
