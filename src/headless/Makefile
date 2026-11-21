@@ -1,22 +1,21 @@
 # headless - deterministic CLI over the pirr core (no rendering)
 
-ROOT ?= ../.. # repo root
+PIRR_ROOT = ${.CURDIR:H:H}
 
-BIN = $(ROOT)/headless
+BIN = $(PIRR_ROOT)/headless
 
--include $(ROOT)/config.mk
-include $(ROOT)/Makefile.inc
+-include $(PIRR_ROOT)/config.mk
+.include "$(PIRR_ROOT)/Makefile.inc"
 
 CFLAGS  += -I$(RLK_DIR) -I$(CORE_DIR)
 LDFLAGS += -L$(CORE_DIR) -lpirr-core -L$(RLK_DIR) -lrlk -lm
 
-CFLAGS += $(CFLAGS_SAN) # sanitizers, empty by default (config.mk.example)
+CFLAGS += $(CFLAGS_SAN)
 
 all: $(BIN)
 
 $(BIN): main.c $(CORE_LIB)
 	$(CC) $(CFLAGS) main.c -o $@ $(LDFLAGS)
-
 
 lint:
 	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) main.c

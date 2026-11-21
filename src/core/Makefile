@@ -1,20 +1,20 @@
 # pirr core - headless deterministic simulation (depends on rlk only)
 
-ROOT ?= ../.. # repo root
+PIRR_ROOT = ${.CURDIR:H:H}
 
 LIB = libpirr-core.a
 
 SRC = action.c world.c sim.c
 HDR = pirr.h action.h world.h sim.h
-IHDR = io_util.h # internal header, not public API (not included by pirr.h)
+IHDR = io_util.h
 
--include $(ROOT)/config.mk
-include $(ROOT)/Makefile.inc
+-include $(PIRR_ROOT)/config.mk
+.include "$(PIRR_ROOT)/Makefile.inc"
 
-CFLAGS += -ffp-contract=off      # Determinism contract
+CFLAGS += -ffp-contract=off
 CFLAGS += -I$(RLK_DIR)
 
-CFLAGS += $(CFLAGS_SAN) # sanitizers, empty by default (config.mk.example)
+CFLAGS += $(CFLAGS_SAN)
 
 all: $(LIB)
 

@@ -1,20 +1,21 @@
 # pirr - game binary: pxl window + input + rendering over the core
 
-ROOT ?= ../.. # repo root
+PIRR_ROOT = ${.CURDIR:H:H}
 
-BIN = $(ROOT)/pirr
+BIN = $(PIRR_ROOT)/pirr
 
 SRC = main.c render.c tiles.c
 HDR = render.h tiles.h palette.h sprite.h
 
--include $(ROOT)/config.mk
-include $(ROOT)/Makefile.inc
-.include "$(PXL_DIR)/pxl.mk" # pxl's exported contract (PXL_* vars)
+-include $(PIRR_ROOT)/config.mk
+.include "$(PIRR_ROOT)/Makefile.inc"
+# pxl's exported contract (PXL_* vars)
+.include "$(PXL_DIR)/pxl.mk"
 
 CFLAGS  += -I$(RLK_DIR) $(PXL_CFLAGS) -I$(CORE_DIR)
 LDFLAGS += -L$(CORE_DIR) -lpirr-core -L$(RLK_DIR) -lrlk -lm $(PXL_LDLIBS)
 
-CFLAGS += $(CFLAGS_SAN) # sanitizers, empty by default (config.mk.example)
+CFLAGS += $(CFLAGS_SAN)
 
 all: $(BIN)
 
