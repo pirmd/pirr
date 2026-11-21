@@ -1,8 +1,8 @@
 /* headless - deterministic CLI over the pirr core (no rendering).
  *
  * Usage:
- *   headless [--seed N] [--steps K] [--report-json out.json|-] [--hash-only]
- *             [--load save.bin] [--save save.bin] [journal]
+ *   headless [-h|--help] [--seed N] [--steps K] [--report-json out.json|-]
+ *             [--hash-only] [--load save.bin] [--save save.bin] [journal]
  *
  * The seed comes from --seed, or from a "# seed N" comment line in the
  * journal when --seed is omitted; giving both with different values is a
@@ -14,6 +14,9 @@
  * is then applied on top. --save writes the final state after the journal.
  * --report-json writes a "pirr-report v3" JSON (state hash, checkpoints,
  * invariants, credibility_ok, world window metrics); "-" writes it to stdout.
+ *
+ * -h/--help prints the usage on stdout and exits 0; an unknown option or a
+ * second positional prints it on stderr and exits 2.
  *
  * Exit codes: 0 ok, 2 usage error, 3 journal error, 4 save/load error.
  * --hash-only prints only the final 16-hex-digit state hash (for scripts).
@@ -35,9 +38,9 @@ static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
 static pirr_metrics_scratch_t met_scr;
 
 static void
-usage(const char *prog) {
-    fprintf(stderr,
-            "usage: %s [--seed N] [--steps K] [--report-json out.json]"
+usage(const char *prog, FILE *out) {
+    fprintf(out,
+            "usage: %s [-h|--help] [--seed N] [--steps K] [--report-json out.json]"
             " [--hash-only] [--load in.bin] [--save out.bin] [journal]\n",
             prog);
 }
@@ -71,7 +74,10 @@ main(int argc, char **argv) {
 
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
-        if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
+        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
+            usage(prog, stdout);
+            return 0;
+        } else if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
             seed = strtoull(argv[++i], NULL, 0);
             have_seed = 1;
         } else if (strcmp(a, "--steps") == 0 && i + 1 < argc) {
@@ -85,10 +91,10 @@ main(int argc, char **argv) {
         } else if (strcmp(a, "--save") == 0 && i + 1 < argc) {
             save_path = argv[++i];
         } else if (a[0] == '-' && a[1] != '\0') {
-            usage(prog);            /* unknown option */
+            usage(prog, stderr);    /* unknown option */
             return 2;
         } else if (journal_path) {  /* more than one positional */
-            usage(prog);
+            usage(prog, stderr);
             return 2;
         } else {
             journal_path = a;       /* positional: journal file */
@@ -143,7 +149,7 @@ main(int argc, char **argv) {
         have_seed = 1;
     }
     if (!have_seed) {
-        usage(prog);
+        usage(prog, stderr);
         return 2;
     }
 

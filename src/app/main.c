@@ -1,10 +1,13 @@
 /* pirr - game binary: pxl window, turn-by-turn input -> actions -> sim.
  *
  * Two modes:
- *   pirr [--seed N]                        interactive game window
+ *   pirr [-h|--help] [--seed N]            interactive game window
  *   pirr --seed N --journal J --frames K --shots-dir D
  *                                          offscreen replay: K evenly spaced
  *                                          P6 PPM frames, no display needed
+ *
+ * -h/--help prints the usage on stdout and exits 0; an unknown argument
+ * prints it on stderr and exits 2.
  *
  * Shots-mode exit codes: 0 ok, 1 write error, 2 usage, 3 journal error.
  */
@@ -115,6 +118,13 @@ shots_main(const char *prog, uint64_t seed, const char *journal_path,
     return 0;
 }
 
+static void
+usage(const char *prog, FILE *out) {
+    fprintf(out,
+            "usage: %s [-h|--help] [--seed N] [--journal FILE] [--frames K]"
+            " [--shots-dir DIR]\n", prog);
+}
+
 int
 main(int argc, char **argv) {
     /* Program name for the title and usage line: basename of argv[0]
@@ -128,7 +138,10 @@ main(int argc, char **argv) {
     long frames = 8;
     for (int i = 1; i < argc; i++) {
         const char *a = argv[i];
-        if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
+        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
+            usage(prog, stdout);
+            return 0;
+        } else if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
             seed = strtoull(argv[++i], NULL, 0);
         } else if (strcmp(a, "--journal") == 0 && i + 1 < argc) {
             journal_path = argv[++i];
@@ -137,9 +150,7 @@ main(int argc, char **argv) {
         } else if (strcmp(a, "--shots-dir") == 0 && i + 1 < argc) {
             shots_dir = argv[++i];
         } else {
-            fprintf(stderr,
-                    "usage: %s [--seed N] [--journal FILE] [--frames K]"
-                    " [--shots-dir DIR]\n", prog);
+            usage(prog, stderr);    /* unknown argument */
             return 2;
         }
     }
