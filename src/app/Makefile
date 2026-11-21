@@ -9,7 +9,7 @@ HDR = render.h tiles.h palette.h sprite.h
 
 -include $(ROOT)/config.mk
 include $(ROOT)/Makefile.inc
-.include "$(PXL_DIR)/Makefile.inc"
+.include "$(PXL_DIR)/pxl.mk" # pxl's exported contract (PXL_* vars)
 
 CFLAGS  += -I$(RLK_DIR) $(PXL_CFLAGS) -I$(CORE_DIR)
 LDFLAGS += -L$(CORE_DIR) -lpirr-core -L$(RLK_DIR) -lrlk -lm $(PXL_LDLIBS)

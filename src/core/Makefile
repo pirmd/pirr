@@ -5,7 +5,8 @@ ROOT ?= ../.. # repo root
 LIB = libpirr-core.a
 
 SRC = action.c world.c sim.c
-HDR = pirr.h action.h world.h sim.h io_util.h
+HDR = pirr.h action.h world.h sim.h
+IHDR = io_util.h # internal header, not public API (not included by pirr.h)
 
 -include $(ROOT)/config.mk
 include $(ROOT)/Makefile.inc
@@ -19,14 +20,14 @@ all: $(LIB)
 
 OBJ = ${SRC:.c=.o}
 
-$(OBJ): $(HDR) $(RLK_DIR)/librlk.a
+$(OBJ): $(HDR) $(IHDR) $(RLK_DIR)/librlk.a
 
 $(LIB): $(OBJ)
 	rm -f $@
 	ar rcs $@ $(OBJ)
 
 lint:
-	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR)
+	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR) $(IHDR)
 
 .PHONY: FORCE
 FORCE:

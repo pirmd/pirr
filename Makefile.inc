@@ -18,6 +18,7 @@ CORE_LIB = $(CORE_DIR)/libpirr-core.a
 # Lint flags for every module.
 CFLAGS_LINT ?= -Wall -Wextra -Wpedantic -Wshadow -Wvla -Wwrite-strings \
 	-Wold-style-definition -Wconversion
+CFLAGS_LINT += $(CFLAGS_LINT_LOCAL) # developer-local extras (config.mk)
 
 # Sanitizer flags, appended to CFLAGS.
 CFLAGS_SAN ?=
