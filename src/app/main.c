@@ -175,7 +175,8 @@ main(int argc, char **argv) {
         return 1;
     }
 
-    /* Turn loop: wait for an event, a key press is one action = one turn. */
+    /* Turn loop: wait for an event; a key press is one action, which costs
+     * its time on the sim clock. */
     while (pxl_app_advance_wait(&app)) {
         if (pxl_app_was_triggered(&app, PXL_KEYB_ESCAPE))
             break;

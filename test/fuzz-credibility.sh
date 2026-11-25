@@ -34,7 +34,7 @@ while [ "$i" -le "$N" ]; do
 	# PIRR_JOURNAL_MAGIC in core / gen_journal in fuzz-robustness.sh), piped on
 	# stdin -- headless reads the journal from stdin when no file is given.
 	# --report-json - : JSON alone on stdout, the plain summary is suppressed.
-	if ! out=$(printf 'pirr-journal v3\n' | "$HEADLESS" --seed "$i" --report-json -); then
+	if ! out=$(printf 'pirr-journal v4\n' | "$HEADLESS" --seed "$i" --report-json -); then
 		printf 'fuzz-credibility: seed %d headless failed\n' "$i" >&2
 		exit 1
 	fi

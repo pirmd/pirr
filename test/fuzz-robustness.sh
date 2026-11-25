@@ -26,7 +26,7 @@ gen_journal() {
 	awk -v seed="$1" -v steps="$2" 'BEGIN {
 		s = (seed * 2654435761) % 2147483647
 		if (s <= 0) s += 2147483646
-		print "pirr-journal v3"
+		print "pirr-journal v4"
 		print "# seed " seed
 		for (i = 0; i < steps; i++) {
 			s = (16807 * s) % 2147483647
@@ -66,6 +66,8 @@ while [ "$i" -le "$N" ]; do
 	else
 		printf '%s\n' "$out" | grep -q '^invariants entities_inside_window ok$' \
 			|| { inv="$inv${inv:+,} {\"seed\": $i, \"detail\": \"entities_inside_window false\"}"; inv_seeds="$inv_seeds $i"; nv=$((nv+1)); }
+		printf '%s\n' "$out" | grep -q '^invariants clock_cost_sum ok$' \
+			|| { inv="$inv${inv:+,} {\"seed\": $i, \"detail\": \"clock_cost_sum false\"}"; inv_seeds="$inv_seeds $i"; nv=$((nv+1)); }
 		water=$(printf '%s\n' "$out" | sed -n 's/^water \([0-9]*\)$/\1/p')
 		[ "$water" = "0" ] && { unplayable="$unplayable${unplayable:+,} {\"seed\": $i, \"detail\": \"no water in spawn window\"}"; unplay_seeds="$unplay_seeds $i"; nu=$((nu+1)); }
 	fi
@@ -77,7 +79,7 @@ cat <<EOF
 {
   "format": "pirr-fuzz-robustness v1",
   "seeds": $N, "steps_per_seed": $STEPS,
-  "policy": "park-miller lcg walk (10% wait, 5% place), journal v3 (repro: sh test/fuzz-robustness.sh journal SEED)",
+  "policy": "park-miller lcg walk (10% wait, 5% place), journal v4 (repro: sh test/fuzz-robustness.sh journal SEED)",
   "summary": {"crashes": $nc, "unplayable": $nu, "invariant_violations": $nv, "balance_anomalies": 0},
   "crashes": [$crashes],
   "unplayable": [$unplayable],

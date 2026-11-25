@@ -11,7 +11,7 @@ characters. No levels, no quests: variety comes from the world (random
 events, ecology, decay), never from tasks to repeat.
 
 Play:
-  ./pirr [--seed N]   # one key press = one action = one turn
+  ./pirr [--seed N]   # one key press = one action, which costs time on the clock
     arrow keys        move one tile
     space             wait
     p                 place a marker on the current tile

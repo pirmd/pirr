@@ -15,7 +15,7 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
 
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
-    sim->turn = 0;
+    sim->turn = PIRR_CLOCK_START_S;   /* J1 08:00 */
     pirr_world_init(&sim->world, seed, tile_buf, vals_buf, sum_buf);
 
     sim->ents.ents = sim->ents_buf;
@@ -37,7 +37,7 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
     if (a.kind == PIRR_ACT_NONE)
         return 0;   /* not a game action: no move, clock unchanged */
 
-    sim->turn++;
+    sim->turn += pirr_action_cost(a.kind);
     rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
     int moved = 1;
@@ -49,7 +49,7 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             moved = rlk_entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
                                     a.dx, a.dy);
     } else if (a.kind == PIRR_ACT_WAIT) {
-        /* costs a turn, no movement */
+        /* costs its time on the clock, no movement */
     } else {
         assert(a.kind == PIRR_ACT_PLACE);
         rlk_tile_t *t = pirr_world_tile(&sim->world, p->x, p->y);
@@ -61,17 +61,17 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         assert(se == RLK_OK);
         moved = 0;
     }
-    /* Sync the window on the player and stamp the visit turn (cheap no-op
-     * when the window does not move). */
+    /* Sync the window on the player and stamp the visit time on the clock
+     * (cheap no-op when the window does not move). */
     pirr_world_sync(&sim->world, p->x, p->y, sim->turn);
     return moved;
 }
 
 /* Sim save section, written before the world sections: magic, version,
  * seed, clock, entity count, then per entity (x, y). Native-endian,
- * same-machine. */
+ * same-machine. v2: the clock is in seconds (v1 stored action counts). */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
-#define SIM_SAVE_VERSION 1u
+#define SIM_SAVE_VERSION 2u
 
 rlk_err_t
 pirr_sim_save(const pirr_sim_t *sim, FILE *f) {

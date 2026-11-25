@@ -177,9 +177,13 @@ main(int argc, char **argv) {
     cp_hash[n_cp] = pirr_sim_hash(&sim);
     n_cp++;
 
+    /* Debug invariant: sum of the applied action costs = clock advance. */
+    const uint64_t clock0 = sim.turn;   /* after init or --load */
+    uint64_t cost_sum = 0;
     int invariant_ok = 1;
     for (long i = 0; i < limit; i++) {
         pirr_sim_apply(&sim, actions[i]);
+        cost_sum += pirr_action_cost(actions[i].kind);
         if (!entities_inside_window(&sim))
             invariant_ok = 0;
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
@@ -192,6 +196,7 @@ main(int argc, char **argv) {
     cp_step[n_cp] = limit;
     cp_hash[n_cp] = hash;
     n_cp++;
+    const int clock_ok = sim.turn == clock0 + cost_sum;
 
     if (save_path) {
         FILE *sf = fopen(save_path, "wb");
@@ -290,6 +295,8 @@ main(int argc, char **argv) {
             printf("%s %ld\n", type_name[t], counts[t]);
         printf("invariants entities_inside_window %s\n",
                invariant_ok ? "ok" : "VIOLATED");
+        printf("invariants clock_cost_sum %s\n",
+               clock_ok ? "ok" : "VIOLATED");
     }
     return 0;
 }

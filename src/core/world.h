@@ -67,15 +67,15 @@ typedef struct {
  * pure world plus the recorded diffs (single-tile evaluation + macro
  * fields), so a stored summary is bit-identical to a recomputation. The
  * flags/poi fields are future consumers' slots, present and zero for now;
- * last_visit is the action clock of the last visit (0 = never), stamped by
- * pirr_world_sync. Not folded into the state hash. */
+ * last_visit is the action clock (seconds) of the last visit (0 = never),
+ * stamped by pirr_world_sync. Not folded into the state hash. */
 typedef struct {
     uint16_t tiles[PIRR_TILE_COUNT];  /* per-type tile counts */
     float alt_min, alt_max, alt_mean; /* m */
     float hum_min, hum_max, hum_mean; /* 0..1 */
     uint32_t flags;                   /* future: present, 0 */
     uint32_t poi;                     /* future: present, 0 */
-    uint64_t last_visit;              /* action clock of last visit */
+    uint64_t last_visit;              /* action clock (s) of last visit */
 } pirr_chunk_summary_t;
 
 /* One slot of the bounded per-chunk summary table (hash + linear probing). */
@@ -111,7 +111,8 @@ void pirr_world_init(pirr_world_t *w, uint64_t seed,
 
 /* Ensure the loaded window covers world tile (x, y): recentre the window
  * on the chunk containing (x, y) and regenerate it if that chunk moved.
- * Stamps last_visit = turn on that chunk's summary record (visit clock). */
+ * Stamps last_visit = turn (action clock in seconds) on that chunk's
+ * summary record. */
 void pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn);
 
 /* Spawn search over the macro layer: first tile of a scan rect around the

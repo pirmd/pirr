@@ -15,9 +15,15 @@
 #define PIRR_MAX_ENTITIES 64
 #define PIRR_PLAYER_ID    0   /* the player is entity 0, no special casing */
 
+/* Action clock in seconds: starts at J1 08:00, every applied action
+ * advances it by its cost (pirr_action_cost), so the sum of the action
+ * costs equals turn - PIRR_CLOCK_START_S. */
+#define PIRR_SEC_PER_DAY   86400u
+#define PIRR_CLOCK_START_S (8u * 3600u)   /* J1 08:00 */
+
 typedef struct {
     uint64_t  seed;
-    uint64_t  turn;   /* action clock: every action costs exactly 1 turn */
+    uint64_t  turn;   /* action clock in seconds, starts at PIRR_CLOCK_START_S */
     pirr_world_t      world;
     rlk_entity_t      ents_buf[PIRR_MAX_ENTITIES];
     rlk_entity_list_t ents;
@@ -30,11 +36,12 @@ void pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
                    rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
                    pirr_chunk_rec_t *sum_buf);
 
-/* Apply one action. MOVE, WAIT and PLACE advance the clock by 1 turn; a
- * MOVE into water or outside the loaded window is blocked (see
- * pirr_tile_enterable). PLACE poses a marker on the player's tile - a
- * persistent trace recorded by pirr_world_set. PIRR_ACT_NONE is a no-op:
- * returns 0, clock unchanged. Returns 1 if a move happened, 0 otherwise.
+/* Apply one action. MOVE, WAIT and PLACE advance the clock by their cost
+ * in seconds (pirr_action_cost); a MOVE into water or outside the loaded
+ * window is blocked (see pirr_tile_enterable). PLACE poses a marker on the
+ * player's tile - a persistent trace recorded by pirr_world_set.
+ * PIRR_ACT_NONE is a no-op: returns 0, clock unchanged. Returns 1 if a
+ * move happened, 0 otherwise.
  */
 int pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a);
 

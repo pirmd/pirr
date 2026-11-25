@@ -4,6 +4,16 @@
 
 #include "action.h"
 
+uint64_t
+pirr_action_cost(uint8_t kind) {
+    switch (kind) {
+    case PIRR_ACT_MOVE:  return PIRR_COST_MOVE_S;
+    case PIRR_ACT_WAIT:  return PIRR_COST_WAIT_S;
+    case PIRR_ACT_PLACE: return PIRR_COST_PLACE_S;
+    default:             return 0;   /* PIRR_ACT_NONE: no clock advance */
+    }
+}
+
 int
 pirr_action_check_header(const char *line) {
     assert(line);

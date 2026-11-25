@@ -29,7 +29,19 @@ test_sim_determinism(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
-/* Clock: one action = one turn. */
+/* Action costs in seconds: move 2 s, wait 10 s, place 10 s, none 0. */
+static void
+test_action_costs(void) {
+    assert(PIRR_COST_MOVE_S == 2 && PIRR_COST_WAIT_S == 10 &&
+           PIRR_COST_PLACE_S == 10);
+    assert(pirr_action_cost(PIRR_ACT_MOVE) == PIRR_COST_MOVE_S);
+    assert(pirr_action_cost(PIRR_ACT_WAIT) == PIRR_COST_WAIT_S);
+    assert(pirr_action_cost(PIRR_ACT_PLACE) == PIRR_COST_PLACE_S);
+    assert(pirr_action_cost(PIRR_ACT_NONE) == 0);
+}
+
+/* Clock in seconds: starts at J1 08:00, and the sum of the applied action
+ * costs equals the clock advance. */
 static void
 test_sim_clock(void) {
     static rlk_tile_t t1[N_TILES];
@@ -37,9 +49,13 @@ test_sim_clock(void) {
     static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
     pirr_sim_t s;
     pirr_sim_init(&s, 7, t1, v1, sb1);
-    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++)
+    assert(s.turn == PIRR_CLOCK_START_S);
+    uint64_t cost_sum = 0;
+    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++) {
+        cost_sum += pirr_action_cost(script[i].kind);
         pirr_sim_apply(&s, script[i]);
-    assert(s.turn == sizeof(script) / sizeof(script[0]));
+        assert(s.turn == PIRR_CLOCK_START_S + cost_sum);
+    }
 }
 
 /* PIRR_ACT_NONE is the zero value and a no-op: no move, no clock advance,
@@ -55,13 +71,13 @@ test_sim_none_noop(void) {
     assert(((pirr_action_t){0}).kind == PIRR_ACT_NONE);
     uint64_t h0 = pirr_sim_hash(&s);
     assert(pirr_sim_apply(&s, PIRR_ACTION_NONE) == 0);
-    assert(s.turn == 0);
+    assert(s.turn == PIRR_CLOCK_START_S);
     assert(pirr_sim_hash(&s) == h0);
 }
 
 /* Movement consistency: a MOVE succeeds iff the target tile is inside the
- * loaded window and enterable (water blocks); the clock advances either
- * way. */
+ * loaded window and enterable (water blocks); the clock advances by the
+ * move cost either way. */
 static void
 test_sim_move_enterable_only(void) {
     static const int8_t dirs[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
@@ -78,7 +94,7 @@ test_sim_move_enterable_only(void) {
         const int expect = (t && pirr_tile_enterable(t->type)) ? 1 : 0;
         int r = pirr_sim_apply(&s, MOVE(dirs[d][0], dirs[d][1]));
         assert(r == expect);
-        assert(s.turn == 1);
+        assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_MOVE_S);
         if (expect) {
             assert(p->x == nx && p->y == ny);
         }
@@ -88,7 +104,7 @@ test_sim_move_enterable_only(void) {
 /* Long straight walk (seed 205 walks west across several chunks): no
  * crash, the player always stays inside the loaded window, window tiles
  * stay seam-coherent, the window slides with the player, and blocked
- * moves still cost a turn. */
+ * moves still cost their time. */
 static void
 test_sim_long_walk_seams(void) {
     static rlk_tile_t t1[N_TILES];
@@ -110,7 +126,7 @@ test_sim_long_walk_seams(void) {
                           &single, sizeof(single)) == 0);
         }
     }
-    assert(s.turn == 300);
+    assert(s.turn == PIRR_CLOCK_START_S + 300 * PIRR_COST_MOVE_S);
     assert(moved >= 2 * PIRR_CHUNK);          /* crossed chunk boundaries */
     assert(s.world.win_cx < win_cx0);         /* the window slid west */
 }
@@ -150,15 +166,15 @@ test_sim_journal_parse(void) {
     assert(pirr_action_parse("move X", &a) == -1);
     assert(pirr_action_parse("move N junk", &a) == -1);
     assert(pirr_action_parse("move", &a) == -1);
-    assert(pirr_action_check_header("pirr-journal v3\n") == 1);
-    assert(pirr_action_check_header("pirr-journal v2\n") == 0);
+    assert(pirr_action_check_header("pirr-journal v4\n") == 1);
+    assert(pirr_action_check_header("pirr-journal v3\n") == 0);
     assert(pirr_action_check_header("move N") == 0);
 }
 
 /* PLACE poses a marker on the player's tile: the flag is set in the loaded
  * window and in single-tile evaluation (the trace), the terrain type is
- * unchanged, the action costs one turn and is not a move, and the state
- * hash changes. Deterministic across two sims. */
+ * unchanged, the action costs its time on the clock and is not a move, and
+ * the state hash changes. Deterministic across two sims. */
 static void
 test_sim_place_marks_tile(void) {
     static rlk_tile_t t1[N_TILES], t2[N_TILES];
@@ -173,7 +189,7 @@ test_sim_place_marks_tile(void) {
     assert(before && !(before->flags & PIRR_TILE_FLAG_MARKED));
     const uint64_t h0 = pirr_sim_hash(&s1);
     assert(pirr_sim_apply(&s1, PIRR_ACTION_PLACE) == 0);   /* not a move */
-    assert(s1.turn == 1);
+    assert(s1.turn == PIRR_CLOCK_START_S + PIRR_COST_PLACE_S);
     assert(pirr_sim_hash(&s1) != h0);
     const rlk_tile_t *t = pirr_world_tile(&s1.world, p->x, p->y);
     assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
@@ -245,6 +261,7 @@ test_sim_spawn_enterable(void) {
 int
 main(void) {
     test_sim_determinism();
+    test_action_costs();
     test_sim_clock();
     test_sim_none_noop();
     test_sim_move_enterable_only();

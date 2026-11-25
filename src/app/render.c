@@ -102,14 +102,18 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     pxl_draw_tile(cnv, &r->tiles.ts, PIRR_SPRITE_TILE,
                   p->x * PIRR_TILE_PX, p->y * PIRR_TILE_PX);
 
-    /* Dev HUD: seed, clock, position, continuous values of the player tile. */
+    /* Dev HUD: clock (J<day> HH:MM), seed, position, continuous values of
+     * the player tile. */
     pxl_canvas_reset_camera(cnv);
     pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
     char buf[160];
     const pirr_tile_vals_t *v = pirr_world_vals(&sim->world, p->x, p->y);
-    snprintf(buf, sizeof(buf), "seed %llu turn %llu pos %d,%d",
-             (unsigned long long)sim->seed, (unsigned long long)sim->turn,
-             p->x, p->y);
+    const uint64_t day = sim->turn / PIRR_SEC_PER_DAY + 1;
+    const uint64_t rem = sim->turn % PIRR_SEC_PER_DAY;
+    snprintf(buf, sizeof(buf), "J%llu %02llu:%02llu seed %llu pos %d,%d",
+             (unsigned long long)day, (unsigned long long)(rem / 3600),
+             (unsigned long long)((rem % 3600) / 60),
+             (unsigned long long)sim->seed, p->x, p->y);
     pxl_draw_str(cnv, 4, 4, buf);
     if (v) {
         snprintf(buf, sizeof(buf),
