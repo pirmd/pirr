@@ -145,50 +145,6 @@ rlk_err_t pirr_world_load(pirr_world_t *w, FILE *f);
 int pirr_world_summary(const pirr_world_t *w, int wx, int wy,
                        pirr_chunk_summary_t *out);
 
-/* Descriptive metrics over the loaded window: type histogram + fractions,
- * the rlk_stats_raster stream bundle (entropy, edge_frac, pair_entropy,
- * n_patches, lzss_bits, compress_ratio), per-field min/max/mean/Moran over
- * the continuous values, and walkable connectivity (4-conn components +
- * largest). Deterministic per (seed, diffs, window position); computed on
- * demand (headless report, tests), not part of the state hash. */
-typedef struct {
-    float min, max, mean;
-    float moran;                 /* rlk_stats_moran_i, 4-conn */
-} pirr_field_stats_t;
-
-typedef struct {
-    long tiles[PIRR_TILE_COUNT]; /* type histogram of the window */
-    float water_frac, land_frac; /* water / enterable fractions */
-    rlk_stats_raster_t raster;   /* stream probes over the type raster */
-    int n_components, largest_component;  /* walkable 4-conn components */
-    pirr_field_stats_t alt, hum, temp, fert, cover;
-} pirr_metrics_t;
-
-/* Caller-owned scratch for pirr_world_metrics (no allocation in core). */
-typedef struct {
-    uint8_t stream[PIRR_WINDOW_W * PIRR_WINDOW_H];
-    rlk_stats_ws_unit_t ws[RLK_STATS_WS_UNITS(PIRR_WINDOW_W, PIRR_WINDOW_H,
-                                             PIRR_TILE_COUNT)];
-    float fgrid[PIRR_WINDOW_W * PIRR_WINDOW_H];
-    uint8_t wbuf[PIRR_WINDOW_W * PIRR_WINDOW_H];  /* mask weights */
-    int labels[PIRR_WINDOW_W * PIRR_WINDOW_H];
-    int fstack[PIRR_WINDOW_W * PIRR_WINDOW_H];    /* reused as hist below */
-    uint8_t wflags[PIRR_TILE_COUNT];
-} pirr_metrics_scratch_t;
-
-/* Fill *out with the metrics of the loaded window. scr is caller-owned,
- * sized for a PIRR_WINDOW_W x PIRR_WINDOW_H window. */
-void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
-                        pirr_metrics_scratch_t *scr);
-
-/* Hard plausibility gate over the window metrics: domain bounds and
- * playability only (water and land both present, fractions summing to 1,
- * fields ordered and inside their domain, raster stats in range, Moran in
- * [-1,1], one walkable component of at least 1% of the window). Returns 1
- * if plausible, 0 otherwise. How much water / how clustered the fields are
- * is a design choice: reviewed via the report diff, not asserted here. */
-int pirr_metrics_plausible(const pirr_world_t *w, const pirr_metrics_t *m);
-
 /* Continuous values at world tile (x, y), NULL if outside the loaded
  * window. */
 const pirr_tile_vals_t *pirr_world_vals(const pirr_world_t *w, int x, int y);

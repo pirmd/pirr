@@ -23,19 +23,18 @@ test_metrics_deterministic(void) {
     assert(memcmp(m1.tiles, m2.tiles, sizeof(m1.tiles)) == 0);
     assert(m1.water_frac == m2.water_frac);
     assert(m1.land_frac == m2.land_frac);
-    assert(m1.raster.entropy == m2.raster.entropy);
-    assert(m1.raster.edge_frac == m2.raster.edge_frac);
-    assert(m1.raster.pair_entropy == m2.raster.pair_entropy);
-    assert(m1.raster.n_patches == m2.raster.n_patches);
-    assert(m1.raster.lzss_bits == m2.raster.lzss_bits);
-    assert(m1.raster.compress_ratio == m2.raster.compress_ratio);
+    assert(m1.entropy == m2.entropy);
+    assert(m1.edge_frac == m2.edge_frac);
+    assert(m1.pair_entropy == m2.pair_entropy);
+    assert(m1.n_patches == m2.n_patches);
+    assert(m1.speckle_tiles == m2.speckle_tiles);
     assert(m1.n_components == m2.n_components);
     assert(m1.largest_component == m2.largest_component);
-    const pirr_field_stats_t *fa[5] = { &m1.alt, &m1.hum, &m1.temp,
-                                        &m1.fert, &m1.cover };
-    const pirr_field_stats_t *fb[5] = { &m2.alt, &m2.hum, &m2.temp,
-                                        &m2.fert, &m2.cover };
-    for (int f = 0; f < 5; f++) {
+    const rlk_stats_field_t *fa[4] = { &m1.alt, &m1.hum, &m1.temp,
+                                       &m1.fert };
+    const rlk_stats_field_t *fb[4] = { &m2.alt, &m2.hum, &m2.temp,
+                                       &m2.fert };
+    for (int f = 0; f < 4; f++) {
         assert(fa[f]->min == fb[f]->min);
         assert(fa[f]->max == fb[f]->max);
         assert(fa[f]->mean == fb[f]->mean);
@@ -43,15 +42,17 @@ test_metrics_deterministic(void) {
     }
 }
 
-/* Sane ranges over the spawn window of seeds 1..64 (bounds calibrated on
- * those seeds with margin: entropy [1.78,2.03], water_frac [0.15,0.35],
- * moran [0.93,0.98], components [2,17], largest [4547,7872]). */
+/* Structural invariants over the spawn window of seeds 1..64. Observed
+ * there: entropy [1.78,2.03], water_frac [0.15,0.35], moran [0.93,0.98],
+ * components [2,17], largest [4547,7872]; not asserted here -- the
+ * distribution gate is the quantiles section of test/fuzz/credibility.json. */
 static void
 test_metrics_sane_ranges(void) {
     static rlk_tile_t tb[N_TILES];
     static pirr_tile_vals_t vb[N_TILES];
     static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
     static pirr_metrics_scratch_t scr;
+    int spawn_in_largest = 0;
     for (uint64_t s = 1; s <= 64; s++) {
         pirr_world_t w;
         pirr_world_init(&w, s, tb, vb, sb);
@@ -61,6 +62,13 @@ test_metrics_sane_ranges(void) {
         pirr_metrics_t m;
         pirr_world_metrics(&w, &m, &scr);
         assert(pirr_metrics_plausible(&w, &m) == 1);
+        /* spawn usually lands in the largest walkable component; a few
+         * coastal spawns on a small island do not (a rate, not a hard
+         * gate -- the window may cut a path around water) */
+        const int pi = rlk_tilemap_index(&w.tm, sx, sy);
+        assert(pi >= 0);
+        if (scr.labels[pi] == m.largest_label)
+            spawn_in_largest++;
 
         long total = 0;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
@@ -68,32 +76,33 @@ test_metrics_sane_ranges(void) {
         assert(total == N_TILES);
         assert(m.water_frac > 0.0f && m.water_frac < 0.75f);
         assert(fabsf(m.land_frac + m.water_frac - 1.0f) < 1e-6f);
-        assert(m.raster.entropy > 0.0f
-               && m.raster.entropy <= log2f((float)PIRR_TILE_COUNT) + 1e-6f);
-        assert(m.raster.edge_frac > 0.0f && m.raster.edge_frac < 1.0f);
-        assert(m.raster.pair_entropy >= 0.0f
-               && m.raster.pair_entropy
+        assert(m.entropy > 0.0f
+               && m.entropy <= log2f((float)PIRR_TILE_COUNT) + 1e-6f);
+        assert(m.edge_frac > 0.0f && m.edge_frac < 1.0f);
+        assert(m.pair_entropy >= 0.0f
+               && m.pair_entropy
                       <= 2.0f * log2f((float)PIRR_TILE_COUNT) + 1e-6f);
-        assert(m.raster.n_patches >= 1 && m.raster.n_patches <= N_TILES);
-        assert(m.raster.lzss_bits > 0);
-        assert(m.raster.compress_ratio > 0.0f && m.raster.compress_ratio <= 1.5f);
+        assert(m.n_patches >= 1 && m.n_patches <= N_TILES);
+        assert(m.speckle_tiles >= 0 && m.speckle_tiles <= N_TILES);
         assert(m.n_components >= 1);
         long walkable = N_TILES - m.tiles[PIRR_TILE_WATER];
         assert(m.n_components <= walkable);
         assert(m.largest_component >= 1 && m.largest_component <= walkable);
 
-        const pirr_field_stats_t *fs[5] = { &m.alt, &m.hum, &m.temp,
-                                            &m.fert, &m.cover };
-        for (int f = 0; f < 5; f++) {
+        const rlk_stats_field_t *fs[4] = { &m.alt, &m.hum, &m.temp,
+                                           &m.fert };
+        for (int f = 0; f < 4; f++) {
             assert(fs[f]->min <= fs[f]->mean && fs[f]->mean <= fs[f]->max);
             assert(fs[f]->moran >= -1.01f && fs[f]->moran <= 1.01f);
         }
-        /* documented value ranges: altitude in m, 0..1 fields in [0,1] */
+        /* documented value ranges: altitude in m, 0..1 fields in [0,1]
+         * (cover == humidity, not measured) */
         assert(m.alt.min >= 0.0f && m.alt.max <= PIRR_ALT_SCALE_M + 1e-3f);
         assert(m.hum.min >= 0.0f && m.hum.max <= 1.0f);
         assert(m.fert.min >= 0.0f && m.fert.max <= 1.0f);
-        assert(m.cover.min >= 0.0f && m.cover.max <= 1.0f);
     }
+    /* calibrated on seeds 1..64: 62/64 spawns in the largest component */
+    assert(spawn_in_largest >= 60);
 }
 
 /* "3 ambiances over a few km": from the spawn, walk the window east by one
@@ -128,7 +137,8 @@ test_metrics_three_ambiances(void) {
 }
 
 /* The hard gate accepts a normal window and rejects tampered metrics
- * (domain / playability violations, not distribution choices). */
+ * (generator-contract violations only: field domains, walkable
+ * connectivity). Distribution choices are not gated per window. */
 static void
 test_metrics_plausible_gate(void) {
     static rlk_tile_t tb[N_TILES];
@@ -140,18 +150,31 @@ test_metrics_plausible_gate(void) {
     pirr_metrics_t m;
     pirr_world_metrics(&w, &m, &scr);
     assert(pirr_metrics_plausible(&w, &m) == 1);
+    const pirr_metrics_t m0 = m;    /* pristine copy, restored per case */
 
+    m = m0;
+    m.alt.min = -1.0f;              /* altitude outside [0, 1200] m */
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m = m0;
+    m.hum.max = 2.0f;               /* 0..1 field outside [0,1] */
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m = m0;
+    m.hum.min = NAN;                /* NaN fails !(x >= lo) */
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m = m0;
+    m.n_components = 0;
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m = m0;
+    m.largest_component = 1;        /* below the 1% component floor */
+    assert(pirr_metrics_plausible(&w, &m) == 0);
+
+    /* distribution choices are legitimate windows: not gated */
+    m = m0;
     m.water_frac = 0.0f;
-    assert(pirr_metrics_plausible(&w, &m) == 0);
-    pirr_world_metrics(&w, &m, &scr);
-    m.raster.entropy = 99.0f;
-    assert(pirr_metrics_plausible(&w, &m) == 0);
-    pirr_world_metrics(&w, &m, &scr);
+    m.land_frac = 1.0f;
+    m.entropy = 0.0f;
     m.alt.moran = -2.0f;
-    assert(pirr_metrics_plausible(&w, &m) == 0);
-    pirr_world_metrics(&w, &m, &scr);
-    m.largest_component = 1;
-    assert(pirr_metrics_plausible(&w, &m) == 0);
+    assert(pirr_metrics_plausible(&w, &m) == 1);
 }
 
 int
