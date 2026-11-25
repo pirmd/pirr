@@ -1,25 +1,20 @@
 /* headless - deterministic CLI over the pirr core (no rendering).
- *
- * Usage:
+ * Full flag list (doc/devel.md summarizes the common ones):
  *   headless [-h|--help] [--seed N] [--steps K] [--report-json out.json|-]
- *             [--hash-only] [--load save.bin] [--save save.bin] [journal]
+ *             [--report-csv out.csv|-] [--windows K] [--hash-only]
+ *             [--load in.bin] [--save out.bin] [journal]
  *
- * The seed comes from --seed, or from a "# seed N" comment line in the
- * journal when --seed is omitted; giving both with different values is a
- * usage error.
+ * The seed comes from --seed or a "# seed N" journal comment; giving both
+ * with different values is a usage error. The journal is the single
+ * optional positional, read from stdin when omitted. --load restores a
+ * --save file right after init (the seed must match), the journal is then
+ * applied on top; --save writes the final state. --report-json writes a
+ * "pirr-report v5" JSON (hash, checkpoints, invariants, credibility_ok,
+ * window metrics); "-" writes it to stdout.
  *
- * The journal is the single optional positional argument; if omitted, it is
- * read from stdin. --load restores a save written by --save, right after
- * init (the --seed value must match the saved seed); the journal, if any,
- * is then applied on top. --save writes the final state after the journal.
- * --report-json writes a "pirr-report v5" JSON (state hash, checkpoints,
- * invariants, credibility_ok, world window metrics); "-" writes it to stdout.
- *
- * -h/--help prints the usage on stdout and exits 0; an unknown option or a
- * second positional prints it on stderr and exits 2.
- *
- * Exit codes: 0 ok, 2 usage error, 3 journal error, 4 save/load error.
- * --hash-only prints only the final 16-hex-digit state hash (for scripts).
+ * -h/--help: usage on stdout, exit 0; unknown option or second positional:
+ * usage on stderr, exit 2. Exit codes: 0 ok, 2 usage, 3 journal,
+ * 4 save/load. --hash-only prints only the 16-hex-digit state hash.
  */
 
 #include <inttypes.h>
@@ -59,7 +54,6 @@ entities_inside_window(const pirr_sim_t *sim) {
 
 int
 main(int argc, char **argv) {
-    /* Program name in messages: basename of argv[0]. */
     const char *slash = strrchr(argv[0], '/');
     const char *prog = slash ? slash + 1 : argv[0];
 
@@ -105,7 +99,7 @@ main(int argc, char **argv) {
             usage(prog, stderr);
             return 2;
         } else {
-            journal_path = a;       /* positional: journal file */
+            journal_path = a;
         }
     }
     const char *jname = journal_path ? journal_path : "<stdin>";

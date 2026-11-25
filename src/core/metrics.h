@@ -1,11 +1,10 @@
 #ifndef PIRR_METRICS_H
 #define PIRR_METRICS_H
 
-/* Window metrics over a pirr_world_t: descriptive stats (type stream
- * probes, per-field stats, walkable connectivity) plus the
- * generator-contract gate. Measurement, not world state: kept out of
- * world.h. Deterministic per (seed, diffs, window position); computed on
- * demand (headless report, tests), not part of the state hash. */
+/* Window metrics over a pirr_world_t: descriptive stats (type stream,
+ * per-field stats, walkable connectivity) plus the generator-contract
+ * gate. Pure measurement: deterministic per (seed, diffs, window),
+ * computed on demand, not part of the state hash. */
 
 #include <stdint.h>
 
@@ -42,7 +41,7 @@ void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         pirr_metrics_scratch_t *scr);
 
 /* Hard plausibility gate over the window metrics: the generator contract
- * only — fields inside their domain, walkable components coherent, one
+ * only: fields inside their domain, walkable components coherent, one
  * component covering at least 1% of the window. Returns 1 if plausible,
  * 0 otherwise. Distribution choices (water share, entropy, clustering) are
  * not asserted per window: a deep-land or all-ocean window is legitimate.

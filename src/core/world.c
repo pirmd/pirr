@@ -8,7 +8,6 @@
 #include "io_util.h"
 #include "world.h"
 
-/* Sampled field slots. */
 enum { F_ALT = 0, F_HUM = 1, F_TMP = 2, PIRR_N_FIELDS };
 
 #define SEA_LEVEL   (PIRR_SEA_LEVEL_M / PIRR_ALT_SCALE_M)  /* field value below which: water */
@@ -97,12 +96,10 @@ sum_upsert(pirr_world_t *w, int cx, int cy) {
     return NULL;                            /* table full: not stored */
 }
 
-/* Aggregate the summary of chunk (cx, cy). A chunk inside the loaded
- * window is read from the window buffers (tm.tiles + vals, post-diff)
- * filled by the last regen_window: same values, accumulated in the same
- * row-major order, so the result is bit-identical to evaluating the pure
- * world (diffs applied) tile by tile. Out-of-window chunks use that pure
- * path. last_visit is left zeroed; the caller owns it. */
+/* Aggregate the summary of chunk (cx, cy). In-window chunks are read from
+ * the window buffers (post-diff) in the same row-major order as a pure
+ * tile-by-tile evaluation, so both paths agree bit for bit. last_visit is
+ * left zeroed; the caller owns it. */
 static void
 compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
                       pirr_chunk_summary_t *out) {
@@ -206,11 +203,10 @@ pirr_world_init(pirr_world_t *w, uint64_t seed,
     pirr_world_sync(w, 0, 0, 0);
 }
 
-/* Diffs over the whole window + summaries of the chunks entering it, read
- * from the fresh window buffers (bit-identical to pure evaluation). Chunks
- * that already have a record keep it: pirr_world_set keeps records
- * consistent on diffs, so a stored summary is always current, last_visit
- * included. Shared by both regen paths. */
+/* Shared end of both regen paths: re-apply the diffs, then summarize the
+ * window chunks with no record yet, reading the fresh window buffers
+ * (bit-identical to pure evaluation). Existing records are kept;
+ * pirr_world_set refreshes them on every diff. */
 static void
 regen_window_finish(pirr_world_t *w) {
     /* Recorded diffs are applied on every (re)generation of the window. */
@@ -245,7 +241,7 @@ regen_window_full(pirr_world_t *w) {
 /* Slide the window by (dx, dy) chunks, |dx|,|dy| <= 1: shift the kept
  * tiles/values in place, then fill only the entering band(s) through a
  * scratch band tilemap. Bit-identical to a full regen: the world is a pure
- * function of (seed, wx, wy) and regen_window_finish re-applies the diffs. */
+ * function of (seed, wx, wy) and the diffs are re-applied on regen. */
 static void
 regen_window_slide(pirr_world_t *w, int dx, int dy) {
     const int ox = w->win_cx * PIRR_CHUNK, oy = w->win_cy * PIRR_CHUNK;
@@ -340,7 +336,6 @@ pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn) {
         w->win_cy = ncy;
         regen_window(w, ocx, ocy);
     }
-    /* Visit timestamp on the chunk containing (x, y). */
     pirr_chunk_rec_t *r = sum_find(w, cx, cy);
     if (r)
         r->sum.last_visit = turn;
@@ -439,15 +434,15 @@ pirr_world_summary(const pirr_world_t *w, int wx, int wy,
         *out = r->sum;
         return 1;
     }
-    compute_chunk_summary(w, cx, cy, out);   /* on demand, not stored */
+    compute_chunk_summary(w, cx, cy, out);
     return 0;
 }
 
 /* Spawn scan over the macro layer, on field probes only: the tile type is a
  * pure function of the altitude field (WATER <=> alt < SEA_LEVEL, ROCK <=>
  * alt >= ROCK_LEVEL, by zone margins), so single-tile evaluation is not
- * needed and the result is identical to a tile-based scan. Same row-major
- * order over the same rect as the old rlk_world_find call. */
+ * needed and the result is identical to a tile-based scan. Row-major scan
+ * of the rect: first qualifying tile wins. */
 int
 pirr_world_spawn(pirr_world_t *w, int *out_x, int *out_y) {
     assert(w && out_x && out_y);

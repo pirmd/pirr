@@ -17,14 +17,21 @@ doc/devel.md.
 
 ## World model
 
-The world is infinite and chunked. Fine tiles and continuous values are
-pure functions of (seed, wx, wy), so a tile carries the same values in any
-chunk that contains it. The macro layer (rlk_world_field) answers queries
-without generating fine tiles.
+The world is infinite and chunked. It has two layers:
 
-The sim keeps only a sliding window of 3x3 chunks around the player. The
-window is regenerated when the player crosses a chunk boundary. Outside
-it, the world exists only as macro fields.
+- Macro layer: continuous fields (rlk_world_field), queried at any
+  coordinate without generating fine tiles. Outside the loaded window,
+  this is all that exists.
+- Fine layer: classified tiles in PIRR_CHUNK-sized chunks, each a pure
+  function of (seed, wx, wy). A tile carries the same type and values in
+  any chunk or window containing it.
+
+Each fine tile has two faces: the rlk tile (classified type, flags) and
+the continuous values of the parallel side grid declared in world.h.
+Both are pure functions of (seed, wx, wy).
+
+The sim keeps a sliding window of 3x3 chunks around the player and
+regenerates it when the player crosses a chunk boundary.
 
 A player modification is a trace: a diff keyed by world tile, re-applied
 whenever the tile, its chunk or the window is regenerated. Only the rlk

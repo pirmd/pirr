@@ -13,11 +13,10 @@ pirr_render_init(pirr_render_t *r, const pirr_sim_t *sim) {
     pirr_tileset_build(&r->tiles, sim->seed);
 }
 
-/* Shade level (0 = darkest .. PIRR_N_SHADES-1 = brightest) of a world
- * tile, derived from its continuous values: hillshading from the
- * altitude gradient (light from the NW) on land, depth ramp on water
- * (shore bright, deep dark). The level mapping is pirr_shade_level
- * (tiles.h), inverse of the factor baked into the atlas. */
+/* Shade level (0 darkest .. PIRR_N_SHADES-1 brightest) of a world tile:
+ * hillshading from the altitude gradient (light from NW) on land, depth
+ * ramp on water (shore bright, deep dark). Inverse of the atlas factor:
+ * pirr_shade_level (tiles.h). */
 static int
 shade_level(pirr_sim_t *sim, int wx, int wy) {
     const pirr_tile_vals_t *v = pirr_world_vals(&sim->world, wx, wy);
@@ -102,8 +101,7 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     pxl_draw_tile(cnv, &r->tiles.ts, PIRR_SPRITE_TILE,
                   p->x * PIRR_TILE_PX, p->y * PIRR_TILE_PX);
 
-    /* Dev HUD: clock (J<day> HH:MM), seed, position, continuous values of
-     * the player tile. */
+    /* Dev HUD: clock J<day> HH:MM, seed, pos, player tile values. */
     pxl_canvas_reset_camera(cnv);
     pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
     char buf[160];

@@ -3,10 +3,10 @@
 
 /* Action log (journal) format, version 4.
  *
- * A journal is a text file: first line is the magic "pirr-journal v4",
- * then one action per line. Blank lines and lines starting with '#' are
- * ignored. A "# seed N" comment line conventionally carries the replay
- * seed; headless uses it when --seed is omitted. Actions:
+ * A journal is a text file: the magic "pirr-journal v4" on the first
+ * line, then one action per line. Blank lines and '#' comment lines are
+ * ignored; a "# seed N" comment line conventionally carries the replay
+ * seed. Actions:
  *   move N | move E | move S | move W    one tile, costs PIRR_COST_MOVE_S s
  *   wait                                 costs PIRR_COST_WAIT_S s, no movement
  *   place                                pose a marker on the current tile,
@@ -17,8 +17,7 @@
  * v3: new `place` action (a marker trace on the player's tile).
  * v4: the action clock is in seconds (was: 1 action = 1 turn); the journal
  * lines are textually unchanged.
- * Bumping the format (new action, changed semantics) requires a version
- * bump and regeneration of the golden replays in the same commit.
+ * Any new action or changed semantics bumps the version.
  */
 
 #include <stdint.h>
@@ -32,10 +31,8 @@
 #define PIRR_COST_PLACE_S 10u
 
 typedef enum {
-    PIRR_ACT_NONE,   /* no game action: the zero value (first member), so a
-                        zero-init pirr_action_t is NONE. Input events with no
-                        game mapping; never in journals; pirr_sim_apply
-                        ignores it (no clock advance) */
+    PIRR_ACT_NONE,   /* zero value: a zero-init pirr_action_t is NONE;
+                        never in journals, pirr_sim_apply ignores it */
     PIRR_ACT_MOVE,
     PIRR_ACT_WAIT,
     PIRR_ACT_PLACE,

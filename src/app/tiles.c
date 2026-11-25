@@ -29,7 +29,6 @@ shade(pxl_t c, float f) {
     return pxl_argb(pxl_a(c), r, g, b);
 }
 
-/* Base palette color of a tile type. */
 static int
 type_pal(int type) {
     switch (type) {
@@ -76,7 +75,6 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
         }
     }
 
-    /* Character sprite: palette indices from the sprite grid. */
     int col = PIRR_SPRITE_TILE % PIRR_TILES_PER_ROW;
     int row = PIRR_SPRITE_TILE / PIRR_TILES_PER_ROW;
     for (int py = 0; py < PIRR_SPRITE_PX; py++) {

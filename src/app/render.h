@@ -6,7 +6,7 @@
 
 #include "pxl.h"
 
-#include "pirr.h"   /* umbrella: same reason (rlk may grow same-named headers) */
+#include "pirr.h"   /* umbrella: core headers resolve regardless of -I order */
 #include "tiles.h"
 
 #define PIRR_WIN_W 640

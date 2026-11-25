@@ -15,7 +15,7 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
 
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
-    sim->turn = PIRR_CLOCK_START_S;   /* J1 08:00 */
+    sim->turn = PIRR_CLOCK_START_S;
     pirr_world_init(&sim->world, seed, tile_buf, vals_buf, sum_buf);
 
     sim->ents.ents = sim->ents_buf;
@@ -114,7 +114,6 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     const rlk_err_t e = pirr_world_load(&sim->world, f);
     if (e != RLK_OK)
         return e;
-    /* Reload the window around the player. */
     rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
     pirr_world_sync(&sim->world, p->x, p->y, sim->turn);

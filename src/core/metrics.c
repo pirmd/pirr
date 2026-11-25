@@ -82,7 +82,7 @@ pirr_metrics_plausible(const pirr_world_t *w, const pirr_metrics_t *m) {
     const float eps = 1e-6f;
     /* Generator contract only; tests are written !(x >= lo) so a NaN fails.
      * Distribution choices (water share, entropy, clustering) are not
-     * gated per window — see the comment in metrics.h. */
+     * gated per window; see the comment in metrics.h. */
     if (!(m->alt.min >= 0.0f) || !(m->alt.max <= PIRR_ALT_SCALE_M + 1e-3f))
         return 0;
     if (!(m->hum.min >= 0.0f) || !(m->hum.max <= 1.0f + eps))

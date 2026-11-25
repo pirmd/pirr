@@ -1,15 +1,11 @@
-/* pirr - game binary: pxl window, turn-by-turn input -> actions -> sim.
+/* pirr - game binary: pxl window, input -> actions -> sim.
  *
- * Two modes:
- *   pirr [-h|--help] [--seed N]            interactive game window
- *   pirr --seed N --journal J --frames K --shots-dir D
- *                                          offscreen replay: K evenly spaced
- *                                          P6 PPM frames, no display needed
+ * pirr [-h|--help] [--seed N]                          interactive window
+ * pirr --seed N --journal J --frames K --shots-dir D   offscreen replay:
+ *   K evenly spaced P6 PPM frames, no display needed
  *
- * -h/--help prints the usage on stdout and exits 0; an unknown argument
- * prints it on stderr and exits 2.
- *
- * Shots-mode exit codes: 0 ok, 1 write error, 2 usage, 3 journal error.
+ * -h/--help: usage on stdout, exit 0; unknown argument: usage on stderr,
+ * exit 2. Shots mode: 0 ok, 1 write error, 3 journal error.
  */
 
 #include <errno.h>
@@ -32,7 +28,7 @@ static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
 
 static pxl_t fb[PIRR_WIN_W * PIRR_WIN_H];
 
-/* Render one frame offscreen and write it as dir/shot-%04d.ppm. */
+/* Write one frame offscreen as dir/shot-%04d.ppm. */
 static int
 capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
     pxl_buf_t pb = { .data = fb, .width = PIRR_WIN_W, .height = PIRR_WIN_H,
@@ -46,9 +42,9 @@ capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
     return pxl_buf_save_ppm(&pb, path);
 }
 
-/* Offscreen replay of a journal: apply the actions, capture `frames` PPM
- * shots evenly spaced over the action sequence (the last shot is the final
- * state). The journal defaults to stdin, like headless. */
+/* Offscreen replay of a journal: capture `frames` PPM shots evenly spaced
+ * over the action sequence, the last being the final state. The journal
+ * defaults to stdin, like headless. */
 static int
 shots_main(const char *prog, uint64_t seed, const char *journal_path,
            long frames, const char *dir) {

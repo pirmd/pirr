@@ -1,14 +1,12 @@
 #ifndef PIRR_PALETTE_H
 #define PIRR_PALETTE_H
 
-/* The game palette: one file, PAL_COUNT base colors, the single source of hue.
- * Sprite, shadow and HUD pixels use exact entries; terrain tiles scale a
- * base entry per pixel by a deterministic brightness factor (see
- * pirr_tileset_build), so they render as brightness-shaded derivatives of
- * palette colors, never as new hues; anti-aliased text blends two on-screen
- * colors. No hue enters the game outside this palette.
- * Values are (r, g, b) triplets, converted to pxl_t at startup because the
- * pxl_t encoding is endianness-dependent (see pxl_argb). */
+/* The game palette: PAL_COUNT base colors, the single source of hue.
+ * Sprite, shadow and HUD use exact entries; terrain tiles scale a base
+ * entry per pixel by a deterministic brightness factor, never a new hue
+ * (anti-aliased text blends two on-screen colors).
+ * Values are (r, g, b) triplets, converted to pxl_t at startup: the pxl_t
+ * encoding is endianness-dependent (pxl_argb). */
 
 #include <stdint.h>
 

@@ -1,15 +1,10 @@
 #ifndef PIRR_WORLD_H
 #define PIRR_WORLD_H
 
-/* Infinite chunked world on top of rlk_world_t. The fine layer is a pure
- * function of (seed, wx, wy) (chunks of PIRR_CHUNK tiles); the macro layer
- * (rlk_world_field) is consultable at any scale without generating fine
- * tiles. The sim only keeps a sliding window of chunks loaded around the
- * player. Continuous tile values live in a caller-owned side grid over the
- * same window lattice (rlk's prescribed extension point for dense per-tile
- * game data); the rlk tile carries the classified type. Every tile value
- * is a pure function of (seed, wx, wy): the same world tile has the same
- * values in any window or chunk containing it. */
+/* Infinite chunked world on top of rlk_world_t, in two layers: macro
+ * fields (rlk_world_field) at any scale, and fine tiles in PIRR_CHUNK
+ * chunks. Both are pure functions of (seed, wx, wy). World model and
+ * window layout: doc/architecture.md. */
 
 #include <stdint.h>
 #include <stdio.h>
