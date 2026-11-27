@@ -29,6 +29,24 @@ typedef struct {
     float v[PIRR_NEED_COUNT];   /* 0..1, 1 = satisfied */
 } pirr_needs_t;
 
+/* A wound is a state: severity (0..3, 0 = unwounded), dirty until cleaned
+ * at water, infected once the dirt festers. */
+typedef struct {
+    uint8_t severity;   /* 0..3 */
+    uint8_t dirty;      /* 1 = not cleaned since the hit */
+    uint8_t infected;   /* 1 = infection running */
+} pirr_wound_t;
+
+typedef enum {
+    PIRR_DEATH_NONE = 0,   /* alive */
+    PIRR_DEATH_COLD,
+    PIRR_DEATH_THIRST,
+    PIRR_DEATH_HUNGER,
+    PIRR_DEATH_EXHAUSTION,
+    PIRR_DEATH_WOUND,
+    PIRR_DEATH_COUNT
+} pirr_death_cause_t;
+
 #define PIRR_DRINK_RESTORE 0.5f   /* thirst restored by one drink */
 
 typedef enum {
@@ -50,8 +68,9 @@ typedef struct {
 typedef struct {
     rlk_entity_t base;          /* world position, in tiles */
     pirr_needs_t needs;
-    uint8_t      wound;         /* severity 0..3, 0 = unwounded */
-    uint8_t      dead;          /* 1 once a need killed the entity */
+    pirr_wound_t wound;
+    uint8_t      dead;          /* 1 once a need or the wound killed it */
+    uint8_t      dead_cause;    /* pirr_death_cause_t, NONE while alive */
     uint8_t      inv_n;
     pirr_item_t  inv[PIRR_INV_CAP];
 } pirr_entity_t;
@@ -97,19 +116,32 @@ typedef struct {
  * equilibrium may be negative on a cold night: warmth then relaxes below
  * zero, is clamped to 0, and the sim flags the entity dead. Cascades: a
  * cold, hungry or thirsty entity tires faster; a wound bleeds (thirst drains
- * faster) and tires. Clamped to [0,1]. Deterministic. */
-void pirr_needs_update(pirr_needs_t *n, uint8_t wound, uint64_t dt,
-                       const pirr_needs_ctx_t *ctx);
+ * faster) and tires, worse when infected. Clamped to [0,1]. Deterministic. */
+void pirr_needs_update(pirr_needs_t *n, const pirr_wound_t *wound,
+                       uint64_t dt, const pirr_needs_ctx_t *ctx);
+
+/* Advance a wound by dt seconds. A dirty wound can turn infected, an
+ * infected one worsens (a severity-3 infected wound that worsens again is
+ * mortal: returns PIRR_DEATH_WOUND), a clean uninfected wound on a resting
+ * entity heals (severity -1). Rolls are per-hour per-mille rates hashed
+ * from (seed, turn, id, stage) -- no PRNG state, deterministic.
+ * Returns PIRR_DEATH_WOUND or PIRR_DEATH_NONE. */
+uint8_t pirr_wound_update(pirr_wound_t *w, uint64_t seed, uint64_t turn,
+                          int id, uint64_t dt, int resting);
 
 /* 1 if moving under these needs on this tile risks a wound: fatigue
  * tier >= 2 on wet (humidity >= 0.7) or rough ground. */
 int pirr_move_risky(const pirr_needs_t *n, const pirr_tile_vals_t *v,
                     int rough);
 
-/* Deterministic wound roll after a risky move: a hit (3%, from a hash of
- * seed, turn and id -- no PRNG state) raises the severity by 1, capped at
- * 3. Returns the new severity. */
-uint8_t pirr_wound_roll(uint64_t seed, uint64_t turn, int id, uint8_t wound);
+/* Deterministic wound acquisition roll (per-mille chance pm): a hit, from
+ * a hash of seed, turn and id -- no PRNG state, raises the severity by 1
+ * (capped at 3) and dirties the wound. */
+void pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
+                     pirr_wound_t *w);
+
+/* Display name of a death cause ("none", "cold", ...). */
+const char *pirr_death_cause_name(uint8_t cause);
 
 /* Item template of a kind (mass, nutrition); the kind field is set. */
 pirr_item_t pirr_item_make(uint8_t kind);

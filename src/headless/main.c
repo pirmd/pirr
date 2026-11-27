@@ -389,6 +389,11 @@ main(int argc, char **argv) {
                clock_ok ? "ok" : "VIOLATED");
         printf("invariants needs_in_bounds %s\n",
                needs_ok ? "ok" : "VIOLATED");
+        const pirr_entity_t *pl = pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
+        assert(pl);
+        printf("player dead %s\n", pl->dead ? "yes" : "no");
+        if (pl->dead)
+            printf("death cause %s\n", pirr_death_cause_name(pl->dead_cause));
     }
     return 0;
 }

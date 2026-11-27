@@ -4,6 +4,10 @@
  * pirr --seed N --journal J --frames K --shots-dir D   offscreen replay:
  *   K evenly spaced P6 PPM frames, no display needed
  *
+ * Interactive mode asks the seed on the terminal when --seed is omitted.
+ * On death the death screen offers r (replay the same seed), n (prompt a
+ * new seed) and escape (quit).
+ *
  * -h/--help: usage on stdout, exit 0; unknown argument: usage on stderr,
  * exit 2. Shots mode: 0 ok, 1 write error, 3 journal error.
  */
@@ -122,6 +126,22 @@ usage(const char *prog, FILE *out) {
             " [--shots-dir DIR]\n", prog);
 }
 
+/* Seed prompt on the terminal: interactive launch without --seed, or a
+ * new game after death. Empty input keeps the default 1. */
+static uint64_t
+prompt_seed(void) {
+    char line[64];
+    printf("Graine [1] : ");
+    fflush(stdout);
+    if (!fgets(line, sizeof line, stdin))
+        return 1;
+    char *end = NULL;
+    const unsigned long long v = strtoull(line, &end, 0);
+    if (end == line)
+        return 1;
+    return (uint64_t)v;
+}
+
 int
 main(int argc, char **argv) {
     /* Program name for the title and usage line: basename of argv[0]
@@ -130,6 +150,7 @@ main(int argc, char **argv) {
     const char *prog = slash ? slash + 1 : argv[0];
 
     uint64_t seed = 1;
+    int have_seed = 0;
     const char *journal_path = NULL;
     const char *shots_dir = NULL;
     long frames = 8;
@@ -140,6 +161,7 @@ main(int argc, char **argv) {
             return 0;
         } else if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
             seed = strtoull(argv[++i], NULL, 0);
+            have_seed = 1;
         } else if (strcmp(a, "--journal") == 0 && i + 1 < argc) {
             journal_path = argv[++i];
         } else if (strcmp(a, "--frames") == 0 && i + 1 < argc) {
@@ -155,12 +177,6 @@ main(int argc, char **argv) {
     if (shots_dir)
         return shots_main(prog, seed, journal_path, frames, shots_dir);
 
-    static pirr_sim_t sim;
-    pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
-
-    static pirr_render_t view;
-    pirr_render_init(&view, &sim);
-
     pxl_app_cfg_t cfg = {
         .title = prog,
         .width = PIRR_WIN_W,
@@ -172,81 +188,96 @@ main(int argc, char **argv) {
         return 1;
     }
 
-    /* Turn loop: wait for an event; a key press is one action, which costs
-     * its time on the sim clock. */
-    while (pxl_app_advance_wait(&app)) {
-        if (pxl_app_was_triggered(&app, PXL_KEYB_ESCAPE))
-            break;
+    /* One life per outer iteration: after death the death screen offers
+     * r (same seed) or n (new seed, prompted); escape quits. */
+    int quit = 0;
+    while (!quit) {
+        if (!have_seed)
+            seed = prompt_seed();
+        static pirr_sim_t sim;
+        pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
+        static pirr_render_t view;
+        pirr_render_init(&view, &sim);
 
-        pirr_action_t a = PIRR_ACTION_NONE;
-        if (pxl_app_was_triggered(&app, PXL_KEYB_UP))
-            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 0, .dy = -1 };
-        else if (pxl_app_was_triggered(&app, PXL_KEYB_DOWN))
-            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 0, .dy = 1 };
-        else if (pxl_app_was_triggered(&app, PXL_KEYB_RIGHT))
-            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 1, .dy = 0 };
-        else if (pxl_app_was_triggered(&app, PXL_KEYB_LEFT))
-            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = -1, .dy = 0 };
-        else if (pxl_app_was_triggered(&app, PXL_KEYB_SPACE))
-            a = PIRR_ACTION_WAIT;
-        else if (pxl_app_was_triggered(&app, PXL_KEYB_P))
-            a = PIRR_ACTION_PLACE;
-        else if (pxl_app_was_triggered(&app, PXL_KEYB_F)) {
-            /* contextual: drink at water, cut forest, take pickables */
-            const pirr_entity_t *p =
-                pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
-            assert(p);
-            if (pirr_tile_water_adjacent(&sim.world, p->base.x, p->base.y))
-                a = PIRR_ACTION_DRINK;
-            else {
-                const rlk_tile_t *t =
-                    pirr_world_tile(&sim.world, p->base.x, p->base.y);
-                pirr_item_t y[PIRR_INV_CAP];
-                if (t && t->type == PIRR_TILE_FOREST)
-                    a = PIRR_ACTION_CUT;
-                else if (pirr_tile_yield(&sim.world, p->base.x, p->base.y,
-                                         y, PIRR_INV_CAP) > 0)
-                    a = PIRR_ACTION_TAKE;
+        /* Turn loop: wait for an event; a key press is one action, which
+         * costs its time on the sim clock. */
+        int next = 0;
+        while (!next && pxl_app_advance_wait(&app)) {
+            if (pxl_app_was_triggered(&app, PXL_KEYB_ESCAPE)) {
+                quit = 1;
+                break;
             }
-        } else if (pxl_app_was_triggered(&app, PXL_KEYB_E)) {
-            /* eat the first edible item in the pack */
-            const pirr_entity_t *p =
-                pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
-            assert(p);
-            for (int i = 0; i < p->inv_n; i++)
-                if (p->inv[i].nutrition > 0.0f) {
-                    a = (pirr_action_t){ .kind = PIRR_ACT_EAT,
-                                         .arg = (uint8_t)i };
-                    break;
+            pirr_entity_t *pl = pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
+            assert(pl);
+            if (pl->dead) {
+                /* death screen: menu keys only, no sim action */
+                if (pxl_app_was_triggered(&app, PXL_KEYB_R))
+                    next = 1;
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_N)) {
+                    seed = prompt_seed();
+                    have_seed = 1;
+                    next = 1;
                 }
-        } else if (pxl_app_was_triggered(&app, PXL_KEYB_R)) {
-            a = PIRR_ACTION_REST;
-        } else if (pxl_app_was_triggered(&app, PXL_KEYB_S)) {
-            a = PIRR_ACTION_SLEEP;
-        } else if (pxl_app_was_triggered(&app, PXL_KEYB_I)) {
-            view.show_inv = !view.show_inv;   /* HUD toggle, no sim action */
-        }
+            } else {
+                pirr_action_t a = PIRR_ACTION_NONE;
+                if (pxl_app_was_triggered(&app, PXL_KEYB_UP))
+                    a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 0, .dy = -1 };
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_DOWN))
+                    a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 0, .dy = 1 };
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_RIGHT))
+                    a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 1, .dy = 0 };
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_LEFT))
+                    a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = -1, .dy = 0 };
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_SPACE))
+                    a = PIRR_ACTION_WAIT;
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_P))
+                    a = PIRR_ACTION_PLACE;
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_F)) {
+                    /* contextual: drink at water, cut forest, take pickables */
+                    if (pirr_tile_water_adjacent(&sim.world, pl->base.x,
+                                                 pl->base.y))
+                        a = PIRR_ACTION_DRINK;
+                    else {
+                        const rlk_tile_t *t =
+                            pirr_world_tile(&sim.world, pl->base.x, pl->base.y);
+                        pirr_item_t y[PIRR_INV_CAP];
+                        if (t && t->type == PIRR_TILE_FOREST)
+                            a = PIRR_ACTION_CUT;
+                        else if (pirr_tile_yield(&sim.world, pl->base.x,
+                                                 pl->base.y,
+                                                 y, PIRR_INV_CAP) > 0)
+                            a = PIRR_ACTION_TAKE;
+                    }
+                } else if (pxl_app_was_triggered(&app, PXL_KEYB_E)) {
+                    /* eat the first edible item in the pack */
+                    for (int i = 0; i < pl->inv_n; i++)
+                        if (pl->inv[i].nutrition > 0.0f) {
+                            a = (pirr_action_t){ .kind = PIRR_ACT_EAT,
+                                                 .arg = (uint8_t)i };
+                            break;
+                        }
+                } else if (pxl_app_was_triggered(&app, PXL_KEYB_C))
+                    a = PIRR_ACTION_CLEAN;
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_R))
+                    a = PIRR_ACTION_REST;
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_S))
+                    a = PIRR_ACTION_SLEEP;
+                else if (pxl_app_was_triggered(&app, PXL_KEYB_I))
+                    view.show_inv = !view.show_inv;   /* HUD toggle, no sim action */
+                pirr_sim_apply(&sim, a);
+            }
 
-        /* Once dead, no more actions: the message line says it (the death
-         * screen is a later milestone). */
-        const pirr_entity_t *pl = pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
-        if (pl && pl->dead) {
-            snprintf(view.msg, sizeof view.msg, "Tu es mort.");
-            a = PIRR_ACTION_NONE;
-        }
-
-        pirr_sim_apply(&sim, a);
-
-        pxl_buf_t pb;
-        if (pxl_backend_begin_frame(&pb) == PXL_SUCCESS) {
-            pxl_canvas_t cnv;
-            pxl_canvas_init(&cnv, &pb);
-            /* opaque black; raw pxl_t literals are endianness-dependent,
-             * always go through pxl_argb (see pxl/color.h) */
-            pxl_canvas_set_color(&cnv, pxl_argb(0xFF, 0, 0, 0));
-            pxl_canvas_clear(&cnv);
-            pirr_render_draw(&view, &sim, &cnv);
-            (void)pxl_backend_end_frame();
+            pxl_buf_t pb;
+            if (pxl_backend_begin_frame(&pb) == PXL_SUCCESS) {
+                pxl_canvas_t cnv;
+                pxl_canvas_init(&cnv, &pb);
+                /* opaque black; raw pxl_t literals are endianness-dependent,
+                 * always go through pxl_argb (see pxl/color.h) */
+                pxl_canvas_set_color(&cnv, pxl_argb(0xFF, 0, 0, 0));
+                pxl_canvas_clear(&cnv);
+                pirr_render_draw(&view, &sim, &cnv);
+                (void)pxl_backend_end_frame();
+            }
         }
     }
 

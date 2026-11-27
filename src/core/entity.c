@@ -16,7 +16,12 @@
 #define WARM_SPAN_C   20.0f   /* equilibrium spans 0..1 over [0, 20] deg C */
 
 #define WET_HUMIDITY  0.7f    /* humidity at/above: slippery ground */
-#define WOUND_HIT_PM  30      /* hit if roll % 1000 < 30 (3%) */
+
+/* Wound progression: per-hour per-mille roll rates (hit if the roll's
+ * hash % 1000 < rate * dt / 3600). */
+#define WOUND_INFECT_PM_H  100u   /* dirty -> infected: 10%/h */
+#define WOUND_AGGRAV_PM_H  200u   /* infected worsens: 20%/h, mortal at 3 */
+#define WOUND_HEAL_PM_H    500u   /* clean + resting heals: 50%/h */
 
 /* Carried mass up to the limit adds this much fatigue drain on a move. */
 #define LOAD_TIRED  0.5f
@@ -46,7 +51,8 @@ pirr_entity_push(pirr_entity_list_t *l, int x, int y) {
     if (l->n >= l->cap)
         return -1;
     pirr_entity_t *e = &l->ents[(size_t)l->n];
-    *e = (pirr_entity_t){ .base = { .x = x, .y = y }, .wound = 0, .dead = 0,
+    *e = (pirr_entity_t){ .base = { .x = x, .y = y }, .wound = {0},
+                          .dead = 0, .dead_cause = PIRR_DEATH_NONE,
                           .inv_n = 0 };
     for (int i = 0; i < PIRR_NEED_COUNT; i++)
         e->needs.v[i] = 1.0f;
@@ -62,9 +68,9 @@ pirr_need_tier(float v) {
 }
 
 void
-pirr_needs_update(pirr_needs_t *n, uint8_t wound, uint64_t dt,
+pirr_needs_update(pirr_needs_t *n, const pirr_wound_t *wound, uint64_t dt,
                   const pirr_needs_ctx_t *ctx) {
-    assert(n && ctx && dt > 0);
+    assert(n && wound && ctx && dt > 0);
 
     float temp = 15.0f, hum = 0.5f, cover = 0.0f, alt = 0.0f;
     if (ctx->tile) {
@@ -83,7 +89,7 @@ pirr_needs_update(pirr_needs_t *n, uint8_t wound, uint64_t dt,
     float rate = THIRST_DRAIN_S * (1.0f + (1.0f - hum)) * rest;
     if (ctx->active)
         rate *= 1.5f;
-    rate *= 1.0f + 0.5f * wound;
+    rate *= 1.0f + 0.5f * wound->severity + 0.25f * wound->infected;
     n->v[PIRR_NEED_THIRST] -= rate * dtf;
 
     /* Hunger: base drain, slightly worse on the move. */
@@ -101,7 +107,7 @@ pirr_needs_update(pirr_needs_t *n, uint8_t wound, uint64_t dt,
             pirr_need_tier(n->v[PIRR_NEED_HUNGER]) >= 2 ||
             pirr_need_tier(n->v[PIRR_NEED_THIRST]) >= 2)
             rate *= 1.5f;
-        rate *= 1.0f + 0.25f * wound;
+        rate *= 1.0f + 0.25f * wound->severity + 0.25f * wound->infected;
         n->v[PIRR_NEED_FATIGUE] -= rate * dtf;
     }
 
@@ -135,12 +141,49 @@ pirr_move_risky(const pirr_needs_t *n, const pirr_tile_vals_t *v, int rough) {
 }
 
 uint8_t
-pirr_wound_roll(uint64_t seed, uint64_t turn, int id, uint8_t wound) {
+pirr_wound_update(pirr_wound_t *w, uint64_t seed, uint64_t turn, int id,
+                  uint64_t dt, int resting) {
+    assert(w);
+    if (w->severity == 0)
+        return PIRR_DEATH_NONE;
+    const uint64_t base = rlk_hash_sub(rlk_hash_sub(seed, turn),
+                                       (uint64_t)(uint32_t)id);
+    if (w->dirty && !w->infected &&
+        rlk_hash_sub(base, 1) % 1000u < WOUND_INFECT_PM_H * dt / 3600u)
+        w->infected = 1;
+    if (w->infected &&
+        rlk_hash_sub(base, 2) % 1000u < WOUND_AGGRAV_PM_H * dt / 3600u) {
+        if (w->severity >= 3)
+            return PIRR_DEATH_WOUND;
+        w->severity++;
+    }
+    if (!w->dirty && !w->infected && resting &&
+        rlk_hash_sub(base, 3) % 1000u < WOUND_HEAL_PM_H * dt / 3600u)
+        w->severity--;
+    return PIRR_DEATH_NONE;
+}
+
+void
+pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
+                pirr_wound_t *w) {
+    assert(w);
     uint64_t h = rlk_hash_sub(rlk_hash_sub(seed, turn),
                               (uint64_t)(uint32_t)id);
-    if (h % 1000u >= WOUND_HIT_PM)
-        return wound;
-    return wound < 3 ? (uint8_t)(wound + 1) : wound;
+    if (h % 1000u >= pm)
+        return;
+    if (w->severity < 3)
+        w->severity++;
+    w->dirty = 1;
+}
+
+static const char *const death_name[PIRR_DEATH_COUNT] = {
+    "none", "cold", "thirst", "hunger", "exhaustion", "wound"
+};
+
+const char *
+pirr_death_cause_name(uint8_t cause) {
+    assert(cause < PIRR_DEATH_COUNT);
+    return death_name[cause];
 }
 
 pirr_item_t

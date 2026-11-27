@@ -97,10 +97,41 @@ test_render_marker(void) {
     assert(0);   /* no seed in 1..64 with a walkable spawn neighbor */
 }
 
+/* Death screen: a dead player gets the 3-line record (title in accent
+ * color, cause + seed lines) instead of the world. */
+static void
+test_render_death_screen(void) {
+    pirr_sim_t s;
+    pirr_sim_init(&s, 42, tile_buf, vals_buf, sum_buf);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    p->dead = 1;
+    p->dead_cause = PIRR_DEATH_THIRST;
+    static pirr_render_t r;
+    pirr_render_init(&r, &s);
+    draw_frame(&r, &s);
+    /* the title band (y = H/2-28, 8 px tall, x from 48) holds accent
+     * pixels of "Tu es mort." */
+    const int y0 = PIRR_WIN_H / 2 - 28;
+    int accent = 0;
+    for (int y = y0; y < y0 + 8 && !accent; y++)
+        for (int x = 48; x < 48 + 8 * 10; x++)
+            if (fb[y * PIRR_WIN_W + x] == pirr_palette[PAL_ACCENT]) {
+                accent = 1;
+                break;
+            }
+    assert(accent);
+    /* the world is not drawn: the sprite's cloth pixel at screen center
+     * is background, not PAL_CLOTH */
+    assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] !=
+           pirr_palette[PAL_CLOTH]);
+}
+
 int
 main(void) {
     test_render_offscreen();
     test_render_marker();
+    test_render_death_screen();
     printf("test_app_render OK\n");
     return 0;
 }

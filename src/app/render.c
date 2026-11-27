@@ -17,6 +17,16 @@ static const char *const need_msg[PIRR_NEED_COUNT][3] = {
     { "You are tired.", "You are exhausted.", "You can barely stand." },
 };
 
+/* Wound messages per severity (1..3), same ramp as the needs. */
+static const char *const wound_msg[3] = {
+    "You hurt yourself.", "Your wound bleeds.", "Your wound festers."
+};
+
+/* Death screen cause labels (French UI, ASCII only). */
+static const char *const death_fr[PIRR_DEATH_COUNT] = {
+    "", "froid", "soif", "faim", "epuisement", "blessure"
+};
+
 #define BLINK_PERIOD_FRAMES 48u   /* P3 keyword blinks at half this rate */
 
 void
@@ -31,6 +41,33 @@ pirr_render_init(pirr_render_t *r, pirr_sim_t *sim) {
     assert(p);
     for (int k = 0; k < PIRR_NEED_COUNT; k++)
         r->prev_tier[k] = pirr_need_tier(p->needs.v[k]);
+    r->prev_wound = p->wound.severity;
+}
+
+/* Death screen: survival time, cause, seed, and the replay keys. Calm,
+ * three lines of record plus the key hint. */
+static void
+draw_death_screen(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
+                  const pirr_entity_t *p) {
+    (void)r;
+    pxl_canvas_reset_camera(cnv);
+    const int x = 48, y0 = PIRR_WIN_H / 2 - 28;
+    char buf[96];
+    pxl_canvas_set_color(cnv, pirr_palette[PAL_ACCENT]);
+    pxl_draw_str(cnv, x, y0, "Tu es mort.");
+    pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
+    const uint64_t day = sim->turn / PIRR_SEC_PER_DAY + 1;
+    const uint64_t rem = sim->turn % PIRR_SEC_PER_DAY;
+    snprintf(buf, sizeof buf, "Survie : J%llu %02llu:%02llu",
+             (unsigned long long)day, (unsigned long long)(rem / 3600),
+             (unsigned long long)((rem % 3600) / 60));
+    pxl_draw_str(cnv, x, y0 + 14, buf);
+    snprintf(buf, sizeof buf, "Cause : %s",
+             death_fr[p->dead_cause < PIRR_DEATH_COUNT ? p->dead_cause : 0]);
+    pxl_draw_str(cnv, x, y0 + 28, buf);
+    snprintf(buf, sizeof buf, "Graine : %llu", (unsigned long long)sim->seed);
+    pxl_draw_str(cnv, x, y0 + 42, buf);
+    pxl_draw_str(cnv, x, y0 + 68, "[r] rejouer  [n] nouvelle graine  [esc] quitter");
 }
 
 /* Shade level (0 darkest .. PIRR_N_SHADES-1 brightest) of a world tile:
@@ -74,6 +111,12 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
 
     pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
+
+    /* Dead player: the death screen replaces the world. */
+    if (p->dead) {
+        draw_death_screen(r, sim, cnv, p);
+        return;
+    }
 
     /* Camera: player at screen center, tile-aligned scroll. */
     pxl_canvas_set_camera(cnv,
@@ -144,11 +187,12 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
                  (double)v->cover);
         pxl_draw_str(cnv, 4, 14, buf);
     }
-    snprintf(buf, sizeof(buf), "thi %.2f hun %.2f wrn %.2f fat %.2f wnd %d",
+    snprintf(buf, sizeof(buf), "thi %.2f hun %.2f wrn %.2f fat %.2f wnd %d%s%s",
              (double)p->needs.v[PIRR_NEED_THIRST],
              (double)p->needs.v[PIRR_NEED_HUNGER],
              (double)p->needs.v[PIRR_NEED_WARMTH],
-             (double)p->needs.v[PIRR_NEED_FATIGUE], p->wound);
+             (double)p->needs.v[PIRR_NEED_FATIGUE], p->wound.severity,
+             p->wound.dirty ? "d" : "", p->wound.infected ? "i" : "");
     pxl_draw_str(cnv, 4, 24, buf);
 
     /* Need keywords above the sprite from tier P2 up; P3 blinks (the only
@@ -169,6 +213,20 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
                          need_word[k]);
             kw++;
         }
+    }
+    /* The wound follows the same ramp: severity 1..3 = tiers P1..P3. */
+    const int wtier = p->wound.severity;
+    if (wtier > r->prev_wound && wtier >= 1)
+        snprintf(r->msg, sizeof r->msg, "%s", wound_msg[wtier - 1]);
+    r->prev_wound = wtier;
+    if (wtier >= 2 &&
+        !(wtier >= 3 && (r->frame / (BLINK_PERIOD_FRAMES / 2u)) % 2u == 1u)) {
+        pxl_canvas_set_color(cnv, wtier >= 3 ? pirr_palette[PAL_ACCENT]
+                                            : pirr_palette[PAL_HUD]);
+        pxl_draw_str(cnv, PIRR_WIN_W / 2 - 24,
+                     PIRR_WIN_H / 2 - PIRR_TILE_PX - 10 - kw * 10,
+                     p->wound.infected ? "infected" : "wounded");
+        kw++;
     }
     if (r->msg[0]) {
         pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);

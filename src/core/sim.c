@@ -82,6 +82,11 @@ set_player_tile(pirr_sim_t *sim, const pirr_entity_t *p, rlk_tile_t t) {
 #define BED_BRANCHES    2
 #define BED_COVER_BONUS 0.30f
 
+/* Wound acquisition rolls (per-mille): a risky move under fatigue, or
+ * felling hard wood with no stone (tool) in the pack. */
+#define WOUND_MOVE_PM 30u
+#define WOUND_CUT_PM  20u
+
 /* Probe granularity (s) for the sleep cut at a P3 need. */
 #define SLEEP_STEP_S 60u
 
@@ -103,7 +108,7 @@ sleep_effective_dt(const pirr_entity_t *p, const pirr_needs_ctx_t *ctx,
     uint64_t t = 0;
     while (t < dt && !any_need_p3(&probe)) {
         const uint64_t step = dt - t > SLEEP_STEP_S ? SLEEP_STEP_S : dt - t;
-        pirr_needs_update(&probe, p->wound, step, ctx);
+        pirr_needs_update(&probe, &p->wound, step, ctx);
         t += step;
     }
     return t;
@@ -211,7 +216,17 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             rlk_tile_t g = *t;
             g.type = PIRR_TILE_GRASS;   /* felled: forest becomes grass */
             set_player_tile(sim, p, g);
+            /* hard material without a tool (stone) in the pack can cut */
+            if (count_kind(p, PIRR_ITEM_STONE) == 0)
+                pirr_wound_roll(sim->seed, sim->turn, PIRR_PLAYER_ID,
+                                WOUND_CUT_PM, &p->wound);
         }
+    } else if (a.kind == PIRR_ACT_CLEAN) {
+        /* care at the water's edge: a dirty wound is cleaned (blocked
+         * otherwise, but the action still costs its time) */
+        if (pirr_tile_water_adjacent(&sim->world, p->base.x, p->base.y) &&
+            p->wound.severity > 0)
+            p->wound.dirty = 0;
     } else if (a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP) {
         /* resting: only the needs update below */
     } else {
@@ -231,12 +246,14 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             pirr_world_vals(&sim->world, p->base.x, p->base.y);
         if (pirr_move_risky(&p->needs, v,
                             ground_rough(&sim->world, p->base.x, p->base.y)))
-            p->wound = pirr_wound_roll(sim->seed, sim->turn, PIRR_PLAYER_ID,
-                                       p->wound);
+            pirr_wound_roll(sim->seed, sim->turn, PIRR_PLAYER_ID,
+                            WOUND_MOVE_PM, &p->wound);
     }
     /* Every entity ages by the effective duration; the player's activity
-     * is the action itself, and the pack weighs on the mover. An entity
-     * whose warmth relaxed to 0 dies of cold. */
+     * is the action itself, and the pack weighs on the mover. Wounds
+     * progress (dirty -> infected -> worse), and an entity dies when a
+     * reservoir hits 0 (cold, thirst, hunger, exhaustion) or an infected
+     * severity-3 wound worsens. */
     if (dt_eff > 0)
         for (int i = 0; i < sim->ents.n; i++) {
             pirr_entity_t *e = &sim->ents.ents[i];
@@ -245,9 +262,26 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             ec.active = i == PIRR_PLAYER_ID && did_move;
             ec.resting = i == PIRR_PLAYER_ID && resting;
             ec.load01 = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG;
-            pirr_needs_update(&e->needs, e->wound, dt_eff, &ec);
-            if (e->needs.v[PIRR_NEED_WARMTH] <= 0.0f)
-                e->dead = 1;
+            pirr_needs_update(&e->needs, &e->wound, dt_eff, &ec);
+            if (!e->dead) {
+                uint8_t cause = pirr_wound_update(&e->wound, sim->seed,
+                                                  sim->turn, i, dt_eff,
+                                                  ec.resting);
+                if (cause == PIRR_DEATH_NONE) {
+                    if (e->needs.v[PIRR_NEED_WARMTH] <= 0.0f)
+                        cause = PIRR_DEATH_COLD;
+                    else if (e->needs.v[PIRR_NEED_THIRST] <= 0.0f)
+                        cause = PIRR_DEATH_THIRST;
+                    else if (e->needs.v[PIRR_NEED_HUNGER] <= 0.0f)
+                        cause = PIRR_DEATH_HUNGER;
+                    else if (e->needs.v[PIRR_NEED_FATIGUE] <= 0.0f)
+                        cause = PIRR_DEATH_EXHAUSTION;
+                }
+                if (cause != PIRR_DEATH_NONE) {
+                    e->dead = 1;
+                    e->dead_cause = cause;
+                }
+            }
         }
     /* Sync the window on the player and stamp the visit time on the clock
      * (cheap no-op when the window does not move). */
@@ -257,11 +291,13 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
 
 /* Sim save section, written before the world sections: magic, version,
  * seed, clock, entity count, then per entity (x, y, needs, wound, dead,
- * inventory). Native-endian, same-machine. v2: the clock is in seconds
- * (v1 stored action counts). v3: entities carry needs and wounds.
- * v4: entities carry an inventory. v5: entities carry a dead flag. */
+ * dead_cause, inventory). Native-endian, same-machine. v2: the clock is in
+ * seconds (v1 stored action counts). v3: entities carry needs and wounds.
+ * v4: entities carry an inventory. v5: entities carry a dead flag.
+ * v6: the wound is a severity/dirty/infected state and the death cause is
+ * stored. */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
-#define SIM_SAVE_VERSION 5u
+#define SIM_SAVE_VERSION 6u
 
 rlk_err_t
 pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
@@ -281,8 +317,11 @@ pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
         if (!pirr_write_all(f, &x, sizeof x) ||
             !pirr_write_all(f, &y, sizeof y) ||
             !pirr_write_all(f, e->needs.v, sizeof e->needs.v) ||
-            !pirr_write_all(f, &e->wound, sizeof e->wound) ||
+            !pirr_write_all(f, &e->wound.severity, sizeof e->wound.severity) ||
+            !pirr_write_all(f, &e->wound.dirty, sizeof e->wound.dirty) ||
+            !pirr_write_all(f, &e->wound.infected, sizeof e->wound.infected) ||
             !pirr_write_all(f, &e->dead, sizeof e->dead) ||
+            !pirr_write_all(f, &e->dead_cause, sizeof e->dead_cause) ||
             !pirr_write_all(f, &inv_n, sizeof inv_n))
             return RLK_E_INVALID;
         for (int k = 0; k < e->inv_n; k++) {
@@ -312,19 +351,27 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     for (uint32_t i = 0; i < n; i++) {
         int32_t x, y;
         uint32_t inv_n;
-        uint8_t dead;
+        uint8_t dead, dead_cause;
         pirr_entity_t e;
         if (!pirr_read_all(f, &x, sizeof x) ||
             !pirr_read_all(f, &y, sizeof y) ||
             !pirr_read_all(f, e.needs.v, sizeof e.needs.v) ||
-            !pirr_read_all(f, &e.wound, sizeof e.wound) ||
+            !pirr_read_all(f, &e.wound.severity, sizeof e.wound.severity) ||
+            !pirr_read_all(f, &e.wound.dirty, sizeof e.wound.dirty) ||
+            !pirr_read_all(f, &e.wound.infected, sizeof e.wound.infected) ||
             !pirr_read_all(f, &dead, sizeof dead) ||
+            !pirr_read_all(f, &dead_cause, sizeof dead_cause) ||
             !pirr_read_all(f, &inv_n, sizeof inv_n) ||
-            inv_n > PIRR_INV_CAP || dead > 1)
+            inv_n > PIRR_INV_CAP || dead > 1 ||
+            e.wound.severity > 3 || e.wound.dirty > 1 || e.wound.infected > 1 ||
+            dead_cause >= PIRR_DEATH_COUNT ||
+            (dead ? dead_cause == PIRR_DEATH_NONE
+                  : dead_cause != PIRR_DEATH_NONE))
             return RLK_E_INVALID;
         e.base.x = x;
         e.base.y = y;
         e.dead = dead;
+        e.dead_cause = dead_cause;
         e.inv_n = (uint8_t)inv_n;
         for (uint32_t k = 0; k < inv_n; k++) {
             uint8_t kind;
@@ -366,8 +413,11 @@ pirr_sim_hash(const pirr_sim_t *sim) {
         h = rlk_hash_sub(h, (uint64_t)(uint32_t)e->base.y);
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
             h = fold_f32(h, e->needs.v[k]);
-        h = rlk_hash_sub(h, e->wound);
+        h = rlk_hash_sub(h, e->wound.severity);
+        h = rlk_hash_sub(h, e->wound.dirty);
+        h = rlk_hash_sub(h, e->wound.infected);
         h = rlk_hash_sub(h, e->dead);
+        h = rlk_hash_sub(h, e->dead_cause);
         h = rlk_hash_sub(h, e->inv_n);
         for (int k = 0; k < e->inv_n; k++) {
             h = rlk_hash_sub(h, e->inv[k].kind);

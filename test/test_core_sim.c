@@ -31,14 +31,14 @@ test_sim_determinism(void) {
 }
 
 /* Action costs in seconds: move 2, wait 10, place 10, drink 60, take 10,
- * cut 240, eat 300, rest 600, sleep 28800 (8 h max), none 0. */
+ * cut 240, eat 300, rest 600, sleep 28800 (8 h max), clean 60, none 0. */
 static void
 test_action_costs(void) {
     assert(PIRR_COST_MOVE_S == 2 && PIRR_COST_WAIT_S == 10 &&
            PIRR_COST_PLACE_S == 10 && PIRR_COST_DRINK_S == 60 &&
            PIRR_COST_TAKE_S == 10 && PIRR_COST_CUT_S == 240 &&
            PIRR_COST_EAT_S == 300 && PIRR_COST_REST_S == 600 &&
-           PIRR_COST_SLEEP_S == 28800);
+           PIRR_COST_SLEEP_S == 28800 && PIRR_COST_CLEAN_S == 60);
     assert(pirr_action_cost(PIRR_ACT_MOVE) == PIRR_COST_MOVE_S);
     assert(pirr_action_cost(PIRR_ACT_WAIT) == PIRR_COST_WAIT_S);
     assert(pirr_action_cost(PIRR_ACT_PLACE) == PIRR_COST_PLACE_S);
@@ -48,6 +48,7 @@ test_action_costs(void) {
     assert(pirr_action_cost(PIRR_ACT_EAT) == PIRR_COST_EAT_S);
     assert(pirr_action_cost(PIRR_ACT_REST) == PIRR_COST_REST_S);
     assert(pirr_action_cost(PIRR_ACT_SLEEP) == PIRR_COST_SLEEP_S);
+    assert(pirr_action_cost(PIRR_ACT_CLEAN) == PIRR_COST_CLEAN_S);
     assert(pirr_action_cost(PIRR_ACT_NONE) == 0);
 }
 
@@ -192,8 +193,10 @@ test_sim_journal_parse(void) {
     assert(pirr_action_parse("sleep\n", &a) == 1 && a.kind == PIRR_ACT_SLEEP);
     assert(pirr_action_parse("sleep x", &a) == -1);
     assert(pirr_action_parse("rest 1", &a) == -1);
-    assert(pirr_action_check_header("pirr-journal v6\n") == 1);
-    assert(pirr_action_check_header("pirr-journal v5\n") == 0);
+    assert(pirr_action_parse("clean\n", &a) == 1 && a.kind == PIRR_ACT_CLEAN);
+    assert(pirr_action_parse("clean x", &a) == -1);
+    assert(pirr_action_check_header("pirr-journal v7\n") == 1);
+    assert(pirr_action_check_header("pirr-journal v6\n") == 0);
     assert(pirr_action_check_header("move N") == 0);
 }
 
@@ -245,6 +248,8 @@ test_sim_save_load_roundtrip(void) {
     pirr_entity_t *pa0 = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     assert(pa0);
     pa0->dead = 1;   /* the dead flag is saved and folded in the hash */
+    pa0->dead_cause = PIRR_DEATH_THIRST;
+    pa0->wound = (pirr_wound_t){ .severity = 2, .dirty = 1, .infected = 0 };
     const uint64_t h = pirr_sim_hash(&a);
 
     FILE *f = tmpfile();
@@ -259,10 +264,14 @@ test_sim_save_load_roundtrip(void) {
     pirr_entity_t *p = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
     const pirr_entity_t *pa = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     assert(p && p->base.x == pa->base.x && p->base.y == pa->base.y);
-    /* needs, wound and dead flag survive the roundtrip */
+    /* needs, wound, dead flag and cause survive the roundtrip */
     assert(memcmp(&p->needs, &pa->needs, sizeof p->needs) == 0);
-    assert(p->wound == pa->wound);
+    assert(p->wound.severity == pa->wound.severity &&
+           p->wound.dirty == pa->wound.dirty &&
+           p->wound.infected == pa->wound.infected);
     assert(p->dead == pa->dead && p->dead == 1);
+    assert(p->dead_cause == pa->dead_cause &&
+           p->dead_cause == PIRR_DEATH_THIRST);
     assert(pa->needs.v[PIRR_NEED_THIRST] < 1.0f);   /* the script drained it */
     const rlk_tile_t *t = pirr_world_tile(&b.world, p->base.x, p->base.y);
     assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
@@ -421,12 +430,193 @@ test_death_by_cold(void) {
         died = p->dead;
     }
     assert(died);
+    assert(p->dead_cause == PIRR_DEATH_COLD);
     assert(p->needs.v[PIRR_NEED_WARMTH] <= 0.0f);
     const uint64_t h_dead = pirr_sim_hash(&s);
     const uint64_t t0 = s.turn;
     assert(pirr_sim_apply(&s, MOVE(1, 0)) == 0);   /* dead: no move */
     assert(s.turn == t0 + PIRR_COST_MOVE_S);      /* but the clock runs */
     assert(pirr_sim_hash(&s) != h_dead);           /* clock is folded */
+}
+
+/* First seed in 1..64 whose spawn is (want=1) or is not (want=0) next to
+ * water. */
+static uint64_t
+water_seed(int want) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    for (uint64_t k = 1; k <= 64; k++) {
+        pirr_sim_t s;
+        pirr_sim_init(&s, k, tb, vb, sb);
+        const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+        assert(p);
+        if (pirr_tile_water_adjacent(&s.world, p->base.x, p->base.y) == want)
+            return k;
+    }
+    assert(0);
+    return 0;
+}
+
+/* CLEAN at a water tile cleans a dirty wound and costs its full time; away
+ * from water or with no wound it is blocked but still costs its time. */
+static void
+test_clean_action(void) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    pirr_sim_t s;
+    pirr_sim_init(&s, water_seed(1), tb, vb, sb);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    p->wound = (pirr_wound_t){ .severity = 2, .dirty = 1, .infected = 0 };
+    const uint64_t t0 = s.turn;
+    assert(pirr_sim_apply(&s, PIRR_ACTION_CLEAN) == 0);
+    assert(s.turn == t0 + PIRR_COST_CLEAN_S);
+    assert(p->wound.dirty == 0 && p->wound.severity == 2);
+    pirr_sim_apply(&s, PIRR_ACTION_CLEAN);   /* nothing left to clean */
+    assert(s.turn == t0 + 2 * PIRR_COST_CLEAN_S);
+    assert(p->wound.dirty == 0);
+
+    pirr_sim_t d;
+    pirr_sim_init(&d, water_seed(0), tb, vb, sb);
+    pirr_entity_t *pd = pirr_entity_get(&d.ents, PIRR_PLAYER_ID);
+    assert(pd);
+    pd->wound = (pirr_wound_t){ .severity = 1, .dirty = 1, .infected = 0 };
+    const uint64_t t1 = d.turn;
+    pirr_sim_apply(&d, PIRR_ACTION_CLEAN);   /* no water: blocked */
+    assert(d.turn == t1 + PIRR_COST_CLEAN_S);
+    assert(pd->wound.dirty == 1);
+}
+
+/* CUT on a forest tile without a stone (tool) in the pack rolls a wound at
+ * the action's clock value; with a stone, no roll is made. */
+static void
+test_cut_wound(void) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    for (uint64_t seed = 1; seed <= 512; seed++) {
+        pirr_sim_t s;
+        pirr_sim_init(&s, seed, tb, vb, sb);
+        pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+        assert(p);
+        const rlk_tile_t *t0 = pirr_world_tile(&s.world, p->base.x, p->base.y);
+        if (!t0 || t0->type != PIRR_TILE_FOREST)
+            continue;
+        /* a clock value at which the no-tool cut roll (pm 20) hits; the
+         * roll reads the clock after the cut's own cost */
+        uint64_t k = 0;
+        for (; k < 100000; k++) {
+            pirr_wound_t w = {0,0,0};
+            pirr_wound_roll(seed,
+                            PIRR_CLOCK_START_S + k * PIRR_COST_WAIT_S
+                                + PIRR_COST_CUT_S,
+                            PIRR_PLAYER_ID, 20, &w);
+            if (w.severity > 0)
+                break;
+        }
+        assert(k < 100000);
+        for (uint64_t i = 0; i < k; i++)
+            pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+        assert(p->wound.severity == 0);       /* waits never wound */
+        pirr_sim_apply(&s, PIRR_ACTION_CUT);
+        assert(p->wound.severity == 1 && p->wound.dirty == 1);
+        /* same clock, but a stone in the pack: no roll, no wound */
+        pirr_sim_t s2;
+        pirr_sim_init(&s2, seed, tb, vb, sb);
+        pirr_entity_t *p2 = pirr_entity_get(&s2.ents, PIRR_PLAYER_ID);
+        assert(p2);
+        pirr_item_t st = pirr_item_make(PIRR_ITEM_STONE);
+        assert(pirr_entity_add(p2, &st, 1) == 1);
+        for (uint64_t i = 0; i < k; i++)
+            pirr_sim_apply(&s2, PIRR_ACTION_WAIT);
+        pirr_sim_apply(&s2, PIRR_ACTION_CUT);
+        assert(p2->wound.severity == 0);
+        return;
+    }
+    assert(0);   /* no forest spawn in seeds 1..512 */
+}
+
+/* Death by thirst, hunger or exhaustion: a reservoir at 0 kills and records
+ * the cause, here on day 1. */
+static void
+test_death_by_need(int need, uint8_t cause) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    pirr_sim_t s;
+    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    p->needs.v[need] = 0.01f;
+    int guard = 0;
+    while (!p->dead && guard < 100000) {
+        pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+        guard++;
+    }
+    assert(p->dead);
+    assert(p->dead_cause == cause);
+    assert(p->needs.v[need] <= 0.0f);
+    assert(s.turn / PIRR_SEC_PER_DAY == 0);   /* died on day 1 */
+}
+
+/* Death by wound: an infected severity-3 wound worsens during a long sleep
+ * and kills. */
+static void
+test_death_by_wound(void) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    pirr_sim_t s;
+    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    p->wound = (pirr_wound_t){ .severity = 3, .dirty = 1, .infected = 1 };
+    pirr_sim_apply(&s, PIRR_ACTION_SLEEP);   /* a full 8 h: the wound worsens */
+    assert(p->dead);
+    assert(p->dead_cause == PIRR_DEATH_WOUND);
+}
+
+/* Scenario "died on day 1": bouncing east/west without ever resting
+ * (seed 1 has an open spawn) exhausts the player before the end of day 1. */
+static void
+test_death_on_day1(void) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    pirr_sim_t s;
+    pirr_sim_init(&s, 1, tb, vb, sb);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    int guard = 0;
+    while (!p->dead && guard < 100000) {
+        pirr_sim_apply(&s, MOVE(guard % 2 == 0 ? 1 : -1, 0));
+        guard++;
+    }
+    assert(p->dead);
+    assert(p->dead_cause == PIRR_DEATH_EXHAUSTION);
+    assert(s.turn / PIRR_SEC_PER_DAY == 0);   /* still day 1 */
+}
+
+/* Scenario "3 days survived": with the needs kept up (as drinking, eating
+ * and sheltering would), the clock passes the end of day 3 alive. */
+static void
+test_survive_3_days(void) {
+    static rlk_tile_t tb[N_TILES];
+    static pirr_tile_vals_t vb[N_TILES];
+    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    pirr_sim_t s;
+    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    while (s.turn < 3 * PIRR_SEC_PER_DAY) {
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            p->needs.v[k] = 1.0f;
+        pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+    }
+    assert(!p->dead);
+    assert(p->dead_cause == PIRR_DEATH_NONE);
 }
 
 int
@@ -446,5 +636,13 @@ main(void) {
     test_sleep_cuts_at_p3();
     test_branch_bed();
     test_death_by_cold();
+    test_clean_action();
+    test_cut_wound();
+    test_death_by_need(PIRR_NEED_THIRST, PIRR_DEATH_THIRST);
+    test_death_by_need(PIRR_NEED_HUNGER, PIRR_DEATH_HUNGER);
+    test_death_by_need(PIRR_NEED_FATIGUE, PIRR_DEATH_EXHAUSTION);
+    test_death_by_wound();
+    test_death_on_day1();
+    test_survive_3_days();
     return 0;
 }

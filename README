@@ -12,15 +12,21 @@ events, ecology, decay), never from tasks to repeat.
 
 Play:
   ./pirr [--seed N]   # one key press = one action, which costs time on the clock
+                      # without --seed, the seed is asked at launch
     arrow keys        move one tile
     space             wait
     p                 place a marker on the current tile
     f                 contextual: drink at water, cut forest, take pickables
     e                 eat the first edible item in the pack
+    c                 clean a wound at water (60 s)
     r                 rest 10 min (recovers fatigue)
     s                 sleep up to 8 h (cut short at a critical need)
     i                 toggle the pack panel (counts, mass / 15 kg)
     escape            quit
+  on death: a 3-line summary (survival time, cause, seed), then
+    r               replay the same seed
+    n               new seed (prompted)
+    escape          quit
 
 Binaries (built at the repo root):
   pirr      the game (pxl window, keyboard input, turn-by-turn)

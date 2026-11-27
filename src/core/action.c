@@ -17,6 +17,7 @@ pirr_action_cost(uint8_t kind) {
     case PIRR_ACT_EAT:   return PIRR_COST_EAT_S;
     case PIRR_ACT_REST:  return PIRR_COST_REST_S;
     case PIRR_ACT_SLEEP: return PIRR_COST_SLEEP_S;
+    case PIRR_ACT_CLEAN: return PIRR_COST_CLEAN_S;
     default:             return 0;   /* PIRR_ACT_NONE: no clock advance */
     }
 }
@@ -54,6 +55,7 @@ pirr_action_parse(const char *line, pirr_action_t *out) {
         { "cut",   PIRR_ACTION_CUT   },
         { "rest",  PIRR_ACTION_REST  },
         { "sleep", PIRR_ACTION_SLEEP },
+        { "clean", PIRR_ACTION_CLEAN },
     };
     for (size_t i = 0; i < sizeof simple / sizeof simple[0]; i++)
         if (n == 1 && strcmp(word, simple[i].word) == 0) {

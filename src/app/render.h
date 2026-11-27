@@ -2,9 +2,11 @@
 #define PIRR_RENDER_H
 
 /* Rendering glue: world tiles -> tileset, camera centered on the player,
- * sprite on top, need keywords (P2 persistent, P3 blinking), one message
- * line on tier transitions, dev HUD (clock, seed, position, tile values,
- * numeric needs), pack panel on toggle. No bars: tiers only. */
+ * sprite on top, need keywords (P2 persistent, P3 blinking) plus the wound
+ * keyword on the same ramp, one message line on tier transitions, dev HUD
+ * (clock, seed, position, tile values, numeric needs), pack panel on
+ * toggle. When the player is dead, the death screen (survival time, cause,
+ * seed) replaces the world. No bars: tiers only. */
 
 #include "pxl.h"
 
@@ -18,6 +20,7 @@ typedef struct {
     pirr_tileset_t tiles;
     unsigned frame;                      /* draw counter, drives the blink */
     int      prev_tier[PIRR_NEED_COUNT]; /* tiers at the previous frame */
+    int      prev_wound;                 /* wound severity at previous frame */
     char     msg[96];                    /* bottom message line */
     int      show_inv;                   /* pack panel toggle */
 } pirr_render_t;
