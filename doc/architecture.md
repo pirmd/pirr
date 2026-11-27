@@ -4,8 +4,8 @@ Three modules, with a single direction of dependencies:
 
 - src/core is the headless simulation. It depends on rlk only and runs
   with no display, no input and no wall clock. Its modules are action,
-  world and sim; the API lives in the headers, and consumers include core
-  only through the pirr.h umbrella.
+  entity, world, metrics and sim; the API lives in the headers, and
+  consumers include core only through the pirr.h umbrella.
 - src/app is the glue between core and the screen: pxl, input, rendering.
   It builds the pirr binary.
 - src/headless is a CLI over core: journal replay, report, save/load. It
@@ -43,12 +43,33 @@ lazy consumers such as ecology, decay or persistence read them and never
 regenerate full chunks. A chunk that was never loaded is summarized on
 demand.
 
+## Entities and needs
+
+The sim holds a fixed-capacity list of entities (src/core/entity.h). An
+entity is a position plus its own state: four continuous need reservoirs
+(thirst, hunger, warmth, fatigue; each in [0,1], 1 = satisfied) and a
+wound severity. The player is entity 0; nothing special-cases it, so a
+second entity drains its needs the same way.
+
+Every applied action ages all entities by its cost in seconds
+(pirr_needs_update): thirst, hunger and fatigue drain at rates modulated
+by the tile under the entity (temperature, humidity, cover) and by the
+other needs (cold, hunger or thirst tire faster; a wound bleeds), while
+warmth relaxes toward a tile- and activity-dependent equilibrium. A
+successful move under fatigue on wet or rough ground can wound the
+mover (deterministic roll from seed, clock and id).
+
+Needs are continuous in the sim, discrete only at display: tiers P0..P3
+(pirr_need_tier) drive the keywords and messages of the app, never bars.
+Needs and wounds are folded into pirr_sim_hash and stored in saves.
+
 ## Determinism
 
 The final state is a pure function of the seed and the action log.
-pirr_sim_hash folds the seed, the clock, the entities, the tiles and their
-values into a single number. Reference hashes live in test/golden/, and a
-hash that changes means a mechanics change: it is never silent.
+pirr_sim_hash folds the seed, the clock, the entities (position, needs,
+wounds), the tiles and their values into a single number. Reference hashes
+live in test/golden/, and a hash that changes means a mechanics change:
+it is never silent.
 
 Worldgen is IEEE-exact, with no transcendental libm and no FMA contraction,
 so hashes reproduce on any conforming machine.

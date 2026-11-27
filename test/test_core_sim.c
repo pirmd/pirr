@@ -87,16 +87,16 @@ test_sim_move_enterable_only(void) {
         static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
         pirr_sim_t s;
         pirr_sim_init(&s, 7, t1, v1, sb1);
-        rlk_entity_t *p = rlk_entity_get(&s.ents, PIRR_PLAYER_ID);
+        pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
-        const int nx = p->x + dirs[d][0], ny = p->y + dirs[d][1];
+        const int nx = p->base.x + dirs[d][0], ny = p->base.y + dirs[d][1];
         const rlk_tile_t *t = pirr_world_tile(&s.world, nx, ny);
         const int expect = (t && pirr_tile_enterable(t->type)) ? 1 : 0;
         int r = pirr_sim_apply(&s, MOVE(dirs[d][0], dirs[d][1]));
         assert(r == expect);
         assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_MOVE_S);
         if (expect) {
-            assert(p->x == nx && p->y == ny);
+            assert(p->base.x == nx && p->base.y == ny);
         }
     }
 }
@@ -116,13 +116,13 @@ test_sim_long_walk_seams(void) {
     int moved = 0;
     for (int i = 0; i < 300; i++) {
         moved += pirr_sim_apply(&s, MOVE(-1, 0));
-        const rlk_entity_t *p = &s.ents.ents[PIRR_PLAYER_ID];
-        assert(rlk_tilemap_get(&s.world.tm, p->x, p->y) != NULL);
+        const pirr_entity_t *p = &s.ents.ents[PIRR_PLAYER_ID];
+        assert(rlk_tilemap_get(&s.world.tm, p->base.x, p->base.y) != NULL);
         if (i % 64 == 63) {
             /* seam spot check: window tile == single-tile world eval */
             rlk_tile_t single;
-            rlk_world_tile(&s.world.rw, p->x, p->y, &single);
-            assert(memcmp(pirr_world_tile(&s.world, p->x, p->y),
+            rlk_world_tile(&s.world.rw, p->base.x, p->base.y, &single);
+            assert(memcmp(pirr_world_tile(&s.world, p->base.x, p->base.y),
                           &single, sizeof(single)) == 0);
         }
     }
@@ -183,19 +183,19 @@ test_sim_place_marks_tile(void) {
     pirr_sim_t s1, s2;
     pirr_sim_init(&s1, 7, t1, v1, sb1);
     pirr_sim_init(&s2, 7, t2, v2, sb2);
-    rlk_entity_t *p = rlk_entity_get(&s1.ents, PIRR_PLAYER_ID);
+    pirr_entity_t *p = pirr_entity_get(&s1.ents, PIRR_PLAYER_ID);
     assert(p);
-    const rlk_tile_t *before = pirr_world_tile(&s1.world, p->x, p->y);
+    const rlk_tile_t *before = pirr_world_tile(&s1.world, p->base.x, p->base.y);
     assert(before && !(before->flags & PIRR_TILE_FLAG_MARKED));
     const uint64_t h0 = pirr_sim_hash(&s1);
     assert(pirr_sim_apply(&s1, PIRR_ACTION_PLACE) == 0);   /* not a move */
     assert(s1.turn == PIRR_CLOCK_START_S + PIRR_COST_PLACE_S);
     assert(pirr_sim_hash(&s1) != h0);
-    const rlk_tile_t *t = pirr_world_tile(&s1.world, p->x, p->y);
+    const rlk_tile_t *t = pirr_world_tile(&s1.world, p->base.x, p->base.y);
     assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
     assert(t->type == before->type);
     rlk_tile_t single;
-    rlk_world_tile(&s1.world.rw, p->x, p->y, &single);
+    rlk_world_tile(&s1.world.rw, p->base.x, p->base.y, &single);
     assert(single.flags & PIRR_TILE_FLAG_MARKED);
     assert(s1.world.rw.ndiffs == 1);
     pirr_sim_apply(&s2, PIRR_ACTION_PLACE);
@@ -227,13 +227,17 @@ test_sim_save_load_roundtrip(void) {
     assert(pirr_sim_load(&b, f) == RLK_OK);
     assert(b.turn == a.turn);
     assert(pirr_sim_hash(&b) == h);
-    rlk_entity_t *p = rlk_entity_get(&b.ents, PIRR_PLAYER_ID);
-    assert(p && p->x == rlk_entity_get(&a.ents, PIRR_PLAYER_ID)->x &&
-           p->y == rlk_entity_get(&a.ents, PIRR_PLAYER_ID)->y);
-    const rlk_tile_t *t = pirr_world_tile(&b.world, p->x, p->y);
+    pirr_entity_t *p = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
+    const pirr_entity_t *pa = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
+    assert(p && p->base.x == pa->base.x && p->base.y == pa->base.y);
+    /* needs and wound survive the roundtrip */
+    assert(memcmp(&p->needs, &pa->needs, sizeof p->needs) == 0);
+    assert(p->wound == pa->wound);
+    assert(pa->needs.v[PIRR_NEED_THIRST] < 1.0f);   /* the script drained it */
+    const rlk_tile_t *t = pirr_world_tile(&b.world, p->base.x, p->base.y);
     assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
     rlk_tile_t single;
-    rlk_world_tile(&b.world.rw, p->x, p->y, &single);
+    rlk_world_tile(&b.world.rw, p->base.x, p->base.y, &single);
     assert(single.flags & PIRR_TILE_FLAG_MARKED);
 
     pirr_sim_init(&c, 43, t3, v3, sb3);
@@ -252,8 +256,8 @@ test_sim_spawn_enterable(void) {
     for (uint64_t s = 0; s < 256; s++) {
         pirr_sim_t sim;
         pirr_sim_init(&sim, s, tb, vb, sb1);
-        const rlk_entity_t *p = &sim.ents.ents[PIRR_PLAYER_ID];
-        const rlk_tile_t *t = rlk_tilemap_get(&sim.world.tm, p->x, p->y);
+        const pirr_entity_t *p = &sim.ents.ents[PIRR_PLAYER_ID];
+        const rlk_tile_t *t = rlk_tilemap_get(&sim.world.tm, p->base.x, p->base.y);
         assert(t && pirr_tile_enterable(t->type));
     }
 }

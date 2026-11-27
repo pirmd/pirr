@@ -68,6 +68,8 @@ while [ "$i" -le "$N" ]; do
 			|| { inv="$inv${inv:+,} {\"seed\": $i, \"detail\": \"entities_inside_window false\"}"; inv_seeds="$inv_seeds $i"; nv=$((nv+1)); }
 		printf '%s\n' "$out" | grep -q '^invariants clock_cost_sum ok$' \
 			|| { inv="$inv${inv:+,} {\"seed\": $i, \"detail\": \"clock_cost_sum false\"}"; inv_seeds="$inv_seeds $i"; nv=$((nv+1)); }
+		printf '%s\n' "$out" | grep -q '^invariants needs_monotone ok$' \
+			|| { inv="$inv${inv:+,} {\"seed\": $i, \"detail\": \"needs_monotone false\"}"; inv_seeds="$inv_seeds $i"; nv=$((nv+1)); }
 		water=$(printf '%s\n' "$out" | sed -n 's/^water \([0-9]*\)$/\1/p')
 		[ "$water" = "0" ] && { unplayable="$unplayable${unplayable:+,} {\"seed\": $i, \"detail\": \"no water in spawn window\"}"; unplay_seeds="$unplay_seeds $i"; nu=$((nu+1)); }
 	fi

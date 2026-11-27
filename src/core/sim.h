@@ -10,6 +10,7 @@
 #include "rlk.h"
 
 #include "action.h"
+#include "entity.h"
 #include "world.h"
 
 #define PIRR_MAX_ENTITIES 64
@@ -24,9 +25,9 @@
 typedef struct {
     uint64_t  seed;
     uint64_t  turn;   /* action clock in seconds, starts at PIRR_CLOCK_START_S */
-    pirr_world_t      world;
-    rlk_entity_t      ents_buf[PIRR_MAX_ENTITIES];
-    rlk_entity_list_t ents;
+    pirr_world_t       world;
+    pirr_entity_t      ents_buf[PIRR_MAX_ENTITIES];
+    pirr_entity_list_t ents;
 } pirr_sim_t;
 
 /* Init: infinite chunked world from seed, player spawned via
@@ -39,11 +40,14 @@ void pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
 /* Apply one action: MOVE, WAIT and PLACE advance the clock by
  * pirr_action_cost; a MOVE into water or outside the loaded window is
  * blocked (pirr_tile_enterable). PLACE poses a marker trace on the
- * player's tile (pirr_world_set). PIRR_ACT_NONE is a no-op. Returns 1 if
- * the player moved, else 0. */
+ * player's tile (pirr_world_set). Every entity's needs then age by the
+ * cost of the action (pirr_needs_update), and a risky successful MOVE can
+ * wound the player (pirr_move_risky, pirr_wound_roll). PIRR_ACT_NONE is a
+ * no-op. Returns 1 if the player moved, else 0. */
 int pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a);
 
-/* Deterministic state hash: folds seed, clock, entities, tiles and values. */
+/* Deterministic state hash: folds seed, clock, entities (position, needs,
+ * wounds), tiles and values. */
 uint64_t pirr_sim_hash(const pirr_sim_t *sim);
 
 /* Serialize the whole sim to f / load it back: a pirr section (magic,

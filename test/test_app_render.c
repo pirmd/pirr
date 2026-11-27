@@ -45,7 +45,7 @@ test_render_offscreen(void) {
     assert(memcmp(r.tiles.pixels, t2.pixels, sizeof(t2.pixels)) == 0);
 
     draw_frame(&r, &s);
-    rlk_entity_t *p = rlk_entity_get(&s.ents, PIRR_PLAYER_ID);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     /* camera centers the player: the sprite's cloth pixel lands at the
      * screen center (sprite grid row 8, col 8 = 'C') */
@@ -63,18 +63,18 @@ test_render_marker(void) {
     for (uint64_t seed = 1; seed <= 64; seed++) {
         pirr_sim_t s;
         pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
-        rlk_entity_t *p = rlk_entity_get(&s.ents, PIRR_PLAYER_ID);
+        pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
-        int ox = p->x, oy = p->y;
+        int ox = p->base.x, oy = p->base.y;
         assert(pirr_sim_apply(&s, PIRR_ACTION_PLACE) == 0);
         const rlk_tile_t *t = pirr_world_tile(&s.world, ox, oy);
         assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
 
         int moved = 0;
         for (int d = 0; d < 4 && !moved; d++) {
-            int x0 = p->x, y0 = p->y;
+            int x0 = p->base.x, y0 = p->base.y;
             pirr_sim_apply(&s, dirs[d]);
-            moved = (p->x != x0 || p->y != y0);
+            moved = (p->base.x != x0 || p->base.y != y0);
         }
         if (!moved)
             continue;   /* no walkable neighbor at spawn: next seed */
@@ -85,8 +85,8 @@ test_render_marker(void) {
 
         /* marked tile center, in screen coords: screen = world + offset,
          * and the camera offset centers the player tile on screen */
-        int mx = PIRR_WIN_W / 2 + (ox - p->x) * PIRR_TILE_PX;
-        int my = PIRR_WIN_H / 2 + (oy - p->y) * PIRR_TILE_PX;
+        int mx = PIRR_WIN_W / 2 + (ox - p->base.x) * PIRR_TILE_PX;
+        int my = PIRR_WIN_H / 2 + (oy - p->base.y) * PIRR_TILE_PX;
         assert(mx >= 0 && mx + 4 < PIRR_WIN_W && my >= 0 && my < PIRR_WIN_H);
         assert(fb[my * PIRR_WIN_W + mx] == pirr_palette[PAL_ACCENT]);
         assert(fb[my * PIRR_WIN_W + mx + 4] == pirr_palette[PAL_OUTLINE]);

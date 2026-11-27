@@ -1,0 +1,188 @@
+/* Entity/needs tests: tiers, drain, cascades, wounds, second entity. */
+#include <assert.h>
+#include <stdio.h>
+#include <string.h>
+
+#include "pirr.h"
+
+#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
+#define MOVE(dx_, dy_) ((pirr_action_t){ PIRR_ACT_MOVE, (int8_t)(dx_), (int8_t)(dy_) })
+
+static rlk_tile_t       tile_buf[N_TILES];
+static pirr_tile_vals_t vals_buf[N_TILES];
+static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+
+/* Tier thresholds: P0 >= 0.70, P1 >= 0.40, P2 >= 0.15, P3 below. */
+static void
+test_need_tier(void) {
+    assert(pirr_need_tier(1.0f) == 0);
+    assert(pirr_need_tier(0.70f) == 0);
+    assert(pirr_need_tier(0.69f) == 1);
+    assert(pirr_need_tier(0.40f) == 1);
+    assert(pirr_need_tier(0.39f) == 2);
+    assert(pirr_need_tier(0.15f) == 2);
+    assert(pirr_need_tier(0.14f) == 3);
+    assert(pirr_need_tier(0.0f) == 3);
+}
+
+/* A fresh entity starts full (tier P0 on every need), unwounded. */
+static void
+test_entity_init_full(void) {
+    pirr_sim_t s;
+    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p && p->wound == 0);
+    for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+        assert(p->needs.v[k] == 1.0f);
+        assert(pirr_need_tier(p->needs.v[k]) == 0);
+    }
+}
+
+/* Over long waits the draining needs decrease monotonically, stay in
+ * [0,1], their tier never decreases, and thirst reaches P3 (20000 waits
+ * = 200000 s > 0.85 * 2.5 days even at the slowest drain). */
+static void
+test_needs_drain_and_tiers(void) {
+    pirr_sim_t s;
+    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    int prev_tier = 0;
+    for (int i = 0; i < 20000; i++) {
+        float before[PIRR_NEED_COUNT];
+        memcpy(before, p->needs.v, sizeof before);
+        pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+        for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+            assert(p->needs.v[k] >= 0.0f && p->needs.v[k] <= 1.0f);
+            if (k != PIRR_NEED_WARMTH)
+                assert(p->needs.v[k] <= before[k]);
+        }
+        const int t = pirr_need_tier(p->needs.v[PIRR_NEED_THIRST]);
+        assert(t >= prev_tier);
+        prev_tier = t;
+    }
+    assert(prev_tier == 3);
+}
+
+/* The needs live on the entity type, not on the player: a second entity
+ * pushed in debug drains too, and the hash folds its needs. */
+static void
+test_second_entity_drains(void) {
+    pirr_sim_t s;
+    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    const int id = pirr_entity_push(&s.ents, p->base.x + 1, p->base.y);
+    assert(id == 1);
+    pirr_entity_t *e2 = pirr_entity_get(&s.ents, id);
+    assert(e2 && e2->needs.v[PIRR_NEED_THIRST] == 1.0f);
+    for (int i = 0; i < 1000; i++)
+        pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+    assert(e2->needs.v[PIRR_NEED_THIRST] < 1.0f);
+    assert(e2->needs.v[PIRR_NEED_FATIGUE] < 1.0f);
+    assert(s.ents.n == 2);
+    const uint64_t h0 = pirr_sim_hash(&s);
+    e2->needs.v[PIRR_NEED_THIRST] = 0.5f;
+    assert(pirr_sim_hash(&s) != h0);
+}
+
+/* Wound roll: deterministic, bounded by 3, and it does hit (~3%). */
+static void
+test_wound_roll(void) {
+    for (uint64_t seed = 1; seed <= 64; seed++)
+        for (uint64_t turn = 0; turn < 100; turn += 7)
+            assert(pirr_wound_roll(seed, turn, 0, 0)
+                   == pirr_wound_roll(seed, turn, 0, 0));
+    int hits = 0;
+    for (uint64_t turn = 0; turn < 1000; turn++)
+        if (pirr_wound_roll(42, turn, 0, 0) == 1)
+            hits++;
+    assert(hits > 0 && hits < 100);
+    for (uint64_t turn = 0; turn < 10000; turn++)
+        assert(pirr_wound_roll(1, turn, 0, 3) == 3);
+}
+
+/* Cascades: a wound bleeds (thirst drains faster) and tires. */
+static void
+test_wound_bleeds(void) {
+    pirr_needs_t plain = { .v = { 1, 1, 1, 1 } };
+    pirr_needs_t hurt  = { .v = { 1, 1, 1, 1 } };
+    pirr_needs_update(&plain, 0, 3600, NULL, 0);
+    pirr_needs_update(&hurt, 2, 3600, NULL, 0);
+    assert(hurt.v[PIRR_NEED_THIRST] < plain.v[PIRR_NEED_THIRST]);
+    assert(hurt.v[PIRR_NEED_FATIGUE] < plain.v[PIRR_NEED_FATIGUE]);
+}
+
+/* Risky move: only when fatigued (tier >= 2), on wet or rough ground. */
+static void
+test_move_risky(void) {
+    pirr_needs_t n = { .v = { 1, 1, 1, 1 } };
+    pirr_tile_vals_t v = { .altitude = 500, .humidity = 0.9f,
+                           .temperature = 15, .fertility = 0.5f,
+                           .cover = 0.5f };
+    assert(pirr_move_risky(&n, &v, 0) == 0);   /* not fatigued */
+    n.v[PIRR_NEED_FATIGUE] = 0.10f;            /* P3 */
+    assert(pirr_move_risky(&n, &v, 0) == 1);   /* wet */
+    v.humidity = 0.1f;
+    assert(pirr_move_risky(&n, &v, 0) == 0);
+    assert(pirr_move_risky(&n, &v, 1) == 1);   /* rough */
+}
+
+/* Integration: on a wet spawn, a forced-exhaustion player gets wounded
+ * by walking (3% per risky move, hundreds of moves here). */
+static void
+test_wound_on_risky_move(void) {
+    for (uint64_t seed = 1; seed <= 512; seed++) {
+        pirr_sim_t s;
+        pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
+        pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+        const pirr_tile_vals_t *v =
+            pirr_world_vals(&s.world, p->base.x, p->base.y);
+        if (!v || v->humidity < 0.7f)
+            continue;
+        p->needs.v[PIRR_NEED_FATIGUE] = 0.05f;   /* force P3 */
+        int wounded = 0;
+        for (int i = 0; i < 1000 && !wounded; i++) {
+            pirr_sim_apply(&s, MOVE(1, 0));
+            pirr_sim_apply(&s, MOVE(-1, 0));
+            wounded = p->wound > 0;
+        }
+        assert(wounded);
+        assert(p->wound <= 3);
+        return;
+    }
+    assert(0);   /* no wet spawn in seeds 1..512 */
+}
+
+/* Bounds over many seeds and mixed actions: needs in [0,1], wound <= 3. */
+static void
+test_needs_bounds_many_seeds(void) {
+    static const pirr_action_t acts[] = {
+        PIRR_ACTION_WAIT, PIRR_ACTION_PLACE,
+        MOVE(1, 0), MOVE(0, 1), MOVE(-1, 0), MOVE(0, -1),
+    };
+    for (uint64_t seed = 1; seed <= 256; seed++) {
+        pirr_sim_t s;
+        pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
+        for (int i = 0; i < 256; i++) {
+            pirr_sim_apply(&s, acts[i % 6]);
+            const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+            assert(p->wound <= 3);
+            for (int k = 0; k < PIRR_NEED_COUNT; k++)
+                assert(p->needs.v[k] >= 0.0f && p->needs.v[k] <= 1.0f);
+        }
+    }
+}
+
+int
+main(void) {
+    test_need_tier();
+    test_entity_init_full();
+    test_needs_drain_and_tiers();
+    test_second_entity_drains();
+    test_wound_roll();
+    test_wound_bleeds();
+    test_move_risky();
+    test_wound_on_risky_move();
+    test_needs_bounds_many_seeds();
+    printf("test_core_entity OK\n");
+    return 0;
+}

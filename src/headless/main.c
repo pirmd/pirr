@@ -45,11 +45,30 @@ usage(const char *prog, FILE *out) {
 static int
 entities_inside_window(const pirr_sim_t *sim) {
     for (int i = 0; i < sim->ents.n; i++) {
-        const rlk_entity_t *e = &sim->ents.ents[i];
-        if (!rlk_tilemap_get(&sim->world.tm, e->x, e->y))
+        const pirr_entity_t *e = &sim->ents.ents[i];
+        if (!rlk_tilemap_get(&sim->world.tm, e->base.x, e->base.y))
             return 0;
     }
     return 1;
+}
+
+/* Needs stay in [0,1] and the draining ones (all but warmth) never
+ * increase. */
+static int
+needs_in_bounds(const pirr_sim_t *sim, float prev[PIRR_MAX_ENTITIES]
+                                      [PIRR_NEED_COUNT]) {
+    int ok = 1;
+    for (int i = 0; i < sim->ents.n; i++) {
+        const pirr_needs_t *nd = &sim->ents.ents[i].needs;
+        for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+            if (!(nd->v[k] >= 0.0f && nd->v[k] <= 1.0f))
+                ok = 0;
+            if (k != PIRR_NEED_WARMTH && nd->v[k] > prev[i][k])
+                ok = 0;
+            prev[i][k] = nd->v[k];
+        }
+    }
+    return ok;
 }
 
 int
@@ -187,11 +206,16 @@ main(int argc, char **argv) {
     const uint64_t clock0 = sim.turn;   /* after init or --load */
     uint64_t cost_sum = 0;
     int invariant_ok = 1;
+    float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
+    (void)needs_in_bounds(&sim, prev_needs);   /* snapshot after init/load */
+    int needs_ok = 1;
     for (long i = 0; i < limit; i++) {
         pirr_sim_apply(&sim, actions[i]);
         cost_sum += pirr_action_cost(actions[i].kind);
         if (!entities_inside_window(&sim))
             invariant_ok = 0;
+        if (!needs_in_bounds(&sim, prev_needs))
+            needs_ok = 0;
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
             cp_step[n_cp] = (long)(i + 1);
             cp_hash[n_cp] = pirr_sim_hash(&sim);
@@ -230,8 +254,8 @@ main(int argc, char **argv) {
     if (report_path || csv_path) {
         pirr_world_metrics(&sim.world, &met, &met_scr);
         cred_ok = pirr_metrics_plausible(&sim.world, &met);
-        const rlk_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
-        const int pi = rlk_tilemap_index(&sim.world.tm, pl->x, pl->y);
+        const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
+        const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
         in_largest = pi >= 0 && met_scr.labels[pi] == met.largest_label;
     }
     if (csv_path) {
@@ -354,6 +378,8 @@ main(int argc, char **argv) {
                invariant_ok ? "ok" : "VIOLATED");
         printf("invariants clock_cost_sum %s\n",
                clock_ok ? "ok" : "VIOLATED");
+        printf("invariants needs_monotone %s\n",
+               needs_ok ? "ok" : "VIOLATED");
     }
     return 0;
 }

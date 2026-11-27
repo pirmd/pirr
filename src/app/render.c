@@ -6,11 +6,30 @@
 #include "palette.h"
 #include "render.h"
 
+/* One keyword per need, drawn near the player from tier P2 up; the message
+ * line text per need and tier (P1..P3) on tier entry. */
+static const char *const need_word[PIRR_NEED_COUNT] =
+    { "thirsty", "hungry", "cold", "tired" };
+static const char *const need_msg[PIRR_NEED_COUNT][3] = {
+    { "You are thirsty.", "You are very thirsty.", "You are parched." },
+    { "You are hungry.", "You are very hungry.", "You are starving." },
+    { "You are cold.", "You are very cold.", "You are freezing." },
+    { "You are tired.", "You are exhausted.", "You can barely stand." },
+};
+
+#define BLINK_PERIOD_FRAMES 48u   /* P3 keyword blinks at half this rate */
+
 void
-pirr_render_init(pirr_render_t *r, const pirr_sim_t *sim) {
+pirr_render_init(pirr_render_t *r, pirr_sim_t *sim) {
     assert(r && sim);
     pirr_palette_init();
     pirr_tileset_build(&r->tiles, sim->seed);
+    r->frame = 0;
+    r->msg[0] = '\0';
+    const pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
+    assert(p);
+    for (int k = 0; k < PIRR_NEED_COUNT; k++)
+        r->prev_tier[k] = pirr_need_tier(p->needs.v[k]);
 }
 
 /* Shade level (0 darkest .. PIRR_N_SHADES-1 brightest) of a world tile:
@@ -52,21 +71,23 @@ void
 pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     assert(r && sim && cnv);
 
-    rlk_entity_t *p = rlk_entity_get(&sim->ents, PIRR_PLAYER_ID);
+    pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
 
     /* Camera: player at screen center, tile-aligned scroll. */
     pxl_canvas_set_camera(cnv,
-                          PIRR_WIN_W / 2 - p->x * PIRR_TILE_PX - PIRR_TILE_PX / 2,
-                          PIRR_WIN_H / 2 - p->y * PIRR_TILE_PX - PIRR_TILE_PX / 2);
+                          PIRR_WIN_W / 2 - p->base.x * PIRR_TILE_PX
+                              - PIRR_TILE_PX / 2,
+                          PIRR_WIN_H / 2 - p->base.y * PIRR_TILE_PX
+                              - PIRR_TILE_PX / 2);
 
     /* Only the visible screen rect is drawn (the scissor would clip the
      * rest anyway): PIRR_WIN_W/PIRR_TILE_PX by PIRR_WIN_H/PIRR_TILE_PX tiles
      * around the player, clamped to the loaded window. The camera is
      * world-aligned, so screen tile (0,0) is world tile (p->x - 20, ...). */
     const rlk_tilemap_t *tm = &sim->world.tm;
-    const int vx0 = p->x - PIRR_WIN_W / (2 * PIRR_TILE_PX);
-    const int vy0 = p->y - PIRR_WIN_H / (2 * PIRR_TILE_PX);
+    const int vx0 = p->base.x - PIRR_WIN_W / (2 * PIRR_TILE_PX);
+    const int vy0 = p->base.y - PIRR_WIN_H / (2 * PIRR_TILE_PX);
     const int vx1 = vx0 + PIRR_WIN_W / PIRR_TILE_PX;
     const int vy1 = vy0 + PIRR_WIN_H / PIRR_TILE_PX;
     const int wx0 = vx0 < tm->origin_x ? tm->origin_x : vx0;
@@ -96,22 +117,23 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
 
     /* Ground shadow (generated, never drawn into the sprite), then sprite. */
     pxl_canvas_set_color(cnv, pirr_palette[PAL_SHADOW]);
-    pxl_fill_circle(cnv, p->x * PIRR_TILE_PX + PIRR_TILE_PX / 2,
-                    p->y * PIRR_TILE_PX + PIRR_TILE_PX - 2, 4);
+    pxl_fill_circle(cnv, p->base.x * PIRR_TILE_PX + PIRR_TILE_PX / 2,
+                    p->base.y * PIRR_TILE_PX + PIRR_TILE_PX - 2, 4);
     pxl_draw_tile(cnv, &r->tiles.ts, PIRR_SPRITE_TILE,
-                  p->x * PIRR_TILE_PX, p->y * PIRR_TILE_PX);
+                  p->base.x * PIRR_TILE_PX, p->base.y * PIRR_TILE_PX);
 
-    /* Dev HUD: clock J<day> HH:MM, seed, pos, player tile values. */
+    /* Dev HUD: clock J<day> HH:MM, seed, pos, tile values, numeric needs. */
     pxl_canvas_reset_camera(cnv);
     pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
     char buf[160];
-    const pirr_tile_vals_t *v = pirr_world_vals(&sim->world, p->x, p->y);
+    const pirr_tile_vals_t *v = pirr_world_vals(&sim->world, p->base.x,
+                                                p->base.y);
     const uint64_t day = sim->turn / PIRR_SEC_PER_DAY + 1;
     const uint64_t rem = sim->turn % PIRR_SEC_PER_DAY;
     snprintf(buf, sizeof(buf), "J%llu %02llu:%02llu seed %llu pos %d,%d",
              (unsigned long long)day, (unsigned long long)(rem / 3600),
              (unsigned long long)((rem % 3600) / 60),
-             (unsigned long long)sim->seed, p->x, p->y);
+             (unsigned long long)sim->seed, p->base.x, p->base.y);
     pxl_draw_str(cnv, 4, 4, buf);
     if (v) {
         snprintf(buf, sizeof(buf),
@@ -120,5 +142,35 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
                  (double)v->temperature, (double)v->fertility,
                  (double)v->cover);
         pxl_draw_str(cnv, 4, 14, buf);
+    }
+    snprintf(buf, sizeof(buf), "thi %.2f hun %.2f wrn %.2f fat %.2f wnd %d",
+             (double)p->needs.v[PIRR_NEED_THIRST],
+             (double)p->needs.v[PIRR_NEED_HUNGER],
+             (double)p->needs.v[PIRR_NEED_WARMTH],
+             (double)p->needs.v[PIRR_NEED_FATIGUE], p->wound);
+    pxl_draw_str(cnv, 4, 24, buf);
+
+    /* Need keywords above the sprite from tier P2 up; P3 blinks (the only
+     * visual alert of the game). A tier entry posts the message line. */
+    r->frame++;
+    int kw = 0;
+    for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+        const int tier = pirr_need_tier(p->needs.v[k]);
+        if (tier > r->prev_tier[k] && tier >= 1)
+            snprintf(r->msg, sizeof(r->msg), "%s", need_msg[k][tier - 1]);
+        r->prev_tier[k] = tier;
+        if (tier >= 2 &&
+            !(tier >= 3 && (r->frame / (BLINK_PERIOD_FRAMES / 2u)) % 2u == 1u)) {
+            pxl_canvas_set_color(cnv, tier >= 3 ? pirr_palette[PAL_ACCENT]
+                                                : pirr_palette[PAL_HUD]);
+            pxl_draw_str(cnv, PIRR_WIN_W / 2 - 24,
+                         PIRR_WIN_H / 2 - PIRR_TILE_PX - 10 - kw * 10,
+                         need_word[k]);
+            kw++;
+        }
+    }
+    if (r->msg[0]) {
+        pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
+        pxl_draw_str(cnv, 4, PIRR_WIN_H - 12, r->msg);
     }
 }

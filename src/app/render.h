@@ -2,7 +2,9 @@
 #define PIRR_RENDER_H
 
 /* Rendering glue: world tiles -> tileset, camera centered on the player,
- * sprite on top, dev HUD (coordinates, seed, tile values). No game UI. */
+ * sprite on top, need keywords (P2 persistent, P3 blinking), one message
+ * line on tier transitions, dev HUD (clock, seed, position, tile values,
+ * numeric needs). No bars: tiers only. */
 
 #include "pxl.h"
 
@@ -14,9 +16,12 @@
 
 typedef struct {
     pirr_tileset_t tiles;
+    unsigned frame;                      /* draw counter, drives the blink */
+    int      prev_tier[PIRR_NEED_COUNT]; /* tiers at the previous frame */
+    char     msg[96];                    /* bottom message line */
 } pirr_render_t;
 
-void pirr_render_init(pirr_render_t *r, const pirr_sim_t *sim);
+void pirr_render_init(pirr_render_t *r, pirr_sim_t *sim);
 
 /* Draw one frame: tile grid + sprite + dev HUD. */
 void pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv);
