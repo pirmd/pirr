@@ -10,13 +10,11 @@
 /* Same seed -> identical metrics (field-wise: bit-identical floats). */
 static void
 test_metrics_deterministic(void) {
-    static rlk_tile_t t1[N_TILES], t2[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1, b2;
     static pirr_metrics_scratch_t s1, s2;
     pirr_world_t a, b;
-    pirr_world_init(&a, 42, t1, v1, sb1);
-    pirr_world_init(&b, 42, t2, v2, sb2);
+    pirr_world_init(&a, 42, &b1);
+    pirr_world_init(&b, 42, &b2);
     pirr_metrics_t m1, m2;
     pirr_world_metrics(&a, &m1, &s1);
     pirr_world_metrics(&b, &m2, &s2);
@@ -48,14 +46,12 @@ test_metrics_deterministic(void) {
  * distribution gate is the quantiles section of test/fuzz/credibility.json. */
 static void
 test_metrics_sane_ranges(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     static pirr_metrics_scratch_t scr;
     int spawn_in_largest = 0;
     for (uint64_t s = 1; s <= 64; s++) {
         pirr_world_t w;
-        pirr_world_init(&w, s, tb, vb, sb);
+        pirr_world_init(&w, s, &buf);
         int sx, sy;
         assert(pirr_world_spawn(&w, &sx, &sy) == 1);
         pirr_world_sync(&w, sx, sy, 0);
@@ -111,13 +107,11 @@ test_metrics_sane_ranges(void) {
  * Calibrated on seeds 1..64: the union always holds 4. */
 static void
 test_metrics_three_ambiances(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     static pirr_metrics_scratch_t scr;
     for (uint64_t s = 1; s <= 64; s++) {
         pirr_world_t w;
-        pirr_world_init(&w, s, tb, vb, sb);
+        pirr_world_init(&w, s, &buf);
         int sx, sy;
         assert(pirr_world_spawn(&w, &sx, &sy) == 1);
         int seen[PIRR_TILE_COUNT] = { 0 };
@@ -141,12 +135,10 @@ test_metrics_three_ambiances(void) {
  * connectivity). Distribution choices are not gated per window. */
 static void
 test_metrics_plausible_gate(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     static pirr_metrics_scratch_t scr;
     pirr_world_t w;
-    pirr_world_init(&w, 1, tb, vb, sb);
+    pirr_world_init(&w, 1, &buf);
     pirr_metrics_t m;
     pirr_world_metrics(&w, &m, &scr);
     assert(pirr_metrics_plausible(&w, &m) == 1);

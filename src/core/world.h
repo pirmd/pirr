@@ -81,29 +81,31 @@ typedef struct {
     pirr_chunk_summary_t sum;
 } pirr_chunk_rec_t;
 
+/* Caller-provided world buffers, borrowed (not copied) by pirr_world_t:
+ * they must outlive it. The sizes are fixed here, once. */
+typedef struct {
+    rlk_tile_t       tile[PIRR_WINDOW_W * PIRR_WINDOW_H];
+    pirr_tile_vals_t vals[PIRR_WINDOW_W * PIRR_WINDOW_H];
+    pirr_chunk_rec_t sum[PIRR_SUM_CAP];
+} pirr_world_buffers_t;
+
 typedef struct {
     uint64_t             seed;
     rlk_world_t          rw;       /* chunked world: macro layer + diffs */
     rlk_world_diff_t     diff_buf[PIRR_DIFF_CAP];
     rlk_tilemap_t        tm;       /* loaded window; tiles borrowed from the
-                                    * caller's tile_buf: must outlive w */
-    pirr_tile_vals_t    *vals;     /* borrowed: must outlive w;
-                                    * PIRR_WINDOW_W*PIRR_WINDOW_H entries */
-    pirr_chunk_rec_t    *sum_buf;  /* borrowed: must outlive w;
-                                    * PIRR_SUM_CAP entries */
+                                    * caller's buffers: must outlive w */
+    pirr_tile_vals_t    *vals;     /* borrowed from the caller's buffers */
+    pirr_chunk_rec_t    *sum_buf;  /* borrowed from the caller's buffers */
     pirr_world_writer_t  writer;
     int win_cx, win_cy;            /* chunk coords of the window origin */
     int win_valid;                 /* tm/vals hold the window at win_cx/cy */
 } pirr_world_t;
 
 /* Init the world from seed and load the window around the origin.
- * tile_buf must hold PIRR_WINDOW_W*PIRR_WINDOW_H rlk_tile_t, vals_buf the
- * same count of pirr_tile_vals_t, sum_buf PIRR_SUM_CAP pirr_chunk_rec_t.
- * All buffers are borrowed, not copied: they must outlive w.
+ * buf is borrowed, not copied: it must outlive w.
  * Deterministic: same seed, same buffers content. */
-void pirr_world_init(pirr_world_t *w, uint64_t seed,
-                     rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
-                     pirr_chunk_rec_t *sum_buf);
+void pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf);
 
 /* Ensure the loaded window covers world tile (x, y): recentre the window
  * on the chunk containing (x, y) and regenerate it if that chunk moved.
@@ -150,6 +152,15 @@ static inline rlk_tile_t *
 pirr_world_tile(pirr_world_t *w, int x, int y) {
     return rlk_tilemap_get(&w->tm, x, y);
 }
+
+/* Tile at world (x, y) even outside the loaded window: in-window tiles are
+ * read from the window, outside tiles are evaluated on the spot (pure
+ * worldgen + recorded diffs, no state change, not folded into the hash).
+ * Read-only accessor, for rendering beyond the window. */
+rlk_tile_t pirr_world_tile_any(pirr_world_t *w, int x, int y);
+
+/* Altitude in meters at world (x, y), inside or outside the window. */
+float pirr_world_alt_any(const pirr_world_t *w, int x, int y);
 
 /* 1 if a tile of this type can be stood on (water cannot), else 0. */
 static inline int

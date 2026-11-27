@@ -4,7 +4,6 @@
 
 #include "pirr.h"
 
-#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
 #define MOVE(dx_, dy_) ((pirr_action_t){ .kind = PIRR_ACT_MOVE, \
                                           .dx = (int8_t)(dx_), .dy = (int8_t)(dy_) })
 
@@ -16,12 +15,10 @@ static const pirr_action_t script[] = {
 /* Same seed + same action log -> same state hash. */
 static void
 test_sim_determinism(void) {
-    static rlk_tile_t t1[N_TILES], t2[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1, b2;
     pirr_sim_t s1, s2;
-    pirr_sim_init(&s1, 7, t1, v1, sb1);
-    pirr_sim_init(&s2, 7, t2, v2, sb2);
+    pirr_sim_init(&s1, 7, &b1);
+    pirr_sim_init(&s2, 7, &b2);
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
     for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++) {
         pirr_sim_apply(&s1, script[i]);
@@ -30,41 +27,46 @@ test_sim_determinism(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
-/* Action costs in seconds: move 2, wait 10, place 10, drink 60, take 10,
- * cut 240, eat 300, rest 600, sleep 28800 (8 h max), clean 60, none 0. */
+/* Action costs in seconds: move 2 (diagonal 3), wait 10, place 10, drink 60,
+ * take 10, cut 240, eat 300, rest 600, sleep 28800 (8 h max), clean 60,
+ * none 0. */
 static void
 test_action_costs(void) {
-    assert(PIRR_COST_MOVE_S == 2 && PIRR_COST_WAIT_S == 10 &&
+    assert(PIRR_COST_MOVE_S == 2 && PIRR_COST_MOVE_DIAG_S == 3 &&
+           PIRR_COST_WAIT_S == 10 &&
            PIRR_COST_PLACE_S == 10 && PIRR_COST_DRINK_S == 60 &&
            PIRR_COST_TAKE_S == 10 && PIRR_COST_CUT_S == 240 &&
            PIRR_COST_EAT_S == 300 && PIRR_COST_REST_S == 600 &&
            PIRR_COST_SLEEP_S == 28800 && PIRR_COST_CLEAN_S == 60);
-    assert(pirr_action_cost(PIRR_ACT_MOVE) == PIRR_COST_MOVE_S);
-    assert(pirr_action_cost(PIRR_ACT_WAIT) == PIRR_COST_WAIT_S);
-    assert(pirr_action_cost(PIRR_ACT_PLACE) == PIRR_COST_PLACE_S);
-    assert(pirr_action_cost(PIRR_ACT_DRINK) == PIRR_COST_DRINK_S);
-    assert(pirr_action_cost(PIRR_ACT_TAKE) == PIRR_COST_TAKE_S);
-    assert(pirr_action_cost(PIRR_ACT_CUT) == PIRR_COST_CUT_S);
-    assert(pirr_action_cost(PIRR_ACT_EAT) == PIRR_COST_EAT_S);
-    assert(pirr_action_cost(PIRR_ACT_REST) == PIRR_COST_REST_S);
-    assert(pirr_action_cost(PIRR_ACT_SLEEP) == PIRR_COST_SLEEP_S);
-    assert(pirr_action_cost(PIRR_ACT_CLEAN) == PIRR_COST_CLEAN_S);
-    assert(pirr_action_cost(PIRR_ACT_NONE) == 0);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_MOVE,
+                                               .dx = 1 })
+           == PIRR_COST_MOVE_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_MOVE,
+                                               .dx = 1, .dy = 1 })
+           == PIRR_COST_MOVE_DIAG_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_WAIT }) == PIRR_COST_WAIT_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_PLACE }) == PIRR_COST_PLACE_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_DRINK }) == PIRR_COST_DRINK_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_TAKE }) == PIRR_COST_TAKE_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_CUT }) == PIRR_COST_CUT_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_EAT }) == PIRR_COST_EAT_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_REST }) == PIRR_COST_REST_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_SLEEP }) == PIRR_COST_SLEEP_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_CLEAN }) == PIRR_COST_CLEAN_S);
+    assert(pirr_action_cost(&(pirr_action_t){ .kind = PIRR_ACT_NONE }) == 0);
 }
 
 /* Clock in seconds: starts at J1 08:00, and the sum of the applied action
  * costs equals the clock advance. */
 static void
 test_sim_clock(void) {
-    static rlk_tile_t t1[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1;
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, t1, v1, sb1);
+    pirr_sim_init(&s, 7, &b1);
     assert(s.turn == PIRR_CLOCK_START_S);
     uint64_t cost_sum = 0;
     for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++) {
-        cost_sum += pirr_action_cost(script[i].kind);
+        cost_sum += pirr_action_cost(&script[i]);
         pirr_sim_apply(&s, script[i]);
         assert(s.turn == PIRR_CLOCK_START_S + cost_sum);
     }
@@ -74,11 +76,9 @@ test_sim_clock(void) {
  * hash unchanged. */
 static void
 test_sim_none_noop(void) {
-    static rlk_tile_t t1[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1;
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, t1, v1, sb1);
+    pirr_sim_init(&s, 7, &b1);
     assert(PIRR_ACT_NONE == 0);
     assert(((pirr_action_t){0}).kind == PIRR_ACT_NONE);
     uint64_t h0 = pirr_sim_hash(&s);
@@ -92,21 +92,22 @@ test_sim_none_noop(void) {
  * move cost either way. */
 static void
 test_sim_move_enterable_only(void) {
-    static const int8_t dirs[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
-    for (int d = 0; d < 4; d++) {
-        static rlk_tile_t t1[N_TILES];
-        static pirr_tile_vals_t v1[N_TILES];
-        static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+    static const int8_t dirs[8][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1},
+                                       {1, 1}, {1, -1}, {-1, 1}, {-1, -1} };
+    for (int d = 0; d < 8; d++) {
+        static pirr_world_buffers_t b1;
         pirr_sim_t s;
-        pirr_sim_init(&s, 7, t1, v1, sb1);
+        pirr_sim_init(&s, 7, &b1);
         pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
         const int nx = p->base.x + dirs[d][0], ny = p->base.y + dirs[d][1];
         const rlk_tile_t *t = pirr_world_tile(&s.world, nx, ny);
         const int expect = (t && pirr_tile_enterable(t->type)) ? 1 : 0;
+        const uint64_t cost = (dirs[d][0] != 0 && dirs[d][1] != 0)
+                              ? PIRR_COST_MOVE_DIAG_S : PIRR_COST_MOVE_S;
         int r = pirr_sim_apply(&s, MOVE(dirs[d][0], dirs[d][1]));
         assert(r == expect);
-        assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_MOVE_S);
+        assert(s.turn == PIRR_CLOCK_START_S + cost);
         if (expect) {
             assert(p->base.x == nx && p->base.y == ny);
         }
@@ -119,11 +120,9 @@ test_sim_move_enterable_only(void) {
  * moves still cost their time. */
 static void
 test_sim_long_walk_seams(void) {
-    static rlk_tile_t t1[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1;
     pirr_sim_t s;
-    pirr_sim_init(&s, 205, t1, v1, sb1);
+    pirr_sim_init(&s, 205, &b1);
     const int win_cx0 = s.world.win_cx;
     int moved = 0;
     for (int i = 0; i < 300; i++) {
@@ -146,12 +145,10 @@ test_sim_long_walk_seams(void) {
 /* Determinism of the long walk: same seed + same log -> same hash. */
 static void
 test_sim_long_walk_deterministic(void) {
-    static rlk_tile_t t1[N_TILES], t2[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1, b2;
     pirr_sim_t s1, s2;
-    pirr_sim_init(&s1, 42, t1, v1, sb1);
-    pirr_sim_init(&s2, 42, t2, v2, sb2);
+    pirr_sim_init(&s1, 42, &b1);
+    pirr_sim_init(&s2, 42, &b2);
     for (int i = 0; i < 500; i++) {
         pirr_action_t a = (i % 3 == 0) ? MOVE(0, 1) : MOVE(1, 0);
         pirr_sim_apply(&s1, a);
@@ -160,44 +157,123 @@ test_sim_long_walk_deterministic(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
-/* Journal parsing. */
+/* Action log parsing. */
 static void
-test_sim_journal_parse(void) {
+test_action_log_parse(void) {
     pirr_action_t a;
-    assert(pirr_action_parse("move N\n", &a) == 1);
+    assert(pirr_action_log_parse("move N\n", &a) == 1);
     assert(a.kind == PIRR_ACT_MOVE && a.dx == 0 && a.dy == -1);
-    assert(pirr_action_parse("move E", &a) == 1 && a.dx == 1 && a.dy == 0);
-    assert(pirr_action_parse("wait", &a) == 1 && a.kind == PIRR_ACT_WAIT);
-    assert(pirr_action_parse("  wait  \n", &a) == 1);
-    assert(pirr_action_parse("# comment\n", &a) == 0);
-    assert(pirr_action_parse("\n", &a) == 0);
-    assert(pirr_action_parse("place\n", &a) == 1 && a.kind == PIRR_ACT_PLACE);
-    assert(pirr_action_parse("place x", &a) == -1);
-    assert(pirr_action_parse("wait x", &a) == -1);
-    assert(pirr_action_parse("jump", &a) == -1);
-    assert(pirr_action_parse("move X", &a) == -1);
-    assert(pirr_action_parse("move N junk", &a) == -1);
-    assert(pirr_action_parse("move", &a) == -1);
-    assert(pirr_action_parse("drink\n", &a) == 1 && a.kind == PIRR_ACT_DRINK);
-    assert(pirr_action_parse("take", &a) == 1 && a.kind == PIRR_ACT_TAKE);
-    assert(pirr_action_parse("cut", &a) == 1 && a.kind == PIRR_ACT_CUT);
-    assert(pirr_action_parse("eat 0\n", &a) == 1 && a.kind == PIRR_ACT_EAT &&
+    assert(pirr_action_log_parse("move E", &a) == 1 && a.dx == 1 && a.dy == 0);
+    assert(pirr_action_log_parse("move NE", &a) == 1 && a.dx == 1 && a.dy == -1);
+    assert(pirr_action_log_parse("move SW", &a) == 1 && a.dx == -1 && a.dy == 1);
+    assert(pirr_action_log_parse("move nE", &a) == -1);   /* case-sensitive */
+    assert(pirr_action_log_parse("wait", &a) == 1 && a.kind == PIRR_ACT_WAIT);
+    assert(pirr_action_log_parse("  wait  \n", &a) == 1);
+    assert(pirr_action_log_parse("# comment\n", &a) == 0);
+    assert(pirr_action_log_parse("\n", &a) == 0);
+    assert(pirr_action_log_parse("place\n", &a) == 1 && a.kind == PIRR_ACT_PLACE);
+    assert(pirr_action_log_parse("place x", &a) == -1);
+    assert(pirr_action_log_parse("wait x", &a) == -1);
+    assert(pirr_action_log_parse("jump", &a) == -1);
+    assert(pirr_action_log_parse("move X", &a) == -1);
+    assert(pirr_action_log_parse("move N junk", &a) == -1);
+    assert(pirr_action_log_parse("move", &a) == -1);
+    assert(pirr_action_log_parse("drink\n", &a) == 1 && a.kind == PIRR_ACT_DRINK);
+    assert(pirr_action_log_parse("take", &a) == 1 && a.kind == PIRR_ACT_TAKE);
+    assert(pirr_action_log_parse("cut", &a) == 1 && a.kind == PIRR_ACT_CUT);
+    assert(pirr_action_log_parse("eat 0\n", &a) == 1 && a.kind == PIRR_ACT_EAT &&
            a.arg == 0);
-    assert(pirr_action_parse("eat 12", &a) == 1 && a.arg == 12);
-    assert(pirr_action_parse("eat", &a) == -1);
-    assert(pirr_action_parse("eat x", &a) == -1);
-    assert(pirr_action_parse("eat 256", &a) == -1);
-    assert(pirr_action_parse("eat 1 x", &a) == -1);
-    assert(pirr_action_parse("drink x", &a) == -1);
-    assert(pirr_action_parse("rest\n", &a) == 1 && a.kind == PIRR_ACT_REST);
-    assert(pirr_action_parse("sleep\n", &a) == 1 && a.kind == PIRR_ACT_SLEEP);
-    assert(pirr_action_parse("sleep x", &a) == -1);
-    assert(pirr_action_parse("rest 1", &a) == -1);
-    assert(pirr_action_parse("clean\n", &a) == 1 && a.kind == PIRR_ACT_CLEAN);
-    assert(pirr_action_parse("clean x", &a) == -1);
-    assert(pirr_action_check_header("pirr-journal v7\n") == 1);
-    assert(pirr_action_check_header("pirr-journal v6\n") == 0);
-    assert(pirr_action_check_header("move N") == 0);
+    assert(pirr_action_log_parse("eat 12", &a) == 1 && a.arg == 12);
+    assert(pirr_action_log_parse("eat", &a) == -1);
+    assert(pirr_action_log_parse("eat x", &a) == -1);
+    assert(pirr_action_log_parse("eat 256", &a) == -1);
+    assert(pirr_action_log_parse("eat 1 x", &a) == -1);
+    assert(pirr_action_log_parse("drink x", &a) == -1);
+    assert(pirr_action_log_parse("rest\n", &a) == 1 && a.kind == PIRR_ACT_REST);
+    assert(pirr_action_log_parse("sleep\n", &a) == 1 && a.kind == PIRR_ACT_SLEEP);
+    assert(pirr_action_log_parse("sleep x", &a) == -1);
+    assert(pirr_action_log_parse("rest 1", &a) == -1);
+    assert(pirr_action_log_parse("clean\n", &a) == 1 && a.kind == PIRR_ACT_CLEAN);
+    assert(pirr_action_log_parse("clean x", &a) == -1);
+    assert(pirr_action_log_check_header("pirr-action-log v9\n") == 1);
+    assert(pirr_action_log_check_header("pirr-action-log v9") == 1);
+    assert(pirr_action_log_check_header("pirr-action-log v9\r\n") == 0);
+    assert(pirr_action_log_check_header("pirr-action-log v9x\n") == 0);
+    assert(pirr_action_log_check_header("pirr-action-log v9 junk\n") == 0);
+    assert(pirr_action_log_check_header("pirr-action-log v8\n") == 0);
+    assert(pirr_action_log_check_header("move N") == 0);
+}
+
+/* Whole-log loader: header check, seed comment, action count, and each
+ * error code (bad header, malformed line with err_line, cap exceeded). */
+static void
+test_action_log_load(void) {
+    static pirr_action_t acts[4];
+    pirr_action_log_t log = { .actions = acts, .cap = 4 };
+    FILE *f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 42\n\nmove N\nwait\n# c\nmove NE\n",
+          f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_OK);
+    fclose(f);
+    assert(log.n == 3 && log.have_seed && log.seed == 42);
+    assert(acts[0].kind == PIRR_ACT_MOVE && acts[0].dy == -1);
+    assert(acts[1].kind == PIRR_ACT_WAIT && acts[2].kind == PIRR_ACT_MOVE &&
+           acts[2].dx == 1 && acts[2].dy == -1);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v8\nwait\n", f);
+    rewind(f);
+    log.n = 99;
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_HEADER);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\njump\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(strstr(log.err_line, "jump") != NULL);
+    fclose(f);
+
+    /* malformed "# seed" lines are rejected, not silently read as seed 0 */
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed abc\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(strstr(log.err_line, "# seed abc") != NULL);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 12x\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 42\r\n", f);   /* LF-only format */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\r\nwait\n", f);        /* CRLF header rejected */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_HEADER);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\nwait\nwait\nwait\nwait\nwait\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_CAP);
+    fclose(f);
 }
 
 /* PLACE poses a marker on the player's tile: the flag is set in the loaded
@@ -206,12 +282,10 @@ test_sim_journal_parse(void) {
  * the state hash changes. Deterministic across two sims. */
 static void
 test_sim_place_marks_tile(void) {
-    static rlk_tile_t t1[N_TILES], t2[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1, b2;
     pirr_sim_t s1, s2;
-    pirr_sim_init(&s1, 7, t1, v1, sb1);
-    pirr_sim_init(&s2, 7, t2, v2, sb2);
+    pirr_sim_init(&s1, 7, &b1);
+    pirr_sim_init(&s2, 7, &b2);
     pirr_entity_t *p = pirr_entity_get(&s1.ents, PIRR_PLAYER_ID);
     assert(p);
     const rlk_tile_t *before = pirr_world_tile(&s1.world, p->base.x, p->base.y);
@@ -237,11 +311,9 @@ test_sim_place_marks_tile(void) {
  * another seed is rejected. */
 static void
 test_sim_save_load_roundtrip(void) {
-    static rlk_tile_t t1[N_TILES], t2[N_TILES], t3[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES], v3[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP], sb2[PIRR_SUM_CAP], sb3[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1, b2, b3;
     pirr_sim_t a, b, c;
-    pirr_sim_init(&a, 42, t1, v1, sb1);
+    pirr_sim_init(&a, 42, &b1);
     for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++)
         pirr_sim_apply(&a, script[i]);
     pirr_sim_apply(&a, PIRR_ACTION_PLACE);
@@ -256,7 +328,7 @@ test_sim_save_load_roundtrip(void) {
     assert(f);
     assert(pirr_sim_save(&a, f) == RLK_OK);
 
-    pirr_sim_init(&b, 42, t2, v2, sb2);
+    pirr_sim_init(&b, 42, &b2);
     rewind(f);
     assert(pirr_sim_load(&b, f) == RLK_OK);
     assert(b.turn == a.turn);
@@ -279,7 +351,7 @@ test_sim_save_load_roundtrip(void) {
     rlk_world_tile(&b.world.rw, p->base.x, p->base.y, &single);
     assert(single.flags & PIRR_TILE_FLAG_MARKED);
 
-    pirr_sim_init(&c, 43, t3, v3, sb3);
+    pirr_sim_init(&c, 43, &b3);
     rewind(f);
     assert(pirr_sim_load(&c, f) == RLK_E_INVALID);
     fclose(f);
@@ -289,12 +361,10 @@ test_sim_save_load_roundtrip(void) {
  * always stands inside the loaded window. */
 static void
 test_sim_spawn_enterable(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb1[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     for (uint64_t s = 0; s < 256; s++) {
         pirr_sim_t sim;
-        pirr_sim_init(&sim, s, tb, vb, sb1);
+        pirr_sim_init(&sim, s, &buf);
         const pirr_entity_t *p = &sim.ents.ents[PIRR_PLAYER_ID];
         const rlk_tile_t *t = rlk_tilemap_get(&sim.world.tm, p->base.x, p->base.y);
         const int enterable = t && pirr_tile_enterable(t->type);
@@ -305,12 +375,10 @@ test_sim_spawn_enterable(void) {
 /* Find a seed whose spawn tile is mild (temperature >= 10 deg C). */
 static uint64_t
 mild_seed(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     for (uint64_t k = 1; k <= 64; k++) {
         pirr_sim_t s;
-        pirr_sim_init(&s, k, tb, vb, sb);
+        pirr_sim_init(&s, k, &buf);
         const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
         const pirr_tile_vals_t *v =
@@ -326,11 +394,9 @@ mild_seed(void) {
  * on a mild tile runs the full 8 h and leaves the player alive. */
 static void
 test_rest_sleep(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_sim_init(&s, mild_seed(), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     p->needs.v[PIRR_NEED_FATIGUE] = 0.5f;
@@ -353,11 +419,9 @@ test_rest_sleep(void) {
  * than the nominal 8 h and the need sits at tier 3. */
 static void
 test_sleep_cuts_at_p3(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_sim_init(&s, mild_seed(), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     p->needs.v[PIRR_NEED_THIRST] = 0.16f;   /* tier 2, just above P3 */
@@ -374,21 +438,19 @@ test_sleep_cuts_at_p3(void) {
  * insulates -- on a cold tile the bedded sleeper reaches P3 later. */
 static void
 test_branch_bed(void) {
-    static rlk_tile_t t1[N_TILES], t2[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES], v2[N_TILES];
-    static pirr_chunk_rec_t s1[PIRR_SUM_CAP], s2[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1, b2;
     const uint64_t seed = mild_seed();
     pirr_sim_t a, b;
-    pirr_sim_init(&a, seed, t1, v1, s1);
-    pirr_sim_init(&b, seed, t2, v2, s2);
+    pirr_sim_init(&a, seed, &b1);
+    pirr_sim_init(&b, seed, &b2);
     pirr_entity_t *pa = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     pirr_entity_t *pb = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
     assert(pa && pb);
     /* same freezing tile under both players */
     const int ia = rlk_tilemap_index(&a.world.tm, pa->base.x, pa->base.y);
     const int ib = rlk_tilemap_index(&b.world.tm, pb->base.x, pb->base.y);
-    v1[ia].temperature = -10.0f;
-    v2[ib].temperature = -10.0f;
+    b1.vals[ia].temperature = -10.0f;
+    b2.vals[ib].temperature = -10.0f;
     pa->needs.v[PIRR_NEED_WARMTH] = pb->needs.v[PIRR_NEED_WARMTH] = 1.0f;
     pa->needs.v[PIRR_NEED_THIRST] = pb->needs.v[PIRR_NEED_THIRST] = 1.0f;
     pa->needs.v[PIRR_NEED_HUNGER] = pb->needs.v[PIRR_NEED_HUNGER] = 1.0f;
@@ -412,15 +474,13 @@ test_branch_bed(void) {
  * save/load preserves the dead flag and the hash. */
 static void
 test_death_by_cold(void) {
-    static rlk_tile_t t1[N_TILES];
-    static pirr_tile_vals_t v1[N_TILES];
-    static pirr_chunk_rec_t sc1[PIRR_SUM_CAP];
+    static pirr_world_buffers_t b1;
     pirr_sim_t s;
-    pirr_sim_init(&s, 42, t1, v1, sc1);
+    pirr_sim_init(&s, 42, &b1);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     const int i = rlk_tilemap_index(&s.world.tm, p->base.x, p->base.y);
-    v1[i].temperature = -40.0f;
+    b1.vals[i].temperature = -40.0f;
     p->needs.v[PIRR_NEED_WARMTH] = 0.05f;
     p->needs.v[PIRR_NEED_THIRST] = 1.0f;
     p->needs.v[PIRR_NEED_HUNGER] = 1.0f;
@@ -443,12 +503,10 @@ test_death_by_cold(void) {
  * water. */
 static uint64_t
 water_seed(int want) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     for (uint64_t k = 1; k <= 64; k++) {
         pirr_sim_t s;
-        pirr_sim_init(&s, k, tb, vb, sb);
+        pirr_sim_init(&s, k, &buf);
         const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
         if (pirr_tile_water_adjacent(&s.world, p->base.x, p->base.y) == want)
@@ -462,11 +520,9 @@ water_seed(int want) {
  * from water or with no wound it is blocked but still costs its time. */
 static void
 test_clean_action(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, water_seed(1), tb, vb, sb);
+    pirr_sim_init(&s, water_seed(1), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     p->wound = (pirr_wound_t){ .severity = 2, .dirty = 1, .infected = 0 };
@@ -479,7 +535,7 @@ test_clean_action(void) {
     assert(p->wound.dirty == 0);
 
     pirr_sim_t d;
-    pirr_sim_init(&d, water_seed(0), tb, vb, sb);
+    pirr_sim_init(&d, water_seed(0), &buf);
     pirr_entity_t *pd = pirr_entity_get(&d.ents, PIRR_PLAYER_ID);
     assert(pd);
     pd->wound = (pirr_wound_t){ .severity = 1, .dirty = 1, .infected = 0 };
@@ -493,12 +549,10 @@ test_clean_action(void) {
  * the action's clock value; with a stone, no roll is made. */
 static void
 test_cut_wound(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     for (uint64_t seed = 1; seed <= 512; seed++) {
         pirr_sim_t s;
-        pirr_sim_init(&s, seed, tb, vb, sb);
+        pirr_sim_init(&s, seed, &buf);
         pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
         const rlk_tile_t *t0 = pirr_world_tile(&s.world, p->base.x, p->base.y);
@@ -524,7 +578,7 @@ test_cut_wound(void) {
         assert(p->wound.severity == 1 && p->wound.dirty == 1);
         /* same clock, but a stone in the pack: no roll, no wound */
         pirr_sim_t s2;
-        pirr_sim_init(&s2, seed, tb, vb, sb);
+        pirr_sim_init(&s2, seed, &buf);
         pirr_entity_t *p2 = pirr_entity_get(&s2.ents, PIRR_PLAYER_ID);
         assert(p2);
         pirr_item_t st = pirr_item_make(PIRR_ITEM_STONE);
@@ -542,11 +596,9 @@ test_cut_wound(void) {
  * the cause, here on day 1. */
 static void
 test_death_by_need(int need, uint8_t cause) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_sim_init(&s, mild_seed(), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     p->needs.v[need] = 0.01f;
@@ -565,11 +617,9 @@ test_death_by_need(int need, uint8_t cause) {
  * and kills. */
 static void
 test_death_by_wound(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_sim_init(&s, mild_seed(), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     p->wound = (pirr_wound_t){ .severity = 3, .dirty = 1, .infected = 1 };
@@ -582,11 +632,9 @@ test_death_by_wound(void) {
  * (seed 1 has an open spawn) exhausts the player before the end of day 1. */
 static void
 test_death_on_day1(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, 1, tb, vb, sb);
+    pirr_sim_init(&s, 1, &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     int guard = 0;
@@ -603,11 +651,9 @@ test_death_on_day1(void) {
  * and sheltering would), the clock passes the end of day 3 alive. */
 static void
 test_survive_3_days(void) {
-    static rlk_tile_t tb[N_TILES];
-    static pirr_tile_vals_t vb[N_TILES];
-    static pirr_chunk_rec_t sb[PIRR_SUM_CAP];
+    static pirr_world_buffers_t buf;
     pirr_sim_t s;
-    pirr_sim_init(&s, mild_seed(), tb, vb, sb);
+    pirr_sim_init(&s, mild_seed(), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     while (s.turn < 3 * PIRR_SEC_PER_DAY) {
@@ -617,6 +663,103 @@ test_survive_3_days(void) {
     }
     assert(!p->dead);
     assert(p->dead_cause == PIRR_DEATH_NONE);
+}
+
+/* Action results: pirr_sim_apply records the outcome in last_result and
+ * bumps result_seq (once per applied action, NONE excluded); the transient
+ * fields never enter the state hash. pirr_context_action mirrors the
+ * contextual key: water adjacent > forest underfoot > pickable tile. */
+static void
+test_action_results(void) {
+    static pirr_world_buffers_t buf;
+    pirr_sim_t s;
+    pirr_sim_init(&s, 42, &buf);
+    pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
+    const int x = p->base.x, y = p->base.y;
+    rlk_tile_t *t0 = pirr_world_tile(&s.world, x, y);
+    assert(t0);
+    /* Neutralize the 4 neighbours through the diff layer so no water
+     * touches the spawn tile (spawn is near water by design). */
+    static const int nb[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+    rlk_tile_t dry[4];   /* grass versions, kept dry for the later steps */
+    for (int i = 0; i < 4; i++) {
+        rlk_tile_t *nt = pirr_world_tile(&s.world, x + nb[i][0], y + nb[i][1]);
+        assert(nt);
+        dry[i] = *nt;
+        dry[i].type = PIRR_TILE_GRASS;
+        assert(pirr_world_set(&s.world, x + nb[i][0], y + nb[i][1], dry[i])
+               == RLK_OK);
+    }
+    assert(!pirr_tile_water_adjacent(&s.world, x, y));
+
+    /* wait succeeds; NONE is a full no-op (no result, no seq bump) */
+    const uint32_t seq0 = s.result_seq;
+    pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+    assert(s.last_result == PIRR_RES_WAIT && s.result_seq == seq0 + 1);
+    pirr_sim_apply(&s, PIRR_ACTION_NONE);
+    assert(s.last_result == PIRR_RES_WAIT && s.result_seq == seq0 + 1);
+
+    /* the transient result fields never enter the state hash */
+    const uint64_t h = pirr_sim_hash(&s);
+    s.last_result = PIRR_RES_SLEPT;
+    s.result_seq += 1000;
+    assert(pirr_sim_hash(&s) == h);
+    pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+
+    /* forest underfoot -> context CUT, cut succeeds, forest becomes grass */
+    rlk_tile_t f = *t0;
+    f.type = PIRR_TILE_FOREST;
+    assert(pirr_world_set(&s.world, x, y, f) == RLK_OK);
+    assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_CUT);
+    pirr_sim_apply(&s, PIRR_ACTION_CUT);
+    assert(s.last_result == PIRR_RES_CUT);
+    assert(pirr_world_tile(&s.world, x, y)->type == PIRR_TILE_GRASS);
+
+    /* water next to the player wins over the tile underfoot -> DRINK;
+     * moving into water is blocked but still costs its time */
+    rlk_tile_t w = dry[0];
+    w.type = PIRR_TILE_WATER;
+    assert(pirr_world_set(&s.world, x + 1, y, w) == RLK_OK);
+    assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_DRINK);
+    const uint64_t t_before = s.turn;
+    assert(pirr_sim_apply(&s, MOVE(1, 0)) == 0);
+    assert(s.last_result == PIRR_RES_MOVE_BLOCKED);
+    assert(s.turn == t_before + PIRR_COST_MOVE_S);
+    pirr_sim_apply(&s, PIRR_ACTION_DRINK);
+    assert(s.last_result == PIRR_RES_DRUNK);
+    for (int i = 0; i < 4; i++)
+        assert(pirr_world_set(&s.world, x + nb[i][0], y + nb[i][1], dry[i])
+               == RLK_OK);
+    assert(!pirr_tile_water_adjacent(&s.world, x, y));
+
+    /* rock underfoot, no water around -> TAKE; a second take is blocked
+     * (the tile is harvested) */
+    rlk_tile_t *t = pirr_world_tile(&s.world, x, y);
+    rlk_tile_t r = *t;
+    r.type = PIRR_TILE_ROCK;
+    assert(pirr_world_set(&s.world, x, y, r) == RLK_OK);
+    assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_TAKE);
+    pirr_sim_apply(&s, PIRR_ACTION_TAKE);
+    assert(s.last_result == PIRR_RES_TOOK);
+    pirr_sim_apply(&s, PIRR_ACTION_TAKE);
+    assert(s.last_result == PIRR_RES_TAKE_BLOCKED);
+
+    /* blocked cut / eat / clean */
+    pirr_sim_apply(&s, PIRR_ACTION_CUT);
+    assert(s.last_result == PIRR_RES_CUT_BLOCKED);
+    pirr_sim_apply(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT, .arg = 0 });
+    assert(s.last_result == PIRR_RES_EAT_BLOCKED);
+    pirr_sim_apply(&s, PIRR_ACTION_CLEAN);
+    assert(s.last_result == PIRR_RES_CLEAN_BLOCKED);
+
+    /* water underfoot, nothing around -> no contextual action */
+    rlk_tile_t *t2 = pirr_world_tile(&s.world, x, y);
+    rlk_tile_t wa = *t2;
+    wa.type = PIRR_TILE_WATER;
+    assert(pirr_world_set(&s.world, x, y, wa) == RLK_OK);
+    assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_NONE);
+    assert(pirr_context_action(&s, 99).kind == PIRR_ACT_NONE);
 }
 
 int
@@ -629,7 +772,8 @@ main(void) {
     test_sim_long_walk_seams();
     test_sim_long_walk_deterministic();
     test_sim_spawn_enterable();
-    test_sim_journal_parse();
+    test_action_log_parse();
+    test_action_log_load();
     test_sim_place_marks_tile();
     test_sim_save_load_roundtrip();
     test_rest_sleep();
@@ -644,5 +788,6 @@ main(void) {
     test_death_by_wound();
     test_death_on_day1();
     test_survive_3_days();
+    test_action_results();
     return 0;
 }

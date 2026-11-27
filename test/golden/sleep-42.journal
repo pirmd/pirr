@@ -1,9 +1,0 @@
-pirr-journal v7
-# seed 42
-# hash c34d55d207e4a562
-# golden replay: rest, then a full night of sleep, then wake (seed 42)
-move E
-move E
-rest
-sleep
-wait

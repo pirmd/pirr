@@ -3,7 +3,7 @@
 ## Commands
 
 - make            build pirr + headless at the repo root
-- make test       run the unit tests and replay the golden journals
+- make test       run the unit tests and replay the golden action logs
                   (the quick local loop)
 - make lint       shellcheck the scripts and lint the C code
 - make fuzz       seed-sweep oracle gate over the tracked reports in
@@ -18,19 +18,19 @@
 
 headless CLI (the full flag list is in src/headless/main.c):
 ./headless [--seed N] [--steps K] [--report-json out|-] [--hash-only]
-           [--save f] [--load f] [journal]     (no journal = stdin)
---seed may be omitted when the journal carries a "# seed N" line.
+           [--save f] [--load f] [log]         (no log = stdin)
+--seed may be omitted when the log carries a "# seed N" line.
 
 ## Oracles
 
-Golden replays. Each test/golden/*.journal is one self-contained case: a
+Golden replays. Each test/golden/*.log is one self-contained case: a
 "# seed N" and a "# hash H" header (comment lines, ignored by the parser)
 carry the seed and the expected final state hash. make test replays each
-journal and byte-compares the hash. A changed hash means a mechanics
+log and byte-compares the hash. A changed hash means a mechanics
 change, and it is never silent. When the change is intended (sim_apply,
-action format, worldgen), bump the journal magic and re-record the
+action format, worldgen), bump the action log magic and re-record the
 "# hash" lines in the same commit:
-  for j in test/golden/*.journal; do
+  for j in test/golden/*.log; do
     h=$(./headless --hash-only "$j")
     sed "s/^# hash .*/# hash $h/" "$j" > "$j.new" && mv "$j.new" "$j"
   done
@@ -61,16 +61,16 @@ test/Makefile; no-op on glibc).
 
 ## Debugging a golden mismatch
 
-Replay one golden (the journal carries its seed):
-  ./headless test/golden/x.journal
+Replay one golden (the log carries its seed):
+  ./headless test/golden/x.log
 
 Pass --report-json - for the per-checkpoint hashes. Then bisect the
-journal: truncate it at step k (keep the magic line), replay, and compare
+log: truncate it at step k (keep the magic line), replay, and compare
 hashes. The first divergent checkpoint localizes the bad action. A fuzz
-journal is self-contained too:
-  sh test/fuzz-robustness.sh journal SEED [STEPS] > /tmp/j && ./headless /tmp/j
+log is self-contained too:
+  sh test/fuzz-robustness.sh log SEED [STEPS] > /tmp/j.log && ./headless /tmp/j.log
 
 ## Devlog captures
 
-./pirr --seed N --journal F --frames K --shots-dir D writes P6 PPM frames
+./pirr --seed N --log F --frames K --shots-dir D writes P6 PPM frames
 offscreen, with no display.

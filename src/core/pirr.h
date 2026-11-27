@@ -6,6 +6,7 @@
  */
 
 #include "action.h"
+#include "action_log.h"
 #include "entity.h"
 #include "world.h"
 #include "metrics.h"

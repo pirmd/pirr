@@ -58,7 +58,7 @@ chunk_of(int v) {
     return (r != 0 && v < 0) ? q - 1 : q;
 }
 
-/* Bounded per-chunk summary table over the caller's sum_buf: open
+/* Bounded per-chunk summary table over the caller's sum buffer: open
  * addressing by hash of (seed, cx, cy), linear probing, no deletion. */
 static uint32_t
 sum_slot(const pirr_world_t *w, int cx, int cy) {
@@ -145,17 +145,15 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
 }
 
 void
-pirr_world_init(pirr_world_t *w, uint64_t seed,
-                rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
-                pirr_chunk_rec_t *sum_buf) {
-    assert(w && tile_buf && vals_buf && sum_buf);
+pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
+    assert(w && buf);
 
     *w = (pirr_world_t){0};
     w->seed = seed;
-    w->vals = vals_buf;
-    w->sum_buf = sum_buf;
+    w->vals = buf->vals;
+    w->sum_buf = buf->sum;
     for (int i = 0; i < PIRR_SUM_CAP; i++)
-        sum_buf[i].used = 0;
+        buf->sum[i].used = 0;
 
     rlk_wg_t *wg = &w->rw.wg;
     wg->seed = seed;
@@ -196,7 +194,7 @@ pirr_world_init(pirr_world_t *w, uint64_t seed,
 
     rlk_world_init(&w->rw, PIRR_CHUNK, w->diff_buf, PIRR_DIFF_CAP);
 
-    rlk_tilemap_init(&w->tm, PIRR_WINDOW_W, PIRR_WINDOW_H, tile_buf,
+    rlk_tilemap_init(&w->tm, PIRR_WINDOW_W, PIRR_WINDOW_H, buf->tile,
                      (size_t)PIRR_WINDOW_W * PIRR_WINDOW_H * sizeof(rlk_tile_t));
     w->win_cx = 0;
     w->win_cy = 0;
@@ -478,5 +476,27 @@ pirr_world_vals(const pirr_world_t *w, int x, int y) {
     /* The vals grid is a parallel layer over the window tilemap lattice. */
     int i = rlk_tilemap_index(&w->tm, x, y);
     return i < 0 ? NULL : &w->vals[(size_t)i];
+}
+
+rlk_tile_t
+pirr_world_tile_any(pirr_world_t *w, int x, int y) {
+    assert(w);
+    const rlk_tile_t *t = rlk_tilemap_get(&w->tm, x, y);
+    if (t)
+        return *t;
+    /* Outside the window: single-tile evaluation, diffs applied, no state
+     * change (the writer skips the side-grid write out of the fill rect). */
+    rlk_tile_t out;
+    rlk_world_tile(&w->rw, x, y, &out);
+    return out;
+}
+
+float
+pirr_world_alt_any(const pirr_world_t *w, int x, int y) {
+    assert(w);
+    const pirr_tile_vals_t *v = pirr_world_vals(w, x, y);
+    if (v)
+        return v->altitude;
+    return rlk_world_field(&w->rw, F_ALT, x, y) * PIRR_ALT_SCALE_M;
 }
 

@@ -5,13 +5,10 @@
 
 #include "pirr.h"
 
-#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
 #define MOVE(dx_, dy_) ((pirr_action_t){ .kind = PIRR_ACT_MOVE, \
                                           .dx = (int8_t)(dx_), .dy = (int8_t)(dy_) })
 
-static rlk_tile_t       tile_buf[N_TILES];
-static pirr_tile_vals_t vals_buf[N_TILES];
-static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+static pirr_world_buffers_t wbuf;
 
 /* Tier thresholds: P0 >= 0.70, P1 >= 0.40, P2 >= 0.15, P3 below. */
 static void
@@ -30,7 +27,7 @@ test_need_tier(void) {
 static void
 test_entity_init_full(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p && p->wound.severity == 0 && p->wound.dirty == 0 &&
            p->wound.infected == 0);
@@ -47,7 +44,7 @@ test_entity_init_full(void) {
 static void
 test_needs_drain_and_tiers(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     int prev_tier = 0;
@@ -72,7 +69,7 @@ test_needs_drain_and_tiers(void) {
 static void
 test_second_entity_drains(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     const int id = pirr_entity_push(&s.ents, p->base.x + 1, p->base.y);
     assert(id == 1);
@@ -259,7 +256,7 @@ static void
 test_wound_on_risky_move(void) {
     for (uint64_t seed = 1; seed <= 512; seed++) {
         pirr_sim_t s;
-        pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
+        pirr_sim_init(&s, seed, &wbuf);
         pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         const pirr_tile_vals_t *v =
             pirr_world_vals(&s.world, p->base.x, p->base.y);
@@ -288,7 +285,7 @@ test_needs_bounds_many_seeds(void) {
     };
     for (uint64_t seed = 1; seed <= 256; seed++) {
         pirr_sim_t s;
-        pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
+        pirr_sim_init(&s, seed, &wbuf);
         for (int i = 0; i < 256; i++) {
             pirr_sim_apply(&s, acts[i % 6]);
             const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);

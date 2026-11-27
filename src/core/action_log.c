@@ -1,0 +1,106 @@
+#include <assert.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "action_log.h"
+
+int
+pirr_action_log_check_header(const char *line) {
+    assert(line);
+    return strcmp(line, PIRR_ACTION_LOG_MAGIC "\n") == 0 ||
+           strcmp(line, PIRR_ACTION_LOG_MAGIC) == 0;
+}
+
+int
+pirr_action_log_parse(const char *line, pirr_action_t *out) {
+    assert(line && out);
+
+    while (*line == ' ' || *line == '\t')
+        line++;
+    if (*line == '\0' || *line == '\n' || *line == '\r' || *line == '#')
+        return 0;
+
+    char word[32], arg[32], extra[2];
+    const int n = sscanf(line, "%31s %31s %1s", word, arg, extra);
+    if (n < 1 || n > 2)   /* n == 3: trailing garbage after the 2nd token */
+        return -1;
+
+    static const struct { const char *word; pirr_action_t act; } simple[] = {
+        { "wait",  PIRR_ACTION_WAIT  },
+        { "place", PIRR_ACTION_PLACE },
+        { "drink", PIRR_ACTION_DRINK },
+        { "take",  PIRR_ACTION_TAKE  },
+        { "cut",   PIRR_ACTION_CUT   },
+        { "rest",  PIRR_ACTION_REST  },
+        { "sleep", PIRR_ACTION_SLEEP },
+        { "clean", PIRR_ACTION_CLEAN },
+    };
+    for (size_t i = 0; i < sizeof simple / sizeof simple[0]; i++)
+        if (n == 1 && strcmp(word, simple[i].word) == 0) {
+            *out = simple[i].act;
+            return 1;
+        }
+    if (n != 2)   /* the remaining actions (eat, move) take exactly one arg */
+        return -1;
+    if (strcmp(word, "eat") == 0) {
+        char *end = NULL;
+        const long v = strtol(arg, &end, 10);
+        if (end == arg || *end != '\0' || v < 0 || v > 255)
+            return -1;
+        *out = (pirr_action_t){ .kind = PIRR_ACT_EAT, .arg = (uint8_t)v };
+        return 1;
+    }
+    if (strcmp(word, "move") == 0) {
+        static const struct { const char *dir; int8_t dx, dy; } dirs[] = {
+            { "N", 0, -1 }, { "E", 1, 0 }, { "S", 0, 1 }, { "W", -1, 0 },
+            { "NE", 1, -1 }, { "NW", -1, -1 }, { "SE", 1, 1 }, { "SW", -1, 1 },
+        };
+        for (size_t i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
+            if (strcmp(arg, dirs[i].dir) == 0) {
+                *out = (pirr_action_t){ PIRR_ACT_MOVE, 0,
+                                        dirs[i].dx, dirs[i].dy };
+                return 1;
+            }
+        return -1;
+    }
+    return -1;
+}
+
+pirr_alog_err_t
+pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
+    assert(f && log && log->actions && log->cap > 0);
+    log->n = 0;
+    log->have_seed = 0;
+    log->seed = 0;
+    log->err_line[0] = '\0';
+
+    char line[256];
+    if (!fgets(line, sizeof(line), f) ||
+        !pirr_action_log_check_header(line))
+        return PIRR_ALOG_E_HEADER;
+
+    while (fgets(line, sizeof(line), f)) {
+        pirr_action_t a;
+        const int r = pirr_action_log_parse(line, &a);
+        if (r < 0) {
+            snprintf(log->err_line, sizeof(log->err_line), "%s", line);
+            return PIRR_ALOG_E_LINE;
+        }
+        if (r == 1) {
+            if (log->n >= log->cap)
+                return PIRR_ALOG_E_CAP;
+            log->actions[log->n++] = a;
+        } else if (strncmp(line, "# seed ", 7) == 0) {
+            char *end = NULL;
+            const uint64_t v = strtoull(line + 7, &end, 0);
+            if (end == line + 7 || (*end != '\0' && *end != '\n')) {
+                snprintf(log->err_line, sizeof(log->err_line), "%s", line);
+                return PIRR_ALOG_E_LINE;   /* malformed # seed, not a silent 0 */
+            }
+            log->seed = v;
+            log->have_seed = 1;
+        }
+    }
+    return PIRR_ALOG_OK;
+}

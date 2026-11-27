@@ -63,10 +63,12 @@ The game distinguishes three memories, and their separation is a design
 principle. The player has no memory: no codex, no unlock, no knowledge bank --
 what the software would accumulate in place of the character would neither be
 transmitted nor lost. The character carries knowledge in their body, acquired
-through practice, never in levels or sheets. The world is the log: journals
-and books as objects -- the journal is filled by hand, and its sketches make
-the game's map --, graves, constructions, wear of time. A writing transmits
-the fact, never the gesture.
+through practice, never in levels or sheets. The world is the record:
+logbooks and books as objects -- the logbook is filled by hand, and its
+sketches make the game's map --, graves, constructions, wear of time. A
+writing transmits the fact, never the gesture. (The replay file used by
+headless is an action log, a technical artifact, not this object: see
+doc/concepts.md.)
 
 ## The world
 

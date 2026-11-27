@@ -38,11 +38,11 @@ nhv=0
 printf '{\n  "format": "pirr-fuzz-credibility v5",\n  "seeds": %d,\n  "windows": %d,\n  "runs": [\n' "$N" "$W"
 i=1
 while [ "$i" -le "$N" ]; do
-	# Init state = empty journal: only the header line (must match
-	# PIRR_JOURNAL_MAGIC in core / gen_journal in fuzz-robustness.sh), piped on
-	# stdin -- headless reads the journal from stdin when no file is given.
+	# Init state = empty action log: only the header line (must match
+	# PIRR_ACTION_LOG_MAGIC in core / gen_log in fuzz-robustness.sh), piped on
+	# stdin -- headless reads the action log from stdin when no file is given.
 	# --report-json - : JSON alone on stdout, the plain summary is suppressed.
-	if ! out=$(printf 'pirr-journal v7\n' | "$HEADLESS" --seed "$i" --report-json -); then
+	if ! out=$(printf 'pirr-action-log v9\n' | "$HEADLESS" --seed "$i" --report-json -); then
 		printf 'fuzz-credibility: seed %d headless failed\n' "$i" >&2
 		exit 1
 	fi
@@ -51,9 +51,9 @@ while [ "$i" -le "$N" ]; do
 		hv_seeds="$hv_seeds $i"
 		nhv=$((nhv + 1))
 	fi
-	# Distribution survey: same seed and journal, one CSV line per surveyed
+	# Distribution survey: same seed and action log, one CSV line per surveyed
 	# window (headless repeats the header line; dropped by the awk below).
-	if ! printf 'pirr-journal v7\n' | "$HEADLESS" --seed "$i" --report-csv - --windows "$W" >>"$CSV"; then
+	if ! printf 'pirr-action-log v9\n' | "$HEADLESS" --seed "$i" --report-csv - --windows "$W" >>"$CSV"; then
 		printf 'fuzz-credibility: seed %d headless failed (csv)\n' "$i" >&2
 		exit 1
 	fi

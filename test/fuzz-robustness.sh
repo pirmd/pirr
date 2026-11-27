@@ -1,15 +1,15 @@
 #!/bin/sh
-# fuzz-robustness.sh - fuzz seeds 1..N with a deterministic policy (walk,
-# 10% wait, 2% rest, 1% sleep, 5% place, 1% clean); JSON report on stdout,
-# problems named on stderr only
+# fuzz-robustness.sh - fuzz seeds 1..N with a deterministic policy (walk in
+# 8 directions, 10% wait, 2% rest, 1% sleep, 5% place, 1% clean); JSON report
+# on stdout, problems named on stderr only
 #
 # usage:
 #   sh test/fuzz-robustness.sh [N]   fuzz seeds 1..N (default 1000), JSON report on
 #                             stdout (redirect to record a new oracle:
 #                             sh test/fuzz-robustness.sh 1000 > test/fuzz/robustness.json)
-#   sh test/fuzz-robustness.sh journal S [K]  print seed S's journal (K steps, default
+#   sh test/fuzz-robustness.sh log S [K]      print seed S's action log (K steps, default
 #                             $FUZZ_STEPS/256); it replays standalone:
-#                             sh test/fuzz-robustness.sh journal S > j && ./headless j
+#                             sh test/fuzz-robustness.sh log S > j.log && ./headless j.log
 # env:   FUZZ_STEPS=256  HEADLESS=<repo>/headless  REF=<previous report.json>
 #          REF: byte-compare the fresh report against it (skipped silently when
 #          its "seeds" != N); any diff -> exit 1
@@ -22,13 +22,14 @@ HEADLESS=${HEADLESS:-$ROOT/headless}
 
 die() { printf 'fuzz-robustness: %s\n' "$1" >&2; exit 2; }
 
-# $1=seed $2=steps -> journal on stdout (Park-Miller LCG, exact in doubles)
-gen_journal() {
+# $1=seed $2=steps -> action log on stdout (Park-Miller LCG, exact in doubles)
+gen_log() {
 	awk -v seed="$1" -v steps="$2" 'BEGIN {
 		s = (seed * 2654435761) % 2147483647
 		if (s <= 0) s += 2147483646
-		print "pirr-journal v7"
+		print "pirr-action-log v9"
 		print "# seed " seed
+		split("N E S W NE NW SE SW", d, " ")
 		for (i = 0; i < steps; i++) {
 			s = (16807 * s) % 2147483647
 			r = s / 2147483647
@@ -38,15 +39,15 @@ gen_journal() {
 			if (r < 0.18) { print "place"; continue }
 			if (r < 0.19) { print "clean"; continue }
 			s = (16807 * s) % 2147483647
-			print "move " substr("NESW", int((s / 2147483647) * 4) + 1, 1)
+			print "move " d[int((s / 2147483647) * 8) + 1]
 		}
 	}'
 }
 
 # --- MAIN ---
-if [ "${1:-}" = "journal" ]; then
-	[ $# -ge 2 ] || die "usage: test/fuzz-robustness.sh journal SEED [STEPS]"
-	gen_journal "$2" "${3:-$STEPS}"
+if [ "${1:-}" = "log" ]; then
+	[ $# -ge 2 ] || die "usage: test/fuzz-robustness.sh log SEED [STEPS]"
+	gen_log "$2" "${3:-$STEPS}"
 	exit 0
 fi
 
@@ -62,7 +63,7 @@ crash_seeds=""; unplay_seeds=""; inv_seeds=""
 i=1
 while [ "$i" -le "$N" ]; do
 	rc=0
-	out=$(gen_journal "$i" "$STEPS" | "$HEADLESS" --seed "$i") || rc=$?
+	out=$(gen_log "$i" "$STEPS" | "$HEADLESS" --seed "$i") || rc=$?
 	if [ "$rc" -ne 0 ]; then
 		crashes="$crashes${crashes:+,} {\"seed\": $i, \"detail\": \"headless rc=$rc\"}"
 		crash_seeds="$crash_seeds $i"
@@ -85,7 +86,7 @@ cat <<EOF
 {
   "format": "pirr-fuzz-robustness v1",
   "seeds": $N, "steps_per_seed": $STEPS,
-  "policy": "park-miller lcg walk (10% wait, 2% rest, 1% sleep, 5% place, 1% clean), journal v7 (repro: sh test/fuzz-robustness.sh journal SEED)",
+  "policy": "park-miller lcg walk 8 directions (10% wait, 2% rest, 1% sleep, 5% place, 1% clean), action log v9 (repro: sh test/fuzz-robustness.sh log SEED)",
   "summary": {"crashes": $nc, "unplayable": $nu, "invariant_violations": $nv, "balance_anomalies": 0},
   "crashes": [$crashes],
   "unplayable": [$unplayable],

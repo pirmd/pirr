@@ -2,18 +2,18 @@
  * Full flag list (doc/devel.md summarizes the common ones):
  *   headless [-h|--help] [--seed N] [--steps K] [--report-json out.json|-]
  *             [--report-csv out.csv|-] [--windows K] [--hash-only]
- *             [--load in.bin] [--save out.bin] [journal]
+ *             [--load in.bin] [--save out.bin] [log]
  *
- * The seed comes from --seed or a "# seed N" journal comment; giving both
- * with different values is a usage error. The journal is the single
- * optional positional, read from stdin when omitted. --load restores a
- * --save file right after init (the seed must match), the journal is then
+ * The seed comes from --seed or a "# seed N" action log comment; giving
+ * both with different values is a usage error. The action log is the
+ * single optional positional, read from stdin when omitted. --load restores
+ * a --save file right after init (the seed must match), the log is then
  * applied on top; --save writes the final state. --report-json writes a
  * "pirr-report v5" JSON (hash, checkpoints, invariants, credibility_ok,
  * window metrics); "-" writes it to stdout.
  *
  * -h/--help: usage on stdout, exit 0; unknown option or second positional:
- * usage on stderr, exit 2. Exit codes: 0 ok, 2 usage, 3 journal,
+ * usage on stderr, exit 2. Exit codes: 0 ok, 2 usage, 3 action log,
  * 4 save/load. --hash-only prints only the 16-hex-digit state hash.
  */
 
@@ -24,13 +24,10 @@
 
 #include "pirr.h"
 
-#define MAX_ACTIONS (1 << 20)
 #define CHECKPOINT_EVERY 64
 #define SURVEY_STRIDE 512   /* tile spacing between surveyed windows */
 
-static rlk_tile_t       tile_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
-static pirr_tile_vals_t vals_buf[PIRR_WINDOW_W * PIRR_WINDOW_H];
-static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+static pirr_world_buffers_t wbuf;
 static pirr_metrics_scratch_t met_scr;
 
 static void
@@ -38,7 +35,7 @@ usage(const char *prog, FILE *out) {
     fprintf(out,
             "usage: %s [-h|--help] [--seed N] [--steps K] [--report-json out.json]"
             " [--report-csv out.csv] [--windows K] [--hash-only]"
-            " [--load in.bin] [--save out.bin] [journal]\n",
+            " [--load in.bin] [--save out.bin] [log]\n",
             prog);
 }
 
@@ -71,9 +68,7 @@ main(int argc, char **argv) {
     const char *prog = slash ? slash + 1 : argv[0];
 
     uint64_t seed = 0;
-    uint64_t file_seed = 0;
-    int have_file_seed = 0;
-    const char *journal_path = NULL;
+    const char *log_path = NULL;
     const char *report_path = NULL;
     const char *csv_path = NULL;
     int windows = 1;
@@ -108,59 +103,47 @@ main(int argc, char **argv) {
         } else if (a[0] == '-' && a[1] != '\0') {
             usage(prog, stderr);    /* unknown option */
             return 2;
-        } else if (journal_path) {  /* more than one positional */
+        } else if (log_path) {  /* more than one positional */
             usage(prog, stderr);
             return 2;
         } else {
-            journal_path = a;
+            log_path = a;
         }
     }
-    const char *jname = journal_path ? journal_path : "<stdin>";
-    FILE *f = journal_path ? fopen(journal_path, "r") : stdin;
+    const char *jname = log_path ? log_path : "<stdin>";
+    FILE *f = log_path ? fopen(log_path, "r") : stdin;
     if (!f) {
-        fprintf(stderr, "%s: cannot open journal %s\n", prog, jname);
+        fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
         return 3;
     }
 
-    char line[256];
-    if (!fgets(line, sizeof(line), f) || !pirr_action_check_header(line)) {
-        fprintf(stderr, "%s: %s: missing \"%s\" header\n",
-                prog, jname, PIRR_JOURNAL_MAGIC);
-        fclose(f);
-        return 3;
-    }
-
-    static pirr_action_t actions[MAX_ACTIONS];
-    long n_actions = 0;
-    while (fgets(line, sizeof(line), f)) {
-        pirr_action_t a;
-        int r = pirr_action_parse(line, &a);
-        if (r < 0) {
-            fprintf(stderr, "%s: %s: malformed line: %s", prog, jname, line);
-            fclose(f);
-            return 3;
-        }
-        if (r == 1) {
-            if (n_actions >= MAX_ACTIONS) {
-                fprintf(stderr, "%s: journal too large\n", prog);
-                fclose(f);
-                return 3;
-            }
-            actions[n_actions++] = a;
-        } else if (strncmp(line, "# seed ", 7) == 0) {
-            file_seed = strtoull(line + 7, NULL, 0);
-            have_file_seed = 1;
-        }
-    }
+    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
+    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    const pirr_alog_err_t lr = pirr_action_log_load(f, &log);
     fclose(f);
+    if (lr == PIRR_ALOG_E_HEADER) {
+        fprintf(stderr, "%s: %s: missing \"%s\" header\n",
+                prog, jname, PIRR_ACTION_LOG_MAGIC);
+        return 3;
+    }
+    if (lr == PIRR_ALOG_E_LINE) {
+        fprintf(stderr, "%s: %s: malformed line: %s", prog, jname,
+                log.err_line);
+        return 3;
+    }
+    if (lr == PIRR_ALOG_E_CAP) {
+        fprintf(stderr, "%s: action log too large\n", prog);
+        return 3;
+    }
+    const long n_actions = (long)log.n;
 
-    if (have_file_seed) {
-        if (have_seed && seed != file_seed) {
-            fprintf(stderr, "%s: --seed %" PRIu64 " conflicts with journal"
-                    " \"# seed %" PRIu64 "\"\n", prog, seed, file_seed);
+    if (log.have_seed) {
+        if (have_seed && seed != log.seed) {
+            fprintf(stderr, "%s: --seed %" PRIu64 " conflicts with action log"
+                    " \"# seed %" PRIu64 "\"\n", prog, seed, log.seed);
             return 2;
         }
-        seed = file_seed;
+        seed = log.seed;
         have_seed = 1;
     }
     if (!have_seed) {
@@ -175,7 +158,7 @@ main(int argc, char **argv) {
     long limit = (steps < 0 || steps > n_actions) ? n_actions : steps;
 
     pirr_sim_t sim;
-    pirr_sim_init(&sim, seed, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&sim, seed, &wbuf);
 
     if (load_path) {
         FILE *sf = fopen(load_path, "rb");
@@ -189,8 +172,8 @@ main(int argc, char **argv) {
         }
     }
 
-    static uint64_t cp_hash[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
-    static long    cp_step[MAX_ACTIONS / CHECKPOINT_EVERY + 2];
+    static uint64_t cp_hash[PIRR_ACTION_LOG_CAP_MAX / CHECKPOINT_EVERY + 2];
+    static long    cp_step[PIRR_ACTION_LOG_CAP_MAX / CHECKPOINT_EVERY + 2];
     int n_cp = 0;
     cp_step[n_cp] = 0;
     cp_hash[n_cp] = pirr_sim_hash(&sim);
@@ -207,7 +190,7 @@ main(int argc, char **argv) {
         const uint64_t prev = sim.turn;
         pirr_sim_apply(&sim, actions[i]);
         const uint64_t d = sim.turn - prev;
-        const uint64_t nominal = pirr_action_cost(actions[i].kind);
+        const uint64_t nominal = pirr_action_cost(&actions[i]);
         if (d > nominal || (d != nominal && actions[i].kind != PIRR_ACT_SLEEP))
             invariant_ok = 0;
         cost_sum += d;

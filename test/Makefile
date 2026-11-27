@@ -39,7 +39,7 @@ $(t): $(t).c $(PIRR_ROOT)/src/app/tiles.c $(PIRR_ROOT)/src/app/render.c \
 .endfor
 
 
-GOLDEN != ls golden/*.journal 2>/dev/null
+GOLDEN != ls golden/*.log 2>/dev/null
 
 golden: $(PIRR_ROOT)/headless
 	@for j in $(GOLDEN); do \

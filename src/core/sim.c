@@ -8,15 +8,13 @@
 #include "sim.h"
 
 void
-pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
-              rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
-              pirr_chunk_rec_t *sum_buf) {
-    assert(sim && tile_buf && vals_buf && sum_buf);
+pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
+    assert(sim && buf);
 
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
     sim->turn = PIRR_CLOCK_START_S;
-    pirr_world_init(&sim->world, seed, tile_buf, vals_buf, sum_buf);
+    pirr_world_init(&sim->world, seed, buf);
 
     sim->ents.ents = sim->ents_buf;
     sim->ents.cap  = PIRR_MAX_ENTITIES;
@@ -144,7 +142,9 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
     if (a.kind == PIRR_ACT_NONE)
         return 0;   /* not a game action: no move, clock unchanged */
 
-    const uint64_t dt = pirr_action_cost(a.kind);
+    sim->result_seq++;
+    sim->last_result = PIRR_RES_NONE;
+    const uint64_t dt = pirr_action_cost(&a);
     pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
     if (p->dead) {
@@ -181,9 +181,11 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         if (t && pirr_tile_enterable(t->type))
             did_move = entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
                                    a.dx, a.dy);
+        sim->last_result = did_move ? PIRR_RES_MOVED : PIRR_RES_MOVE_BLOCKED;
     } else if (a.kind == PIRR_ACT_WAIT) {
-        /* costs its time on the clock, no movement */
+        sim->last_result = PIRR_RES_WAIT;
     } else if (a.kind == PIRR_ACT_PLACE) {
+        sim->last_result = PIRR_RES_PLACED;
         rlk_tile_t *t = pirr_world_tile(&sim->world, p->base.x, p->base.y);
         assert(t);   /* the player is always inside the loaded window */
         rlk_tile_t marked = *t;
@@ -194,23 +196,30 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             p->needs.v[PIRR_NEED_THIRST] += PIRR_DRINK_RESTORE;
             if (p->needs.v[PIRR_NEED_THIRST] > 1.0f)
                 p->needs.v[PIRR_NEED_THIRST] = 1.0f;
+            sim->last_result = PIRR_RES_DRUNK;
+        } else {
+            sim->last_result = PIRR_RES_DRINK_BLOCKED;
         }
     } else if (a.kind == PIRR_ACT_TAKE) {
         pirr_item_t y[PIRR_INV_CAP];
         const int n = pirr_tile_yield(&sim->world, p->base.x, p->base.y,
                                       y, PIRR_INV_CAP);
         if (n > 0 && pirr_entity_add(p, y, n) == n) {
+            sim->last_result = PIRR_RES_TOOK;
             rlk_tile_t *t = pirr_world_tile(&sim->world, p->base.x, p->base.y);
             assert(t);
             rlk_tile_t h = *t;
             h.flags |= PIRR_TILE_FLAG_HARVESTED;
             set_player_tile(sim, p, h);
+        } else {
+            sim->last_result = PIRR_RES_TAKE_BLOCKED;
         }
     } else if (a.kind == PIRR_ACT_CUT) {
         pirr_item_t y[PIRR_INV_CAP];
         const int n = pirr_tile_fell(&sim->world, p->base.x, p->base.y,
                                      y, PIRR_INV_CAP);
         if (n > 0 && pirr_entity_add(p, y, n) == n) {
+            sim->last_result = PIRR_RES_CUT;
             rlk_tile_t *t = pirr_world_tile(&sim->world, p->base.x, p->base.y);
             assert(t);
             rlk_tile_t g = *t;
@@ -220,15 +229,23 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             if (count_kind(p, PIRR_ITEM_STONE) == 0)
                 pirr_wound_roll(sim->seed, sim->turn, PIRR_PLAYER_ID,
                                 WOUND_CUT_PM, &p->wound);
+        } else {
+            sim->last_result = PIRR_RES_CUT_BLOCKED;
         }
     } else if (a.kind == PIRR_ACT_CLEAN) {
         /* care at the water's edge: a dirty wound is cleaned (blocked
          * otherwise, but the action still costs its time) */
         if (pirr_tile_water_adjacent(&sim->world, p->base.x, p->base.y) &&
-            p->wound.severity > 0)
+            p->wound.severity > 0) {
             p->wound.dirty = 0;
-    } else if (a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP) {
-        /* resting: only the needs update below */
+            sim->last_result = PIRR_RES_CLEANED;
+        } else {
+            sim->last_result = PIRR_RES_CLEAN_BLOCKED;
+        }
+    } else if (a.kind == PIRR_ACT_REST) {
+        sim->last_result = PIRR_RES_RESTED;
+    } else if (a.kind == PIRR_ACT_SLEEP) {
+        sim->last_result = PIRR_RES_SLEPT;
     } else {
         assert(a.kind == PIRR_ACT_EAT);
         if (a.arg < p->inv_n && p->inv[a.arg].nutrition > 0.0f) {
@@ -238,6 +255,9 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             memmove(&p->inv[a.arg], &p->inv[a.arg + 1],
                     (size_t)(p->inv_n - a.arg - 1) * sizeof(pirr_item_t));
             p->inv_n--;
+            sim->last_result = PIRR_RES_ATE;
+        } else {
+            sim->last_result = PIRR_RES_EAT_BLOCKED;
         }
     }
     /* A successful move under strain can wound the player. */
@@ -287,6 +307,25 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
      * (cheap no-op when the window does not move). */
     pirr_world_sync(&sim->world, p->base.x, p->base.y, sim->turn);
     return did_move;
+}
+
+pirr_action_t
+pirr_context_action(pirr_sim_t *sim, int ent_id) {
+    assert(sim);
+    if (ent_id < 0 || ent_id >= sim->ents.n)
+        return PIRR_ACTION_NONE;
+    const pirr_entity_t *e = &sim->ents.ents[(size_t)ent_id];
+    if (e->dead)
+        return PIRR_ACTION_NONE;
+    if (pirr_tile_water_adjacent(&sim->world, e->base.x, e->base.y))
+        return PIRR_ACTION_DRINK;
+    const rlk_tile_t *t = pirr_world_tile(&sim->world, e->base.x, e->base.y);
+    if (t && t->type == PIRR_TILE_FOREST)
+        return PIRR_ACTION_CUT;
+    pirr_item_t y[PIRR_INV_CAP];
+    if (pirr_tile_yield(&sim->world, e->base.x, e->base.y, y, PIRR_INV_CAP) > 0)
+        return PIRR_ACTION_TAKE;
+    return PIRR_ACTION_NONE;
 }
 
 /* Sim save section, written before the world sections: magic, version,

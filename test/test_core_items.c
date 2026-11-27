@@ -5,11 +5,8 @@
 
 #include "pirr.h"
 
-#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
 
-static rlk_tile_t       tile_buf[N_TILES];
-static pirr_tile_vals_t vals_buf[N_TILES];
-static pirr_chunk_rec_t sum_buf[PIRR_SUM_CAP];
+static pirr_world_buffers_t wbuf;
 
 /* Force the tile under the player to a type (a diff, like the game does),
  * so a test does not depend on the spawn surroundings. */
@@ -43,7 +40,7 @@ test_item_templates(void) {
 static void
 test_tile_yield(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     force_tile_type(&s, PIRR_TILE_ROCK);
@@ -83,7 +80,7 @@ test_tile_yield(void) {
 static void
 test_take_action(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     force_tile_type(&s, PIRR_TILE_ROCK);
@@ -110,7 +107,7 @@ test_take_action(void) {
 static void
 test_cut_action(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     force_tile_type(&s, PIRR_TILE_FOREST);
@@ -139,7 +136,7 @@ test_drink_action(void) {
     pirr_sim_t s;
     int found = 0;
     for (uint64_t seed = 1; seed <= 64 && !found; seed++) {
-        pirr_sim_init(&s, seed, tile_buf, vals_buf, sum_buf);
+        pirr_sim_init(&s, seed, &wbuf);
         const pirr_entity_t *p0 = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         if (!pirr_tile_water_adjacent(&s.world, p0->base.x, p0->base.y))
             found = 1;
@@ -170,7 +167,7 @@ test_drink_action(void) {
 static void
 test_eat_action(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     const pirr_item_t b = pirr_item_make(PIRR_ITEM_BERRY);
@@ -202,7 +199,7 @@ test_eat_action(void) {
 static void
 test_pack_limit(void) {
     pirr_sim_t s;
-    pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     const pirr_item_t st = pirr_item_make(PIRR_ITEM_STONE);   /* 2 kg */
@@ -228,11 +225,9 @@ test_pack_limit(void) {
 /* Save/load roundtrip carries the inventory (save format v4). */
 static void
 test_save_load_inventory(void) {
-    static rlk_tile_t t2[N_TILES];
-    static pirr_tile_vals_t v2[N_TILES];
-    static pirr_chunk_rec_t sb2[PIRR_SUM_CAP];
+    static pirr_world_buffers_t wbuf2;
     pirr_sim_t a, b;
-    pirr_sim_init(&a, 42, tile_buf, vals_buf, sum_buf);
+    pirr_sim_init(&a, 42, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     assert(p);
     force_tile_type(&a, PIRR_TILE_ROCK);
@@ -245,7 +240,7 @@ test_save_load_inventory(void) {
     FILE *f = tmpfile();
     assert(f);
     assert(pirr_sim_save(&a, f) == RLK_OK);
-    pirr_sim_init(&b, 42, t2, v2, sb2);
+    pirr_sim_init(&b, 42, &wbuf2);
     rewind(f);
     assert(pirr_sim_load(&b, f) == RLK_OK);
     fclose(f);
