@@ -51,6 +51,7 @@ typedef struct {
     rlk_entity_t base;          /* world position, in tiles */
     pirr_needs_t needs;
     uint8_t      wound;         /* severity 0..3, 0 = unwounded */
+    uint8_t      dead;          /* 1 once a need killed the entity */
     uint8_t      inv_n;
     pirr_item_t  inv[PIRR_INV_CAP];
 } pirr_entity_t;
@@ -77,16 +78,28 @@ pirr_entity_get(pirr_entity_list_t *l, int id) {
  * P3 below. */
 int pirr_need_tier(float v);
 
-/* Advance the needs of one entity by dt seconds of action clock. v is the
- * tile values under the entity (NULL = neutral: 15 deg C, humidity 0.5,
- * no cover); active = the entity moved during this action; load01 = the
- * carried mass over PIRR_CARRY_LIMIT_KG (a heavy pack tires the mover).
- * Thirst, hunger and fatigue only drain; warmth relaxes toward an
- * equilibrium set by the tile temperature, cover and activity. Cascades:
- * a cold, hungry or thirsty entity tires faster; a wound bleeds (thirst
- * drains faster) and tires. Clamped to [0,1]. Deterministic. */
+/* Context of one needs update: the tile under the entity, what the entity
+ * did during the action, and the carried load. */
+typedef struct {
+    const pirr_tile_vals_t *tile;  /* NULL = neutral: 15 deg C, hum 0.5,
+                                      alt 0, no cover */
+    int      active;       /* moved this action: metabolic heat, effort */
+    int      resting;      /* rest/sleep: fatigue recovers, other drains halve */
+    float    load01;       /* carried mass over PIRR_CARRY_LIMIT_KG */
+    float    cover_bonus;  /* branch-bed insulation (a `sleep` with branches) */
+} pirr_needs_ctx_t;
+
+/* Advance the needs of one entity by dt seconds of action clock.
+ * Thirst and hunger only drain (halved while resting); fatigue drains with
+ * effort and recovers while resting; warmth relaxes toward an equilibrium
+ * set by the felt temperature (air minus the altitude lapse), sheltered by
+ * cover plus cover_bonus, raised by metabolic heat when active. The
+ * equilibrium may be negative on a cold night: warmth then relaxes below
+ * zero, is clamped to 0, and the sim flags the entity dead. Cascades: a
+ * cold, hungry or thirsty entity tires faster; a wound bleeds (thirst drains
+ * faster) and tires. Clamped to [0,1]. Deterministic. */
 void pirr_needs_update(pirr_needs_t *n, uint8_t wound, uint64_t dt,
-                       const pirr_tile_vals_t *v, int active, float load01);
+                       const pirr_needs_ctx_t *ctx);
 
 /* 1 if moving under these needs on this tile risks a wound: fatigue
  * tier >= 2 on wet (humidity >= 0.7) or rough ground. */

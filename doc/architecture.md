@@ -73,16 +73,30 @@ fertile grass or sand grows berries, rock holds stones, and a forest tile
 is felled by `cut` (a tile diff turning it to grass) into branches. `take`
 picks up everything pickable on a tile and marks it harvested (another
 flag diff). `drink` restores thirst next to water, `eat <index>` eats an
-edible pack item. All four are journal actions with their own time cost
-(action.h, journal v5); a blocked action still costs its time, so the
+edible pack item. All are journal actions with their own time cost
+(action.h, journal v6); a blocked action still costs its time, so the
 sum of the action costs always equals the clock advance. The inventory
 is folded into pirr_sim_hash and stored in saves.
+
+## Rest, sleep and cold
+
+`rest` (10 min) and `sleep` (up to 8 h) are journal actions too. Resting
+recovers fatigue and halves the other drains; warmth relaxes toward an
+equilibrium set by the felt temperature (air minus an altitude lapse),
+sheltered by the tile cover, raised by metabolic heat when moving. A
+`sleep` lays branches from the pack as an insulating bed (a condition on
+the action, not a recipe). A sleep is cut short when a need reaches tier
+P3, so its effective clock cost can be below the nominal one; every other
+action is atomic. When warmth relaxes to 0 the entity dies of cold (the
+dead flag is folded into pirr_sim_hash and stored in saves); after death
+the clock still advances but nothing else happens.
 
 ## Determinism
 
 The final state is a pure function of the seed and the action log.
 pirr_sim_hash folds the seed, the clock, the entities (position, needs,
-wounds, inventory), the tiles and their values into a single number.
+wounds, dead flag, inventory), the tiles and their values into a single
+number.
 Reference hashes live in test/golden/, and a hash that changes means a
 mechanics change: it is never silent.
 

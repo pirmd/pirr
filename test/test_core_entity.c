@@ -107,8 +107,10 @@ static void
 test_wound_bleeds(void) {
     pirr_needs_t plain = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t hurt  = { .v = { 1, 1, 1, 1 } };
-    pirr_needs_update(&plain, 0, 3600, NULL, 0, 0.0f);
-    pirr_needs_update(&hurt, 2, 3600, NULL, 0, 0.0f);
+    pirr_needs_ctx_t ctx = { .tile = NULL, .active = 0, .resting = 0,
+                             .load01 = 0.0f, .cover_bonus = 0.0f };
+    pirr_needs_update(&plain, 0, 3600, &ctx);
+    pirr_needs_update(&hurt, 2, 3600, &ctx);
     assert(hurt.v[PIRR_NEED_THIRST] < plain.v[PIRR_NEED_THIRST]);
     assert(hurt.v[PIRR_NEED_FATIGUE] < plain.v[PIRR_NEED_FATIGUE]);
 }
@@ -118,15 +120,49 @@ static void
 test_load_tires(void) {
     pirr_needs_t light = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t heavy = { .v = { 1, 1, 1, 1 } };
-    pirr_needs_update(&light, 0, 3600, NULL, 1, 0.0f);
-    pirr_needs_update(&heavy, 0, 3600, NULL, 1, 1.0f);
+    pirr_needs_ctx_t ctx = { .tile = NULL, .active = 1, .resting = 0,
+                             .load01 = 0.0f, .cover_bonus = 0.0f };
+    pirr_needs_update(&light, 0, 3600, &ctx);
+    ctx.load01 = 1.0f;
+    pirr_needs_update(&heavy, 0, 3600, &ctx);
     assert(heavy.v[PIRR_NEED_FATIGUE] < light.v[PIRR_NEED_FATIGUE]);
     /* load only matters when moving */
     pirr_needs_t idle0 = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t idle1 = { .v = { 1, 1, 1, 1 } };
-    pirr_needs_update(&idle0, 0, 3600, NULL, 0, 0.0f);
-    pirr_needs_update(&idle1, 0, 3600, NULL, 0, 1.0f);
+    ctx.active = 0;
+    ctx.load01 = 0.0f;
+    pirr_needs_update(&idle0, 0, 3600, &ctx);
+    ctx.load01 = 1.0f;
+    pirr_needs_update(&idle1, 0, 3600, &ctx);
     assert(idle1.v[PIRR_NEED_FATIGUE] == idle0.v[PIRR_NEED_FATIGUE]);
+}
+
+/* Resting recovers fatigue and halves the thirst/hunger drains; warmth
+ * relaxes toward a negative equilibrium on a freezing tile (no lower
+ * clamp: that is how the cold kills). */
+static void
+test_resting_and_cold(void) {
+    pirr_needs_t n = { .v = { 0.5f, 0.5f, 0.5f, 0.2f } };
+    pirr_tile_vals_t cold = { .altitude = 0.0f, .humidity = 0.5f,
+                              .temperature = -40.0f, .fertility = 0.5f,
+                              .cover = 0.0f };
+    pirr_needs_ctx_t ctx = { .tile = &cold, .active = 0, .resting = 1,
+                             .load01 = 0.0f, .cover_bonus = 0.0f };
+    const float thirst0 = n.v[PIRR_NEED_THIRST];
+    const float fat0 = n.v[PIRR_NEED_FATIGUE];
+    pirr_needs_update(&n, 0, 3600, &ctx);
+    assert(n.v[PIRR_NEED_FATIGUE] > fat0);            /* recovered */
+    pirr_needs_t ref = { .v = { 0.5f, 0.5f, 0.5f, 0.2f } };
+    pirr_needs_ctx_t idle = { .tile = &cold, .active = 0, .resting = 0,
+                              .load01 = 0.0f, .cover_bonus = 0.0f };
+    pirr_needs_update(&ref, 0, 3600, &idle);
+    assert(n.v[PIRR_NEED_THIRST] > ref.v[PIRR_NEED_THIRST]);  /* halved */
+    assert(n.v[PIRR_NEED_WARMTH] < ref.v[PIRR_NEED_WARMTH] + 1e-6f);
+    /* long enough on the freezing tile: warmth relaxes to (clamped) 0 */
+    for (int i = 0; i < 2000; i++)
+        pirr_needs_update(&n, 0, 3600, &ctx);
+    assert(n.v[PIRR_NEED_WARMTH] <= 0.0f);
+    (void)thirst0;
 }
 
 /* Risky move: only when fatigued (tier >= 2), on wet or rough ground. */
@@ -202,6 +238,7 @@ main(void) {
     test_move_risky();
     test_wound_on_risky_move();
     test_needs_bounds_many_seeds();
+    test_resting_and_cold();
     printf("test_core_entity OK\n");
     return 0;
 }

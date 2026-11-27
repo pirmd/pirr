@@ -1,7 +1,7 @@
 {
   "format": "pirr-fuzz-robustness v1",
   "seeds": 1000, "steps_per_seed": 256,
-  "policy": "park-miller lcg walk (10% wait, 5% place), journal v5 (repro: sh test/fuzz-robustness.sh journal SEED)",
+  "policy": "park-miller lcg walk (10% wait, 2% rest, 1% sleep, 5% place), journal v6 (repro: sh test/fuzz-robustness.sh journal SEED)",
   "summary": {"crashes": 0, "unplayable": 0, "invariant_violations": 0, "balance_anomalies": 0},
   "crashes": [],
   "unplayable": [],

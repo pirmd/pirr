@@ -219,8 +219,20 @@ main(int argc, char **argv) {
                                          .arg = (uint8_t)i };
                     break;
                 }
+        } else if (pxl_app_was_triggered(&app, PXL_KEYB_R)) {
+            a = PIRR_ACTION_REST;
+        } else if (pxl_app_was_triggered(&app, PXL_KEYB_S)) {
+            a = PIRR_ACTION_SLEEP;
         } else if (pxl_app_was_triggered(&app, PXL_KEYB_I)) {
             view.show_inv = !view.show_inv;   /* HUD toggle, no sim action */
+        }
+
+        /* Once dead, no more actions: the message line says it (the death
+         * screen is a later milestone). */
+        const pirr_entity_t *pl = pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
+        if (pl && pl->dead) {
+            snprintf(view.msg, sizeof view.msg, "Tu es mort.");
+            a = PIRR_ACTION_NONE;
         }
 
         pirr_sim_apply(&sim, a);

@@ -42,7 +42,7 @@ while [ "$i" -le "$N" ]; do
 	# PIRR_JOURNAL_MAGIC in core / gen_journal in fuzz-robustness.sh), piped on
 	# stdin -- headless reads the journal from stdin when no file is given.
 	# --report-json - : JSON alone on stdout, the plain summary is suppressed.
-	if ! out=$(printf 'pirr-journal v5\n' | "$HEADLESS" --seed "$i" --report-json -); then
+	if ! out=$(printf 'pirr-journal v6\n' | "$HEADLESS" --seed "$i" --report-json -); then
 		printf 'fuzz-credibility: seed %d headless failed\n' "$i" >&2
 		exit 1
 	fi
@@ -53,7 +53,7 @@ while [ "$i" -le "$N" ]; do
 	fi
 	# Distribution survey: same seed and journal, one CSV line per surveyed
 	# window (headless repeats the header line; dropped by the awk below).
-	if ! printf 'pirr-journal v5\n' | "$HEADLESS" --seed "$i" --report-csv - --windows "$W" >>"$CSV"; then
+	if ! printf 'pirr-journal v6\n' | "$HEADLESS" --seed "$i" --report-csv - --windows "$W" >>"$CSV"; then
 		printf 'fuzz-credibility: seed %d headless failed (csv)\n' "$i" >&2
 		exit 1
 	fi

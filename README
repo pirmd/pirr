@@ -17,6 +17,8 @@ Play:
     p                 place a marker on the current tile
     f                 contextual: drink at water, cut forest, take pickables
     e                 eat the first edible item in the pack
+    r                 rest 10 min (recovers fatigue)
+    s                 sleep up to 8 h (cut short at a critical need)
     i                 toggle the pack panel (counts, mass / 15 kg)
     escape            quit
 

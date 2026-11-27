@@ -1,6 +1,7 @@
 #!/bin/sh
-# fuzz-robustness.sh - fuzz seeds 1..N with a deterministic policy (walk, 10% wait,
-# 5% place); JSON report on stdout, problems named on stderr only
+# fuzz-robustness.sh - fuzz seeds 1..N with a deterministic policy (walk,
+# 10% wait, 2% rest, 1% sleep, 5% place); JSON report on stdout, problems
+# named on stderr only
 #
 # usage:
 #   sh test/fuzz-robustness.sh [N]   fuzz seeds 1..N (default 1000), JSON report on
@@ -26,13 +27,15 @@ gen_journal() {
 	awk -v seed="$1" -v steps="$2" 'BEGIN {
 		s = (seed * 2654435761) % 2147483647
 		if (s <= 0) s += 2147483646
-		print "pirr-journal v5"
+		print "pirr-journal v6"
 		print "# seed " seed
 		for (i = 0; i < steps; i++) {
 			s = (16807 * s) % 2147483647
 			r = s / 2147483647
 			if (r < 0.10) { print "wait"; continue }
-			if (r < 0.15) { print "place"; continue }
+			if (r < 0.12) { print "rest"; continue }
+			if (r < 0.13) { print "sleep"; continue }
+			if (r < 0.18) { print "place"; continue }
 			s = (16807 * s) % 2147483647
 			print "move " substr("NESW", int((s / 2147483647) * 4) + 1, 1)
 		}
@@ -81,7 +84,7 @@ cat <<EOF
 {
   "format": "pirr-fuzz-robustness v1",
   "seeds": $N, "steps_per_seed": $STEPS,
-  "policy": "park-miller lcg walk (10% wait, 5% place), journal v5 (repro: sh test/fuzz-robustness.sh journal SEED)",
+  "policy": "park-miller lcg walk (10% wait, 2% rest, 1% sleep, 5% place), journal v6 (repro: sh test/fuzz-robustness.sh journal SEED)",
   "summary": {"crashes": $nc, "unplayable": $nu, "invariant_violations": $nv, "balance_anomalies": 0},
   "crashes": [$crashes],
   "unplayable": [$unplayable],

@@ -196,14 +196,21 @@ main(int argc, char **argv) {
     cp_hash[n_cp] = pirr_sim_hash(&sim);
     n_cp++;
 
-    /* Debug invariant: sum of the applied action costs = clock advance. */
+    /* Debug invariant: the clock advances by exactly the applied action's
+     * cost -- except `sleep`, cut short at a P3 need, which may advance less
+     * (never more). Sum of the effective advances = clock advance. */
     const uint64_t clock0 = sim.turn;   /* after init or --load */
     uint64_t cost_sum = 0;
     int invariant_ok = 1;
     int needs_ok = 1;
     for (long i = 0; i < limit; i++) {
+        const uint64_t prev = sim.turn;
         pirr_sim_apply(&sim, actions[i]);
-        cost_sum += pirr_action_cost(actions[i].kind);
+        const uint64_t d = sim.turn - prev;
+        const uint64_t nominal = pirr_action_cost(actions[i].kind);
+        if (d > nominal || (d != nominal && actions[i].kind != PIRR_ACT_SLEEP))
+            invariant_ok = 0;
+        cost_sum += d;
         if (!entities_inside_window(&sim))
             invariant_ok = 0;
         if (!needs_in_bounds(&sim))

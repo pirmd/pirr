@@ -1,9 +1,9 @@
 #ifndef PIRR_ACTION_H
 #define PIRR_ACTION_H
 
-/* Action log (journal) format, version 5.
+/* Action log (journal) format, version 6.
  *
- * A journal is a text file: the magic "pirr-journal v5" on the first
+ * A journal is a text file: the magic "pirr-journal v6" on the first
  * line, then one action per line. Blank lines and '#' comment lines are
  * ignored; a "# seed N" comment line conventionally carries the replay
  * seed. Actions:
@@ -20,6 +20,10 @@
  *                                        costs PIRR_COST_CUT_S s
  *   eat <index>                          eat inventory item <index>,
  *                                        costs PIRR_COST_EAT_S s
+ *   rest                                 rest 10 min, costs PIRR_COST_REST_S s
+ *   sleep                                sleep up to 8 h, costs at most
+ *                                        PIRR_COST_SLEEP_S s; cut short when
+ *                                        a need reaches tier P3
  *
  * v2: infinite chunked world, spawn on flat land near water, water blocks
  * movement (grammar unchanged from v1).
@@ -28,12 +32,14 @@
  * lines are textually unchanged.
  * v5: new `drink`, `take`, `cut`, `eat <index>` actions; pirr_action_t
  * gains an arg field (the eat index).
+ * v6: new `rest` and `sleep` actions; sleep is cut short at a P3 need, so
+ * its effective clock cost can be below PIRR_COST_SLEEP_S.
  * Any new action or changed semantics bumps the version.
  */
 
 #include <stdint.h>
 
-#define PIRR_JOURNAL_MAGIC "pirr-journal v5"
+#define PIRR_JOURNAL_MAGIC "pirr-journal v6"
 
 /* Action costs in seconds: the sim clock advances by the cost of each
  * applied action, so the sum of the costs equals the clock advance. The
@@ -46,6 +52,8 @@
 #define PIRR_COST_TAKE_S  10u
 #define PIRR_COST_CUT_S   240u
 #define PIRR_COST_EAT_S   300u
+#define PIRR_COST_REST_S  600u     /* 10 min */
+#define PIRR_COST_SLEEP_S 28800u   /* 8 h, cut short at a P3 need */
 
 typedef enum {
     PIRR_ACT_NONE,   /* zero value: a zero-init pirr_action_t is NONE;
@@ -57,6 +65,8 @@ typedef enum {
     PIRR_ACT_TAKE,
     PIRR_ACT_CUT,
     PIRR_ACT_EAT,
+    PIRR_ACT_REST,
+    PIRR_ACT_SLEEP,
 } pirr_act_kind_t;
 
 typedef struct {
@@ -72,6 +82,8 @@ typedef struct {
 #define PIRR_ACTION_DRINK ((pirr_action_t){ .kind = PIRR_ACT_DRINK })
 #define PIRR_ACTION_TAKE  ((pirr_action_t){ .kind = PIRR_ACT_TAKE })
 #define PIRR_ACTION_CUT   ((pirr_action_t){ .kind = PIRR_ACT_CUT })
+#define PIRR_ACTION_REST  ((pirr_action_t){ .kind = PIRR_ACT_REST })
+#define PIRR_ACTION_SLEEP ((pirr_action_t){ .kind = PIRR_ACT_SLEEP })
 
 /* Cost in seconds of one action of this kind; 0 for PIRR_ACT_NONE. */
 uint64_t pirr_action_cost(uint8_t kind);

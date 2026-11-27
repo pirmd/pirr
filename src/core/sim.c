@@ -77,6 +77,61 @@ set_player_tile(pirr_sim_t *sim, const pirr_entity_t *p, rlk_tile_t t) {
     assert(se == RLK_OK);
 }
 
+/* Branch bed: branches laid under a `sleep` give insulation -- a condition
+ * on the action, not a recipe. */
+#define BED_BRANCHES    2
+#define BED_COVER_BONUS 0.30f
+
+/* Probe granularity (s) for the sleep cut at a P3 need. */
+#define SLEEP_STEP_S 60u
+
+static int
+any_need_p3(const pirr_needs_t *n) {
+    for (int k = 0; k < PIRR_NEED_COUNT; k++)
+        if (pirr_need_tier(n->v[k]) >= 3)
+            return 1;
+    return 0;
+}
+
+/* Effective sleep duration: the full dt, or less when a need of the entity
+ * reaches tier P3 (it wakes up critical). Probed on a copy of the needs in
+ * SLEEP_STEP_S steps, so the real update runs exactly once. */
+static uint64_t
+sleep_effective_dt(const pirr_entity_t *p, const pirr_needs_ctx_t *ctx,
+                   uint64_t dt) {
+    pirr_needs_t probe = p->needs;
+    uint64_t t = 0;
+    while (t < dt && !any_need_p3(&probe)) {
+        const uint64_t step = dt - t > SLEEP_STEP_S ? SLEEP_STEP_S : dt - t;
+        pirr_needs_update(&probe, p->wound, step, ctx);
+        t += step;
+    }
+    return t;
+}
+
+static int
+count_kind(const pirr_entity_t *p, uint8_t kind) {
+    int n = 0;
+    for (int i = 0; i < p->inv_n; i++)
+        if (p->inv[i].kind == kind)
+            n++;
+    return n;
+}
+
+/* Remove up to n items of kind from the pack (compacts the list). */
+static void
+take_kind(pirr_entity_t *p, uint8_t kind, int n) {
+    int w = 0;
+    for (int i = 0; i < p->inv_n; i++) {
+        if (n > 0 && p->inv[i].kind == kind) {
+            n--;
+            continue;
+        }
+        p->inv[w++] = p->inv[i];
+    }
+    p->inv_n = (uint8_t)w;
+}
+
 int
 pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
     assert(sim);
@@ -85,9 +140,35 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         return 0;   /* not a game action: no move, clock unchanged */
 
     const uint64_t dt = pirr_action_cost(a.kind);
-    sim->turn += dt;
     pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
+    if (p->dead) {
+        sim->turn += dt;   /* the clock keeps running; nothing else happens */
+        return 0;
+    }
+
+    /* Rest/sleep context; a sleep lays BED_BRANCHES pack branches as a bed
+     * for BED_COVER_BONUS insulation (only if the sleep actually happens). */
+    const int resting = a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP;
+    const int have_bed = a.kind == PIRR_ACT_SLEEP &&
+                         count_kind(p, PIRR_ITEM_BRANCH) >= BED_BRANCHES;
+    pirr_needs_ctx_t ctx = {
+        .tile = pirr_world_vals(&sim->world, p->base.x, p->base.y),
+        .active = 0,
+        .resting = resting,
+        .load01 = pirr_entity_mass(p) / PIRR_CARRY_LIMIT_KG,
+        .cover_bonus = have_bed ? BED_COVER_BONUS : 0.0f,
+    };
+
+    /* A sleep is cut short when a need reaches P3; every other action is
+     * atomic and always costs its full time. */
+    uint64_t dt_eff = dt;
+    if (a.kind == PIRR_ACT_SLEEP)
+        dt_eff = sleep_effective_dt(p, &ctx, dt);
+    if (a.kind == PIRR_ACT_SLEEP && dt_eff > 0 && have_bed)
+        take_kind(p, PIRR_ITEM_BRANCH, BED_BRANCHES);
+    sim->turn += dt_eff;
+
     int did_move = 0;
     if (a.kind == PIRR_ACT_MOVE) {
         const rlk_tile_t *t =
@@ -131,6 +212,8 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             g.type = PIRR_TILE_GRASS;   /* felled: forest becomes grass */
             set_player_tile(sim, p, g);
         }
+    } else if (a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP) {
+        /* resting: only the needs update below */
     } else {
         assert(a.kind == PIRR_ACT_EAT);
         if (a.arg < p->inv_n && p->inv[a.arg].nutrition > 0.0f) {
@@ -151,16 +234,21 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             p->wound = pirr_wound_roll(sim->seed, sim->turn, PIRR_PLAYER_ID,
                                        p->wound);
     }
-    /* Every entity ages by the cost of the action; the player's activity
-     * is the action itself, and the pack weighs on the mover. */
-    for (int i = 0; i < sim->ents.n; i++) {
-        pirr_entity_t *e = &sim->ents.ents[i];
-        const pirr_tile_vals_t *v =
-            pirr_world_vals(&sim->world, e->base.x, e->base.y);
-        const float load = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG;
-        pirr_needs_update(&e->needs, e->wound, dt, v,
-                          i == PIRR_PLAYER_ID && a.kind == PIRR_ACT_MOVE, load);
-    }
+    /* Every entity ages by the effective duration; the player's activity
+     * is the action itself, and the pack weighs on the mover. An entity
+     * whose warmth relaxed to 0 dies of cold. */
+    if (dt_eff > 0)
+        for (int i = 0; i < sim->ents.n; i++) {
+            pirr_entity_t *e = &sim->ents.ents[i];
+            pirr_needs_ctx_t ec = ctx;
+            ec.tile = pirr_world_vals(&sim->world, e->base.x, e->base.y);
+            ec.active = i == PIRR_PLAYER_ID && did_move;
+            ec.resting = i == PIRR_PLAYER_ID && resting;
+            ec.load01 = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG;
+            pirr_needs_update(&e->needs, e->wound, dt_eff, &ec);
+            if (e->needs.v[PIRR_NEED_WARMTH] <= 0.0f)
+                e->dead = 1;
+        }
     /* Sync the window on the player and stamp the visit time on the clock
      * (cheap no-op when the window does not move). */
     pirr_world_sync(&sim->world, p->base.x, p->base.y, sim->turn);
@@ -168,12 +256,12 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
 }
 
 /* Sim save section, written before the world sections: magic, version,
- * seed, clock, entity count, then per entity (x, y, needs, wound,
+ * seed, clock, entity count, then per entity (x, y, needs, wound, dead,
  * inventory). Native-endian, same-machine. v2: the clock is in seconds
  * (v1 stored action counts). v3: entities carry needs and wounds.
- * v4: entities carry an inventory. */
+ * v4: entities carry an inventory. v5: entities carry a dead flag. */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
-#define SIM_SAVE_VERSION 4u
+#define SIM_SAVE_VERSION 5u
 
 rlk_err_t
 pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
@@ -194,6 +282,7 @@ pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
             !pirr_write_all(f, &y, sizeof y) ||
             !pirr_write_all(f, e->needs.v, sizeof e->needs.v) ||
             !pirr_write_all(f, &e->wound, sizeof e->wound) ||
+            !pirr_write_all(f, &e->dead, sizeof e->dead) ||
             !pirr_write_all(f, &inv_n, sizeof inv_n))
             return RLK_E_INVALID;
         for (int k = 0; k < e->inv_n; k++) {
@@ -223,16 +312,19 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     for (uint32_t i = 0; i < n; i++) {
         int32_t x, y;
         uint32_t inv_n;
+        uint8_t dead;
         pirr_entity_t e;
         if (!pirr_read_all(f, &x, sizeof x) ||
             !pirr_read_all(f, &y, sizeof y) ||
             !pirr_read_all(f, e.needs.v, sizeof e.needs.v) ||
             !pirr_read_all(f, &e.wound, sizeof e.wound) ||
+            !pirr_read_all(f, &dead, sizeof dead) ||
             !pirr_read_all(f, &inv_n, sizeof inv_n) ||
-            inv_n > PIRR_INV_CAP)
+            inv_n > PIRR_INV_CAP || dead > 1)
             return RLK_E_INVALID;
         e.base.x = x;
         e.base.y = y;
+        e.dead = dead;
         e.inv_n = (uint8_t)inv_n;
         for (uint32_t k = 0; k < inv_n; k++) {
             uint8_t kind;
@@ -275,6 +367,7 @@ pirr_sim_hash(const pirr_sim_t *sim) {
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
             h = fold_f32(h, e->needs.v[k]);
         h = rlk_hash_sub(h, e->wound);
+        h = rlk_hash_sub(h, e->dead);
         h = rlk_hash_sub(h, e->inv_n);
         for (int k = 0; k < e->inv_n; k++) {
             h = rlk_hash_sub(h, e->inv[k].kind);
