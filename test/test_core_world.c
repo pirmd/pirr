@@ -122,7 +122,8 @@ test_world_window_matches_single_tile_eval(void) {
             rlk_tile_t single;
             rlk_world_tile(&a.rw, wx, wy, &single);
             const rlk_tile_t *t = pirr_world_tile(&a, wx, wy);
-            assert(t && memcmp(t, &single, sizeof(single)) == 0);
+            const int same = t && memcmp(t, &single, sizeof(single)) == 0;
+            assert(same);
             const pirr_tile_vals_t *v = pirr_world_vals(&a, wx, wy);
             assert(v);
             assert(fabsf(rlk_world_field(&a.rw, 0, wx, wy) * PIRR_ALT_SCALE_M

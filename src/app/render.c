@@ -26,6 +26,7 @@ pirr_render_init(pirr_render_t *r, pirr_sim_t *sim) {
     pirr_tileset_build(&r->tiles, sim->seed);
     r->frame = 0;
     r->msg[0] = '\0';
+    r->show_inv = 0;
     const pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
     for (int k = 0; k < PIRR_NEED_COUNT; k++)
@@ -172,5 +173,26 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     if (r->msg[0]) {
         pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
         pxl_draw_str(cnv, 4, PIRR_WIN_H - 12, r->msg);
+    }
+
+    /* Pack panel, top right, on toggle: one line per item kind carried,
+     * then the mass over the carry limit. Free to look at. */
+    if (r->show_inv) {
+        int counts[PIRR_ITEM_COUNT] = {0};
+        for (int i = 0; i < p->inv_n; i++)
+            counts[p->inv[i].kind]++;
+        const int x = PIRR_WIN_W - 132;
+        int y = 4;
+        pxl_canvas_set_color(cnv, pirr_palette[PAL_HUD]);
+        for (int k = 0; k < PIRR_ITEM_COUNT; k++)
+            if (counts[k] > 0) {
+                snprintf(buf, sizeof(buf), "%s x%d", pirr_item_name((uint8_t)k),
+                         counts[k]);
+                pxl_draw_str(cnv, x, y, buf);
+                y += 10;
+            }
+        snprintf(buf, sizeof(buf), "%.1f / %.0f kg",
+                 (double)pirr_entity_mass(p), (double)PIRR_CARRY_LIMIT_KG);
+        pxl_draw_str(cnv, x, y, buf);
     }
 }

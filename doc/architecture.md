@@ -63,13 +63,28 @@ Needs are continuous in the sim, discrete only at display: tiers P0..P3
 (pirr_need_tier) drive the keywords and messages of the app, never bars.
 Needs and wounds are folded into pirr_sim_hash and stored in saves.
 
+## Items and forage
+
+An entity also carries a fixed-cap inventory of items (berries, branches,
+stones: kind, mass in kg, nutrition). The pack is bounded by a total mass
+limit (PIRR_CARRY_LIMIT_KG); carried mass tires the mover. What grows on
+a tile is a pure function of the seed and the tile (type + values):
+fertile grass or sand grows berries, rock holds stones, and a forest tile
+is felled by `cut` (a tile diff turning it to grass) into branches. `take`
+picks up everything pickable on a tile and marks it harvested (another
+flag diff). `drink` restores thirst next to water, `eat <index>` eats an
+edible pack item. All four are journal actions with their own time cost
+(action.h, journal v5); a blocked action still costs its time, so the
+sum of the action costs always equals the clock advance. The inventory
+is folded into pirr_sim_hash and stored in saves.
+
 ## Determinism
 
 The final state is a pure function of the seed and the action log.
 pirr_sim_hash folds the seed, the clock, the entities (position, needs,
-wounds), the tiles and their values into a single number. Reference hashes
-live in test/golden/, and a hash that changes means a mechanics change:
-it is never silent.
+wounds, inventory), the tiles and their values into a single number.
+Reference hashes live in test/golden/, and a hash that changes means a
+mechanics change: it is never silent.
 
 Worldgen is IEEE-exact, with no transcendental libm and no FMA contraction,
 so hashes reproduce on any conforming machine.

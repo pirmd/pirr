@@ -1,11 +1,13 @@
 #ifndef PIRR_ENTITY_H
 #define PIRR_ENTITY_H
 
-/* Entities: positioned actors that carry their own needs and wounds. The
- * player is entity 0, nothing special-cases it. Needs are continuous
- * reservoirs in [0,1] (1 = satisfied), drained by the action clock and
- * modulated by the tile under the entity and by the other needs. The
- * tiers P0..P3 are display-only: the sim stays continuous. */
+/* Entities: positioned actors that carry their own needs, wounds and
+ * inventory. The player is entity 0, nothing special-cases it. Needs are
+ * continuous reservoirs in [0,1] (1 = satisfied), drained by the action
+ * clock and modulated by the tile under the entity and by the other
+ * needs. The tiers P0..P3 are display-only: the sim stays continuous.
+ * The inventory is a fixed-cap list of items bounded by a total mass
+ * limit; carried mass tires the mover. */
 
 #include <assert.h>
 #include <stddef.h>
@@ -27,10 +29,30 @@ typedef struct {
     float v[PIRR_NEED_COUNT];   /* 0..1, 1 = satisfied */
 } pirr_needs_t;
 
+#define PIRR_DRINK_RESTORE 0.5f   /* thirst restored by one drink */
+
+typedef enum {
+    PIRR_ITEM_BERRY = 0,   /* edible, grows on fertile grass/sand */
+    PIRR_ITEM_BRANCH,      /* cut from a forest tile */
+    PIRR_ITEM_STONE,       /* picked on rock */
+    PIRR_ITEM_COUNT
+} pirr_item_kind_t;
+
+typedef struct {
+    uint8_t kind;      /* pirr_item_kind_t */
+    float   mass_kg;
+    float   nutrition; /* hunger restored when eaten, 0 = not edible */
+} pirr_item_t;
+
+#define PIRR_INV_CAP         32
+#define PIRR_CARRY_LIMIT_KG  15.0f
+
 typedef struct {
     rlk_entity_t base;          /* world position, in tiles */
     pirr_needs_t needs;
     uint8_t      wound;         /* severity 0..3, 0 = unwounded */
+    uint8_t      inv_n;
+    pirr_item_t  inv[PIRR_INV_CAP];
 } pirr_entity_t;
 
 typedef struct {
@@ -38,8 +60,8 @@ typedef struct {
     int n, cap;
 } pirr_entity_list_t;
 
-/* Append an entity at (x, y) with full needs and no wound. Returns the
- * id of the new entity, or -1 if the list is full. */
+/* Append an entity at (x, y) with full needs, no wound, empty pack.
+ * Returns the id of the new entity, or -1 if the list is full. */
 int pirr_entity_push(pirr_entity_list_t *l, int x, int y);
 
 /* Entity by id, NULL if out of range. */
@@ -51,34 +73,20 @@ pirr_entity_get(pirr_entity_list_t *l, int id) {
     return &l->ents[(size_t)id];
 }
 
-/* Move entity id by (dx, dy). All-or-nothing: 1 if moved, 0 if the target
- * tile is outside the tilemap (blocked, position kept). */
-static inline int
-pirr_entity_move(const rlk_tilemap_t *tm, pirr_entity_list_t *l, int id,
-                 int dx, int dy) {
-    assert(tm && l);
-    pirr_entity_t *e = pirr_entity_get(l, id);
-    assert(e);
-    if (!rlk_tilemap_get(tm, e->base.x + dx, e->base.y + dy))
-        return 0;
-    e->base.x += dx;
-    e->base.y += dy;
-    return 1;
-}
-
 /* Display tier of a reservoir value: P0 >= 0.70, P1 >= 0.40, P2 >= 0.15,
  * P3 below. */
 int pirr_need_tier(float v);
 
 /* Advance the needs of one entity by dt seconds of action clock. v is the
  * tile values under the entity (NULL = neutral: 15 deg C, humidity 0.5,
- * no cover); active = the entity moved during this action. Thirst,
- * hunger and fatigue only drain; warmth relaxes toward an equilibrium
- * set by the tile temperature, cover and activity. Cascades: a cold,
- * hungry or thirsty entity tires faster; a wound bleeds (thirst drains
- * faster) and tires. Clamped to [0,1]. Deterministic. */
+ * no cover); active = the entity moved during this action; load01 = the
+ * carried mass over PIRR_CARRY_LIMIT_KG (a heavy pack tires the mover).
+ * Thirst, hunger and fatigue only drain; warmth relaxes toward an
+ * equilibrium set by the tile temperature, cover and activity. Cascades:
+ * a cold, hungry or thirsty entity tires faster; a wound bleeds (thirst
+ * drains faster) and tires. Clamped to [0,1]. Deterministic. */
 void pirr_needs_update(pirr_needs_t *n, uint8_t wound, uint64_t dt,
-                       const pirr_tile_vals_t *v, int active);
+                       const pirr_tile_vals_t *v, int active, float load01);
 
 /* 1 if moving under these needs on this tile risks a wound: fatigue
  * tier >= 2 on wet (humidity >= 0.7) or rough ground. */
@@ -89,5 +97,34 @@ int pirr_move_risky(const pirr_needs_t *n, const pirr_tile_vals_t *v,
  * seed, turn and id -- no PRNG state) raises the severity by 1, capped at
  * 3. Returns the new severity. */
 uint8_t pirr_wound_roll(uint64_t seed, uint64_t turn, int id, uint8_t wound);
+
+/* Item template of a kind (mass, nutrition); the kind field is set. */
+pirr_item_t pirr_item_make(uint8_t kind);
+
+/* Display name of an item kind. */
+const char *pirr_item_name(uint8_t kind);
+
+/* Total carried mass in kg. */
+float pirr_entity_mass(const pirr_entity_t *e);
+
+/* Add n items to the pack, all or nothing: returns n if they fit (cap
+ * and PIRR_CARRY_LIMIT_KG), else 0 and the pack is unchanged. */
+int pirr_entity_add(pirr_entity_t *e, const pirr_item_t *items, int n);
+
+/* Items pickable on world tile (x, y): derived from the tile type and
+ * the continuous values (pure function of seed + tile), 0 if the tile is
+ * outside the window, harvested (PIRR_TILE_FLAG_HARVESTED) or has nothing
+ * pickable (forest yields branches through `cut`, not `take`). Fills out
+ * up to cap and returns the count. */
+int pirr_tile_yield(const pirr_world_t *w, int x, int y,
+                    pirr_item_t *out, int cap);
+
+/* Branch items felled by `cut` on a forest tile (count from the tile
+ * hash). Fills out up to cap, returns the count; 0 if not a forest tile. */
+int pirr_tile_fell(const pirr_world_t *w, int x, int y,
+                   pirr_item_t *out, int cap);
+
+/* 1 if a 4-neighbour of (x, y) is water (a drinking spot), else 0. */
+int pirr_tile_water_adjacent(const pirr_world_t *w, int x, int y);
 
 #endif /* PIRR_ENTITY_H */

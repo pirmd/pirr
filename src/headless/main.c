@@ -52,21 +52,15 @@ entities_inside_window(const pirr_sim_t *sim) {
     return 1;
 }
 
-/* Needs stay in [0,1] and the draining ones (all but warmth) never
- * increase. */
+/* Needs stay in [0,1]. (They may rise: drink/eat restore thirst/hunger.) */
 static int
-needs_in_bounds(const pirr_sim_t *sim, float prev[PIRR_MAX_ENTITIES]
-                                      [PIRR_NEED_COUNT]) {
+needs_in_bounds(const pirr_sim_t *sim) {
     int ok = 1;
     for (int i = 0; i < sim->ents.n; i++) {
         const pirr_needs_t *nd = &sim->ents.ents[i].needs;
-        for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
             if (!(nd->v[k] >= 0.0f && nd->v[k] <= 1.0f))
                 ok = 0;
-            if (k != PIRR_NEED_WARMTH && nd->v[k] > prev[i][k])
-                ok = 0;
-            prev[i][k] = nd->v[k];
-        }
     }
     return ok;
 }
@@ -206,15 +200,13 @@ main(int argc, char **argv) {
     const uint64_t clock0 = sim.turn;   /* after init or --load */
     uint64_t cost_sum = 0;
     int invariant_ok = 1;
-    float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
-    (void)needs_in_bounds(&sim, prev_needs);   /* snapshot after init/load */
     int needs_ok = 1;
     for (long i = 0; i < limit; i++) {
         pirr_sim_apply(&sim, actions[i]);
         cost_sum += pirr_action_cost(actions[i].kind);
         if (!entities_inside_window(&sim))
             invariant_ok = 0;
-        if (!needs_in_bounds(&sim, prev_needs))
+        if (!needs_in_bounds(&sim))
             needs_ok = 0;
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
             cp_step[n_cp] = (long)(i + 1);
@@ -259,7 +251,12 @@ main(int argc, char **argv) {
         in_largest = pi >= 0 && met_scr.labels[pi] == met.largest_label;
     }
     if (csv_path) {
-        FILE *c = strcmp(csv_path, "-") == 0 ? stdout : fopen(csv_path, "w");
+        FILE *c = stdout;
+        int owned = 0;
+        if (strcmp(csv_path, "-") != 0) {
+            c = fopen(csv_path, "w");
+            owned = 1;
+        }
         if (!c) {
             fprintf(stderr, "%s: cannot write report %s\n", prog, csv_path);
             return 2;
@@ -301,11 +298,16 @@ main(int argc, char **argv) {
                     met.n_components, met.largest_component,
                     cin ? 1 : 0);
         }
-        if (c != stdout)
+        if (owned)
             fclose(c);
     }
     if (report_path) {
-        FILE *o = strcmp(report_path, "-") == 0 ? stdout : fopen(report_path, "w");
+        FILE *o = stdout;
+        int owned = 0;
+        if (strcmp(report_path, "-") != 0) {
+            o = fopen(report_path, "w");
+            owned = 1;
+        }
         if (!o) {
             fprintf(stderr, "%s: cannot write report %s\n", prog, report_path);
             return 2;
@@ -358,7 +360,7 @@ main(int argc, char **argv) {
                 met.n_components, met.largest_component, met.largest_label,
                 in_largest ? "true" : "false");
         fprintf(o, "  }\n}\n");
-        if (o != stdout)
+        if (owned)
             fclose(o);
     }
 
@@ -378,7 +380,7 @@ main(int argc, char **argv) {
                invariant_ok ? "ok" : "VIOLATED");
         printf("invariants clock_cost_sum %s\n",
                clock_ok ? "ok" : "VIOLATED");
-        printf("invariants needs_monotone %s\n",
+        printf("invariants needs_in_bounds %s\n",
                needs_ok ? "ok" : "VIOLATED");
     }
     return 0;

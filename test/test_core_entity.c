@@ -6,7 +6,8 @@
 #include "pirr.h"
 
 #define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
-#define MOVE(dx_, dy_) ((pirr_action_t){ PIRR_ACT_MOVE, (int8_t)(dx_), (int8_t)(dy_) })
+#define MOVE(dx_, dy_) ((pirr_action_t){ .kind = PIRR_ACT_MOVE, \
+                                          .dx = (int8_t)(dx_), .dy = (int8_t)(dy_) })
 
 static rlk_tile_t       tile_buf[N_TILES];
 static pirr_tile_vals_t vals_buf[N_TILES];
@@ -46,6 +47,7 @@ test_needs_drain_and_tiers(void) {
     pirr_sim_t s;
     pirr_sim_init(&s, 7, tile_buf, vals_buf, sum_buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
+    assert(p);
     int prev_tier = 0;
     for (int i = 0; i < 20000; i++) {
         float before[PIRR_NEED_COUNT];
@@ -105,10 +107,26 @@ static void
 test_wound_bleeds(void) {
     pirr_needs_t plain = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t hurt  = { .v = { 1, 1, 1, 1 } };
-    pirr_needs_update(&plain, 0, 3600, NULL, 0);
-    pirr_needs_update(&hurt, 2, 3600, NULL, 0);
+    pirr_needs_update(&plain, 0, 3600, NULL, 0, 0.0f);
+    pirr_needs_update(&hurt, 2, 3600, NULL, 0, 0.0f);
     assert(hurt.v[PIRR_NEED_THIRST] < plain.v[PIRR_NEED_THIRST]);
     assert(hurt.v[PIRR_NEED_FATIGUE] < plain.v[PIRR_NEED_FATIGUE]);
+}
+
+/* A heavy pack tires a moving entity faster (load01 = mass / limit). */
+static void
+test_load_tires(void) {
+    pirr_needs_t light = { .v = { 1, 1, 1, 1 } };
+    pirr_needs_t heavy = { .v = { 1, 1, 1, 1 } };
+    pirr_needs_update(&light, 0, 3600, NULL, 1, 0.0f);
+    pirr_needs_update(&heavy, 0, 3600, NULL, 1, 1.0f);
+    assert(heavy.v[PIRR_NEED_FATIGUE] < light.v[PIRR_NEED_FATIGUE]);
+    /* load only matters when moving */
+    pirr_needs_t idle0 = { .v = { 1, 1, 1, 1 } };
+    pirr_needs_t idle1 = { .v = { 1, 1, 1, 1 } };
+    pirr_needs_update(&idle0, 0, 3600, NULL, 0, 0.0f);
+    pirr_needs_update(&idle1, 0, 3600, NULL, 0, 1.0f);
+    assert(idle1.v[PIRR_NEED_FATIGUE] == idle0.v[PIRR_NEED_FATIGUE]);
 }
 
 /* Risky move: only when fatigued (tier >= 2), on wet or rough ground. */
@@ -180,6 +198,7 @@ main(void) {
     test_second_entity_drains();
     test_wound_roll();
     test_wound_bleeds();
+    test_load_tires();
     test_move_risky();
     test_wound_on_risky_move();
     test_needs_bounds_many_seeds();

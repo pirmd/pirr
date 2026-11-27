@@ -1,5 +1,6 @@
 #include <assert.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "action.h"
@@ -10,6 +11,10 @@ pirr_action_cost(uint8_t kind) {
     case PIRR_ACT_MOVE:  return PIRR_COST_MOVE_S;
     case PIRR_ACT_WAIT:  return PIRR_COST_WAIT_S;
     case PIRR_ACT_PLACE: return PIRR_COST_PLACE_S;
+    case PIRR_ACT_DRINK: return PIRR_COST_DRINK_S;
+    case PIRR_ACT_TAKE:  return PIRR_COST_TAKE_S;
+    case PIRR_ACT_CUT:   return PIRR_COST_CUT_S;
+    case PIRR_ACT_EAT:   return PIRR_COST_EAT_S;
     default:             return 0;   /* PIRR_ACT_NONE: no clock advance */
     }
 }
@@ -39,20 +44,32 @@ pirr_action_parse(const char *line, pirr_action_t *out) {
             if (*p != ' ' && *p != '\t' && *p != '\n' && *p != '\r')
                 return -1;
 
-    if (strcmp(word, "wait") == 0 && n == 1) {
-        *out = PIRR_ACTION_WAIT;
-        return 1;
-    }
-    if (strcmp(word, "place") == 0 && n == 1) {
-        *out = PIRR_ACTION_PLACE;
+    static const struct { const char *word; pirr_action_t act; } simple[] = {
+        { "wait",  PIRR_ACTION_WAIT  },
+        { "place", PIRR_ACTION_PLACE },
+        { "drink", PIRR_ACTION_DRINK },
+        { "take",  PIRR_ACTION_TAKE  },
+        { "cut",   PIRR_ACTION_CUT   },
+    };
+    for (size_t i = 0; i < sizeof simple / sizeof simple[0]; i++)
+        if (n == 1 && strcmp(word, simple[i].word) == 0) {
+            *out = simple[i].act;
+            return 1;
+        }
+    if (strcmp(word, "eat") == 0 && n == 2) {
+        char *end = NULL;
+        const long v = strtol(arg, &end, 10);
+        if (end == arg || *end != '\0' || v < 0 || v > 255)
+            return -1;
+        *out = (pirr_action_t){ .kind = PIRR_ACT_EAT, .arg = (uint8_t)v };
         return 1;
     }
     if (strcmp(word, "move") == 0 && n == 2 && arg[1] == '\0') {
         switch (arg[0]) {
-        case 'N': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, -1 }; return 1;
-        case 'E': *out = (pirr_action_t){ PIRR_ACT_MOVE, 1, 0 };  return 1;
-        case 'S': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, 1 };  return 1;
-        case 'W': *out = (pirr_action_t){ PIRR_ACT_MOVE, -1, 0 }; return 1;
+        case 'N': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, 0, -1 }; return 1;
+        case 'E': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, 1, 0 };  return 1;
+        case 'S': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, 0, 1 };  return 1;
+        case 'W': *out = (pirr_action_t){ PIRR_ACT_MOVE, 0, -1, 0 }; return 1;
         default:  return -1;
         }
     }

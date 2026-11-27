@@ -1,0 +1,25 @@
+pirr-journal v5
+# seed 42
+# hash a9a07ab04ae37e9f
+# golden replay: drink at the shore, cut a forest, take berries, eat one (seed 42)
+drink
+move E
+move E
+move N
+move N
+move E
+move N
+move N
+move N
+cut
+move N
+move N
+move N
+move N
+move N
+move N
+move N
+move N
+take
+eat 1
+wait

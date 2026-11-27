@@ -37,17 +37,21 @@ void pirr_sim_init(pirr_sim_t *sim, uint64_t seed,
                    rlk_tile_t *tile_buf, pirr_tile_vals_t *vals_buf,
                    pirr_chunk_rec_t *sum_buf);
 
-/* Apply one action: MOVE, WAIT and PLACE advance the clock by
- * pirr_action_cost; a MOVE into water or outside the loaded window is
- * blocked (pirr_tile_enterable). PLACE poses a marker trace on the
- * player's tile (pirr_world_set). Every entity's needs then age by the
- * cost of the action (pirr_needs_update), and a risky successful MOVE can
- * wound the player (pirr_move_risky, pirr_wound_roll). PIRR_ACT_NONE is a
+/* Apply one action: every action advances the clock by pirr_action_cost
+ * (even a blocked one: drink without water, take with a full pack). A MOVE
+ * into water or outside the loaded window is blocked (pirr_tile_enterable).
+ * PLACE poses a marker trace on the player's tile; DRINK restores thirst if
+ * a neighbour tile is water; TAKE picks up everything pickable on the
+ * player's tile (and marks it harvested); CUT fells a forest tile to grass
+ * and yields branches; EAT eats inventory item a.arg if edible. Every
+ * entity's needs then age by the cost of the action (pirr_needs_update,
+ * with the carried mass as load), and a risky successful MOVE can wound
+ * the player (pirr_move_risky, pirr_wound_roll). PIRR_ACT_NONE is a
  * no-op. Returns 1 if the player moved, else 0. */
 int pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a);
 
 /* Deterministic state hash: folds seed, clock, entities (position, needs,
- * wounds), tiles and values. */
+ * wounds, inventory), tiles and values. */
 uint64_t pirr_sim_hash(const pirr_sim_t *sim);
 
 /* Serialize the whole sim to f / load it back: a pirr section (magic,

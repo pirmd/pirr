@@ -13,7 +13,8 @@
 #include "tiles.h"
 
 #define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
-#define MOVE(dx_, dy_) ((pirr_action_t){ PIRR_ACT_MOVE, (int8_t)(dx_), (int8_t)(dy_) })
+#define MOVE(dx_, dy_) ((pirr_action_t){ .kind = PIRR_ACT_MOVE, \
+                                          .dx = (int8_t)(dx_), .dy = (int8_t)(dy_) })
 
 static rlk_tile_t       tile_buf[N_TILES];
 static pirr_tile_vals_t vals_buf[N_TILES];

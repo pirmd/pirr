@@ -8,6 +8,7 @@
  * exit 2. Shots mode: 0 ok, 1 write error, 3 journal error.
  */
 
+#include <assert.h>
 #include <errno.h>
 #include <inttypes.h>
 #include <stdio.h>
@@ -179,17 +180,48 @@ main(int argc, char **argv) {
 
         pirr_action_t a = PIRR_ACTION_NONE;
         if (pxl_app_was_triggered(&app, PXL_KEYB_UP))
-            a = (pirr_action_t){ PIRR_ACT_MOVE, 0, -1 };
+            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 0, .dy = -1 };
         else if (pxl_app_was_triggered(&app, PXL_KEYB_DOWN))
-            a = (pirr_action_t){ PIRR_ACT_MOVE, 0, 1 };
+            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 0, .dy = 1 };
         else if (pxl_app_was_triggered(&app, PXL_KEYB_RIGHT))
-            a = (pirr_action_t){ PIRR_ACT_MOVE, 1, 0 };
+            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 1, .dy = 0 };
         else if (pxl_app_was_triggered(&app, PXL_KEYB_LEFT))
-            a = (pirr_action_t){ PIRR_ACT_MOVE, -1, 0 };
+            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = -1, .dy = 0 };
         else if (pxl_app_was_triggered(&app, PXL_KEYB_SPACE))
             a = PIRR_ACTION_WAIT;
         else if (pxl_app_was_triggered(&app, PXL_KEYB_P))
             a = PIRR_ACTION_PLACE;
+        else if (pxl_app_was_triggered(&app, PXL_KEYB_F)) {
+            /* contextual: drink at water, cut forest, take pickables */
+            const pirr_entity_t *p =
+                pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
+            assert(p);
+            if (pirr_tile_water_adjacent(&sim.world, p->base.x, p->base.y))
+                a = PIRR_ACTION_DRINK;
+            else {
+                const rlk_tile_t *t =
+                    pirr_world_tile(&sim.world, p->base.x, p->base.y);
+                pirr_item_t y[PIRR_INV_CAP];
+                if (t && t->type == PIRR_TILE_FOREST)
+                    a = PIRR_ACTION_CUT;
+                else if (pirr_tile_yield(&sim.world, p->base.x, p->base.y,
+                                         y, PIRR_INV_CAP) > 0)
+                    a = PIRR_ACTION_TAKE;
+            }
+        } else if (pxl_app_was_triggered(&app, PXL_KEYB_E)) {
+            /* eat the first edible item in the pack */
+            const pirr_entity_t *p =
+                pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
+            assert(p);
+            for (int i = 0; i < p->inv_n; i++)
+                if (p->inv[i].nutrition > 0.0f) {
+                    a = (pirr_action_t){ .kind = PIRR_ACT_EAT,
+                                         .arg = (uint8_t)i };
+                    break;
+                }
+        } else if (pxl_app_was_triggered(&app, PXL_KEYB_I)) {
+            view.show_inv = !view.show_inv;   /* HUD toggle, no sim action */
+        }
 
         pirr_sim_apply(&sim, a);
 

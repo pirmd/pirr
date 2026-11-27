@@ -5,7 +5,8 @@
 #include "pirr.h"
 
 #define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
-#define MOVE(dx_, dy_) ((pirr_action_t){ PIRR_ACT_MOVE, (dx_), (dy_) })
+#define MOVE(dx_, dy_) ((pirr_action_t){ .kind = PIRR_ACT_MOVE, \
+                                          .dx = (int8_t)(dx_), .dy = (int8_t)(dy_) })
 
 static const pirr_action_t script[] = {
     MOVE(1, 0), MOVE(1, 0), MOVE(1, 0), MOVE(0, 1), MOVE(0, 1),
@@ -29,14 +30,21 @@ test_sim_determinism(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
-/* Action costs in seconds: move 2 s, wait 10 s, place 10 s, none 0. */
+/* Action costs in seconds: move 2, wait 10, place 10, drink 60, take 10,
+ * cut 240, eat 300, none 0. */
 static void
 test_action_costs(void) {
     assert(PIRR_COST_MOVE_S == 2 && PIRR_COST_WAIT_S == 10 &&
-           PIRR_COST_PLACE_S == 10);
+           PIRR_COST_PLACE_S == 10 && PIRR_COST_DRINK_S == 60 &&
+           PIRR_COST_TAKE_S == 10 && PIRR_COST_CUT_S == 240 &&
+           PIRR_COST_EAT_S == 300);
     assert(pirr_action_cost(PIRR_ACT_MOVE) == PIRR_COST_MOVE_S);
     assert(pirr_action_cost(PIRR_ACT_WAIT) == PIRR_COST_WAIT_S);
     assert(pirr_action_cost(PIRR_ACT_PLACE) == PIRR_COST_PLACE_S);
+    assert(pirr_action_cost(PIRR_ACT_DRINK) == PIRR_COST_DRINK_S);
+    assert(pirr_action_cost(PIRR_ACT_TAKE) == PIRR_COST_TAKE_S);
+    assert(pirr_action_cost(PIRR_ACT_CUT) == PIRR_COST_CUT_S);
+    assert(pirr_action_cost(PIRR_ACT_EAT) == PIRR_COST_EAT_S);
     assert(pirr_action_cost(PIRR_ACT_NONE) == 0);
 }
 
@@ -166,8 +174,19 @@ test_sim_journal_parse(void) {
     assert(pirr_action_parse("move X", &a) == -1);
     assert(pirr_action_parse("move N junk", &a) == -1);
     assert(pirr_action_parse("move", &a) == -1);
-    assert(pirr_action_check_header("pirr-journal v4\n") == 1);
-    assert(pirr_action_check_header("pirr-journal v3\n") == 0);
+    assert(pirr_action_parse("drink\n", &a) == 1 && a.kind == PIRR_ACT_DRINK);
+    assert(pirr_action_parse("take", &a) == 1 && a.kind == PIRR_ACT_TAKE);
+    assert(pirr_action_parse("cut", &a) == 1 && a.kind == PIRR_ACT_CUT);
+    assert(pirr_action_parse("eat 0\n", &a) == 1 && a.kind == PIRR_ACT_EAT &&
+           a.arg == 0);
+    assert(pirr_action_parse("eat 12", &a) == 1 && a.arg == 12);
+    assert(pirr_action_parse("eat", &a) == -1);
+    assert(pirr_action_parse("eat x", &a) == -1);
+    assert(pirr_action_parse("eat 256", &a) == -1);
+    assert(pirr_action_parse("eat 1 x", &a) == -1);
+    assert(pirr_action_parse("drink x", &a) == -1);
+    assert(pirr_action_check_header("pirr-journal v5\n") == 1);
+    assert(pirr_action_check_header("pirr-journal v4\n") == 0);
     assert(pirr_action_check_header("move N") == 0);
 }
 
@@ -258,7 +277,8 @@ test_sim_spawn_enterable(void) {
         pirr_sim_init(&sim, s, tb, vb, sb1);
         const pirr_entity_t *p = &sim.ents.ents[PIRR_PLAYER_ID];
         const rlk_tile_t *t = rlk_tilemap_get(&sim.world.tm, p->base.x, p->base.y);
-        assert(t && pirr_tile_enterable(t->type));
+        const int enterable = t && pirr_tile_enterable(t->type);
+        assert(enterable);
     }
 }
 

@@ -15,6 +15,9 @@ Play:
     arrow keys        move one tile
     space             wait
     p                 place a marker on the current tile
+    f                 contextual: drink at water, cut forest, take pickables
+    e                 eat the first edible item in the pack
+    i                 toggle the pack panel (counts, mass / 15 kg)
     escape            quit
 
 Binaries (built at the repo root):

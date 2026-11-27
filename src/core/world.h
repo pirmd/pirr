@@ -34,7 +34,8 @@ typedef enum {
 } pirr_tile_type_t;
 
 /* Game-defined rlk_tile_t.flags bits: traces posed on a tile. */
-#define PIRR_TILE_FLAG_MARKED 0x01   /* a marker stands on the tile */
+#define PIRR_TILE_FLAG_MARKED     0x01   /* a marker stands on the tile */
+#define PIRR_TILE_FLAG_HARVESTED  0x02   /* the pickables were taken */
 
 /* Closed vector of continuous tile values, explicit units. Adding a value
  * is an explicit decision, not a reflex. The 0..1 fields (humidity,

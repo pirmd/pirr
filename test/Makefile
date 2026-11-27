@@ -2,7 +2,7 @@
 
 PIRR_ROOT = ${.CURDIR:H}
 
-TST_CORE = test_core_world test_core_sim test_core_entity test_core_metrics
+TST_CORE = test_core_world test_core_sim test_core_entity test_core_items test_core_metrics
 TST_APP  = test_app_tiles test_app_render
 
 -include $(PIRR_ROOT)/config.mk
