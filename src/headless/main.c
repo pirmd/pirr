@@ -62,6 +62,176 @@ needs_in_bounds(const pirr_sim_t *sim) {
     return ok;
 }
 
+static const char *type_name[PIRR_TILE_COUNT] =
+    { "water", "sand", "grass", "forest", "rock" };
+
+/* Everything the report writers need from one replayed run. */
+typedef struct {
+    pirr_sim_t *sim;          /* non-const: the csv writer re-syncs windows */
+    uint64_t seed;
+    long limit;
+    uint64_t hash;
+    const uint64_t *cp_hash;  /* checkpoints */
+    const long *cp_step;
+    int n_cp;
+    int invariant_ok, clock_ok, needs_ok;
+    int cred_ok, in_largest;
+    pirr_metrics_t *met;   /* non-const: the csv writer recomputes into it */
+} report_t;
+
+/* Per-window worldgen metrics as CSV: one line per surveyed window, a
+ * side x side grid around the spawn, SURVEY_STRIDE tiles apart; window 0
+ * is the spawn window. "-" writes to stdout. The column order is
+ * duplicated in test/fuzz-credibility.sh. Returns 0, or 2 on write error. */
+static int
+write_report_csv(const char *prog, report_t *rep, const char *csv_path,
+                 int windows) {
+    FILE *c = stdout;
+    int owned = 0;
+    if (strcmp(csv_path, "-") != 0) {
+        c = fopen(csv_path, "w");
+        owned = 1;
+    }
+    if (!c) {
+        fprintf(stderr, "%s: cannot write report %s\n", prog, csv_path);
+        return 2;
+    }
+    fprintf(c, "seed,win,water_frac,land_frac,entropy,edge_frac,"
+               "pair_entropy,n_patches,speckle_tiles,"
+               "moran_alt,moran_hum,moran_tmp,moran_fert,"
+               "alt_min,alt_max,alt_mean,hum_min,hum_max,hum_mean,"
+               "tmp_min,tmp_max,tmp_mean,fert_min,fert_max,fert_mean,"
+               "n_comp,largest,center_in_largest\n");
+    int sx = 0, sy = 0;
+    (void)pirr_world_spawn(&rep->sim->world, &sx, &sy);
+    int side = 1;
+    while (side * side < windows)
+        side++;
+    for (int k = 0; k < windows; k++) {
+        const int dx = (k % side - side / 2) * SURVEY_STRIDE;
+        const int dy = (k / side - side / 2) * SURVEY_STRIDE;
+        pirr_world_sync(&rep->sim->world, sx + dx, sy + dy, 0);
+        pirr_world_metrics(&rep->sim->world, rep->met, &met_scr);
+        const int ci = rlk_tilemap_index(&rep->sim->world.tm, sx + dx, sy + dy);
+        const int cin =
+            ci >= 0 && met_scr.labels[ci] == rep->met->largest_label;
+        fprintf(c, "%" PRIu64 ",%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,"
+                   "%.6f,%.6f,%.6f,%.6f,"
+                   "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
+                   "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
+                   "%d,%d,%d\n",
+                rep->seed, k, rep->met->water_frac, rep->met->land_frac,
+                rep->met->entropy, rep->met->edge_frac, rep->met->pair_entropy,
+                rep->met->n_patches, rep->met->speckle_tiles,
+                rep->met->alt.moran, rep->met->hum.moran,
+                rep->met->temp.moran, rep->met->fert.moran,
+                rep->met->alt.min, rep->met->alt.max, rep->met->alt.mean,
+                rep->met->hum.min, rep->met->hum.max, rep->met->hum.mean,
+                rep->met->temp.min, rep->met->temp.max, rep->met->temp.mean,
+                rep->met->fert.min, rep->met->fert.max, rep->met->fert.mean,
+                rep->met->n_components, rep->met->largest_component,
+                cin ? 1 : 0);
+    }
+    if (owned)
+        fclose(c);
+    return 0;
+}
+
+/* Full run report as "pirr-report v5" JSON: hash, checkpoints, invariants,
+ * credibility, window metrics. "-" writes to stdout. Returns 0, or 2 on
+ * write error. */
+static int
+write_report_json(const char *prog, const report_t *rep,
+                  const char *report_path) {
+    FILE *o = stdout;
+    int owned = 0;
+    if (strcmp(report_path, "-") != 0) {
+        o = fopen(report_path, "w");
+        owned = 1;
+    }
+    if (!o) {
+        fprintf(stderr, "%s: cannot write report %s\n", prog, report_path);
+        return 2;
+    }
+    const pirr_metrics_t *met = rep->met;
+    fprintf(o, "{\n  \"format\": \"pirr-report v5\",\n");
+    fprintf(o, "  \"seed\": %" PRIu64 ",\n", rep->seed);
+    fprintf(o, "  \"steps\": %ld,\n", rep->limit);
+    fprintf(o, "  \"hash\": \"%016" PRIx64 "\",\n", rep->hash);
+    fprintf(o, "  \"checkpoints\": [\n");
+    for (int i = 0; i < rep->n_cp; i++)
+        fprintf(o, "    {\"step\": %ld, \"hash\": \"%016" PRIx64 "\"}%s\n",
+                rep->cp_step[i], rep->cp_hash[i], i + 1 < rep->n_cp ? "," : "");
+    fprintf(o, "  ],\n");
+    fprintf(o, "  \"invariants\": {\"entities_inside_window\": %s},\n",
+            rep->invariant_ok ? "true" : "false");
+    fprintf(o, "  \"credibility_ok\": %s,\n", rep->cred_ok ? "true" : "false");
+    fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d},\n",
+            rep->sim->world.tm.w, rep->sim->world.tm.h);
+    fprintf(o, "  \"metrics\": {\n");
+    fprintf(o, "    \"tiles\": {");
+    for (int t = 0; t < PIRR_TILE_COUNT; t++)
+        fprintf(o, "%s\"%s\": %ld", t ? ", " : "", type_name[t], met->tiles[t]);
+    fprintf(o, "},\n");
+    fprintf(o, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
+            met->water_frac, met->land_frac);
+    fprintf(o, "    \"entropy\": %.6f, \"edge_frac\": %.6f,"
+               " \"pair_entropy\": %.6f,\n",
+            met->entropy, met->edge_frac, met->pair_entropy);
+    fprintf(o, "    \"n_patches\": %d, \"speckle_tiles\": %d,\n",
+            met->n_patches, met->speckle_tiles);
+    fprintf(o, "    \"moran\": {\"altitude\": %.6f, \"humidity\": %.6f,"
+               " \"temperature\": %.6f, \"fertility\": %.6f},\n",
+            met->alt.moran, met->hum.moran, met->temp.moran, met->fert.moran);
+    fprintf(o, "    \"fields\": {\n");
+    const struct { const char *name;
+                   const rlk_stats_field_t *fs; } fld[4] = {
+        { "altitude", &met->alt }, { "humidity", &met->hum },
+        { "temperature", &met->temp }, { "fertility", &met->fert }
+    };
+    for (int k = 0; k < 4; k++)
+        fprintf(o, "      \"%s\": {\"min\": %.6f, \"max\": %.6f,"
+                   " \"mean\": %.6f}%s\n",
+                fld[k].name, fld[k].fs->min, fld[k].fs->max,
+                fld[k].fs->mean, k + 1 < 4 ? "," : "");
+    fprintf(o, "    },\n");
+    fprintf(o, "    \"walkable\": {\"n_components\": %d,"
+               " \"largest_component\": %d, \"largest_label\": %d,"
+               " \"player_in_largest\": %s}\n",
+            met->n_components, met->largest_component, met->largest_label,
+            rep->in_largest ? "true" : "false");
+    fprintf(o, "  }\n}\n");
+    if (owned)
+        fclose(o);
+    return 0;
+}
+
+/* Plain summary on stdout: world tile counts over the loaded window,
+ * invariants, death record. */
+static void
+write_summary(const report_t *rep) {
+    const pirr_sim_t *sim = rep->sim;
+    long counts[PIRR_TILE_COUNT] = {0};
+    for (int i = 0; i < sim->world.tm.w * sim->world.tm.h; i++)
+        counts[sim->world.tm.tiles[i].type]++;
+    printf("seed %" PRIu64 "\n", rep->seed);
+    printf("steps %ld\n", rep->limit);
+    printf("hash %016" PRIx64 "\n", rep->hash);
+    for (int t = 0; t < PIRR_TILE_COUNT; t++)
+        printf("%s %ld\n", type_name[t], counts[t]);
+    printf("invariants entities_inside_window %s\n",
+           rep->invariant_ok ? "ok" : "VIOLATED");
+    printf("invariants clock_cost_sum %s\n",
+           rep->clock_ok ? "ok" : "VIOLATED");
+    printf("invariants needs_in_bounds %s\n",
+           rep->needs_ok ? "ok" : "VIOLATED");
+    const pirr_entity_t *pl = &sim->ents.ents[PIRR_PLAYER_ID];
+    assert(pl);
+    printf("player dead %s\n", pl->dead ? "yes" : "no");
+    if (pl->dead)
+        printf("death cause %s\n", pirr_death_cause_name(pl->dead_cause));
+}
+
 int
 main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
@@ -221,9 +391,6 @@ main(int argc, char **argv) {
         }
     }
 
-    static const char *type_name[PIRR_TILE_COUNT] =
-        { "water", "sand", "grass", "forest", "rock" };
-
     if (hash_only) {
         printf("%016" PRIx64 "\n", hash);
         return 0;
@@ -232,151 +399,31 @@ main(int argc, char **argv) {
     /* Window metrics, computed only on request (the plain fuzz path never
      * asks for a report). */
     pirr_metrics_t met;
-    int cred_ok = 0, in_largest = 0;
+    report_t rep = { .sim = &sim, .seed = seed, .limit = limit, .hash = hash,
+                     .cp_hash = cp_hash, .cp_step = cp_step, .n_cp = n_cp,
+                     .invariant_ok = invariant_ok, .clock_ok = clock_ok,
+                     .needs_ok = needs_ok, .met = &met };
     if (report_path || csv_path) {
         pirr_world_metrics(&sim.world, &met, &met_scr);
-        cred_ok = pirr_metrics_plausible(&sim.world, &met);
+        rep.cred_ok = pirr_metrics_plausible(&sim.world, &met);
         const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
         const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
-        in_largest = pi >= 0 && met_scr.labels[pi] == met.largest_label;
+        rep.in_largest = pi >= 0 && met_scr.labels[pi] == met.largest_label;
     }
     if (csv_path) {
-        FILE *c = stdout;
-        int owned = 0;
-        if (strcmp(csv_path, "-") != 0) {
-            c = fopen(csv_path, "w");
-            owned = 1;
-        }
-        if (!c) {
-            fprintf(stderr, "%s: cannot write report %s\n", prog, csv_path);
-            return 2;
-        }
-        /* column order is duplicated in test/fuzz-credibility.sh */
-        fprintf(c, "seed,win,water_frac,land_frac,entropy,edge_frac,"
-                   "pair_entropy,n_patches,speckle_tiles,"
-                   "moran_alt,moran_hum,moran_tmp,moran_fert,"
-                   "alt_min,alt_max,alt_mean,hum_min,hum_max,hum_mean,"
-                   "tmp_min,tmp_max,tmp_mean,fert_min,fert_max,fert_mean,"
-                   "n_comp,largest,center_in_largest\n");
-        /* One line per surveyed window: a side x side grid around the
-         * spawn, SURVEY_STRIDE tiles apart; window 0 is the spawn window. */
-        int sx = 0, sy = 0;
-        (void)pirr_world_spawn(&sim.world, &sx, &sy);
-        int side = 1;
-        while (side * side < windows)
-            side++;
-        for (int k = 0; k < windows; k++) {
-            const int dx = (k % side - side / 2) * SURVEY_STRIDE;
-            const int dy = (k / side - side / 2) * SURVEY_STRIDE;
-            pirr_world_sync(&sim.world, sx + dx, sy + dy, 0);
-            pirr_world_metrics(&sim.world, &met, &met_scr);
-            const int ci = rlk_tilemap_index(&sim.world.tm, sx + dx, sy + dy);
-            const int cin = ci >= 0 && met_scr.labels[ci] == met.largest_label;
-            fprintf(c, "%" PRIu64 ",%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,"
-                       "%.6f,%.6f,%.6f,%.6f,"
-                       "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
-                       "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
-                       "%d,%d,%d\n",
-                    seed, k, met.water_frac, met.land_frac, met.entropy,
-                    met.edge_frac, met.pair_entropy, met.n_patches,
-                    met.speckle_tiles, met.alt.moran, met.hum.moran,
-                    met.temp.moran, met.fert.moran,
-                    met.alt.min, met.alt.max, met.alt.mean,
-                    met.hum.min, met.hum.max, met.hum.mean,
-                    met.temp.min, met.temp.max, met.temp.mean,
-                    met.fert.min, met.fert.max, met.fert.mean,
-                    met.n_components, met.largest_component,
-                    cin ? 1 : 0);
-        }
-        if (owned)
-            fclose(c);
+        const int rc = write_report_csv(prog, &rep, csv_path, windows);
+        if (rc)
+            return rc;
     }
     if (report_path) {
-        FILE *o = stdout;
-        int owned = 0;
-        if (strcmp(report_path, "-") != 0) {
-            o = fopen(report_path, "w");
-            owned = 1;
-        }
-        if (!o) {
-            fprintf(stderr, "%s: cannot write report %s\n", prog, report_path);
-            return 2;
-        }
-        fprintf(o, "{\n  \"format\": \"pirr-report v5\",\n");
-        fprintf(o, "  \"seed\": %" PRIu64 ",\n", seed);
-        fprintf(o, "  \"steps\": %ld,\n", limit);
-        fprintf(o, "  \"hash\": \"%016" PRIx64 "\",\n", hash);
-        fprintf(o, "  \"checkpoints\": [\n");
-        for (int i = 0; i < n_cp; i++)
-            fprintf(o, "    {\"step\": %ld, \"hash\": \"%016" PRIx64 "\"}%s\n",
-                    cp_step[i], cp_hash[i], i + 1 < n_cp ? "," : "");
-        fprintf(o, "  ],\n");
-        fprintf(o, "  \"invariants\": {\"entities_inside_window\": %s},\n",
-                invariant_ok ? "true" : "false");
-        fprintf(o, "  \"credibility_ok\": %s,\n", cred_ok ? "true" : "false");
-        fprintf(o, "  \"world\": {\"w\": %d, \"h\": %d},\n",
-                sim.world.tm.w, sim.world.tm.h);
-        fprintf(o, "  \"metrics\": {\n");
-        fprintf(o, "    \"tiles\": {");
-        for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            fprintf(o, "%s\"%s\": %ld", t ? ", " : "", type_name[t], met.tiles[t]);
-        fprintf(o, "},\n");
-        fprintf(o, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
-                met.water_frac, met.land_frac);
-        fprintf(o, "    \"entropy\": %.6f, \"edge_frac\": %.6f,"
-                   " \"pair_entropy\": %.6f,\n",
-                met.entropy, met.edge_frac, met.pair_entropy);
-        fprintf(o, "    \"n_patches\": %d, \"speckle_tiles\": %d,\n",
-                met.n_patches, met.speckle_tiles);
-        fprintf(o, "    \"moran\": {\"altitude\": %.6f, \"humidity\": %.6f,"
-                   " \"temperature\": %.6f, \"fertility\": %.6f},\n",
-                met.alt.moran, met.hum.moran, met.temp.moran,
-                met.fert.moran);
-        fprintf(o, "    \"fields\": {\n");
-        const struct { const char *name;
-                       const rlk_stats_field_t *fs; } fld[4] = {
-            { "altitude", &met.alt }, { "humidity", &met.hum },
-            { "temperature", &met.temp }, { "fertility", &met.fert }
-        };
-        for (int k = 0; k < 4; k++)
-            fprintf(o, "      \"%s\": {\"min\": %.6f, \"max\": %.6f,"
-                       " \"mean\": %.6f}%s\n",
-                    fld[k].name, fld[k].fs->min, fld[k].fs->max,
-                    fld[k].fs->mean, k + 1 < 4 ? "," : "");
-        fprintf(o, "    },\n");
-        fprintf(o, "    \"walkable\": {\"n_components\": %d,"
-                   " \"largest_component\": %d, \"largest_label\": %d,"
-                   " \"player_in_largest\": %s}\n",
-                met.n_components, met.largest_component, met.largest_label,
-                in_largest ? "true" : "false");
-        fprintf(o, "  }\n}\n");
-        if (owned)
-            fclose(o);
+        const int rc = write_report_json(prog, &rep, report_path);
+        if (rc)
+            return rc;
     }
 
     /* Plain summary on stdout, unless a report already went there. */
     if ((!report_path || strcmp(report_path, "-") != 0)
-        && (!csv_path || strcmp(csv_path, "-") != 0)) {
-        /* world summary: tile type counts over the loaded window */
-        long counts[PIRR_TILE_COUNT] = {0};
-        for (int i = 0; i < sim.world.tm.w * sim.world.tm.h; i++)
-            counts[sim.world.tm.tiles[i].type]++;
-        printf("seed %" PRIu64 "\n", seed);
-        printf("steps %ld\n", limit);
-        printf("hash %016" PRIx64 "\n", hash);
-        for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            printf("%s %ld\n", type_name[t], counts[t]);
-        printf("invariants entities_inside_window %s\n",
-               invariant_ok ? "ok" : "VIOLATED");
-        printf("invariants clock_cost_sum %s\n",
-               clock_ok ? "ok" : "VIOLATED");
-        printf("invariants needs_in_bounds %s\n",
-               needs_ok ? "ok" : "VIOLATED");
-        const pirr_entity_t *pl = pirr_entity_get(&sim.ents, PIRR_PLAYER_ID);
-        assert(pl);
-        printf("player dead %s\n", pl->dead ? "yes" : "no");
-        if (pl->dead)
-            printf("death cause %s\n", pirr_death_cause_name(pl->dead_cause));
-    }
+        && (!csv_path || strcmp(csv_path, "-") != 0))
+        write_summary(&rep);
     return 0;
 }

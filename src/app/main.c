@@ -13,8 +13,9 @@
  * death screen offers r (replay the same seed), n (next seed, no prompt)
  * and escape (quit).
  *
- * -h/--help: usage on stdout, exit 0; unknown argument: usage on stderr,
- * exit 2. Shots mode: 0 ok, 1 write error, 3 action log error.
+ * -h/--help: usage on stdout, exit 0; unknown argument or invalid value:
+ * usage on stderr, exit 2. Shots mode: 0 ok, 1 write error, 3 action log
+ * error.
  */
 
 #define _POSIX_C_SOURCE 200809L   /* mkdir, sys/stat.h */
@@ -22,6 +23,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -155,9 +157,78 @@ usage(const char *prog, FILE *out) {
     fprintf(out,
             "usage: %s [-h|--help] [--seed N] [--width W] [--height H]"
             " [--zoom Z] [--log FILE] [--frames K] [--shots-dir DIR]\n"
-            "  interactive: window %dx%d by default, seed 1 without --seed,"
-            " zoom 2 without --zoom, F11 fullscreen, F2 dev HUD, ? help\n",
-            prog, PIRR_WIN_W, PIRR_WIN_H);
+            "  interactive: window %dx%d by default, seed %u without --seed,"
+            " zoom %d without --zoom, F11 fullscreen, F2 dev HUD, ? help\n",
+            prog, PIRR_WIN_W, PIRR_WIN_H, PIRR_SEED_DEFAULT, PIRR_ZOOM_DEFAULT);
+}
+
+/* CLI state filled by parse_args. */
+typedef struct {
+    uint64_t seed;
+    const char *log_path;
+    const char *shots_dir;
+    long frames;
+    long win_w, win_h, zoom;
+} cli_cfg_t;
+
+static int
+bad_usage(const char *prog) {
+    usage(prog, stderr);
+    return 2;
+}
+
+/* Parse argv into cfg, one table row per option. Returns 0 to continue,
+ * 1 when -h/--help was printed, 2 on a usage error. Numeric values must
+ * parse fully and stay within their row bounds. */
+static int
+parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
+    enum { OPT_U64 = 'u', OPT_LONG = 'l', OPT_STR = 's', OPT_FLAG = 'f' };
+    typedef struct {
+        const char *name;
+        int kind;               /* OPT_* */
+        void *dst;
+        long lo, hi;            /* OPT_LONG bounds */
+    } opt_t;
+    const opt_t opts[] = {
+        { "-h", OPT_FLAG, NULL, 0, 0 },     { "--help", OPT_FLAG, NULL, 0, 0 },
+        { "--seed", OPT_U64, &cfg->seed, 0, 0 },
+        { "--zoom", OPT_LONG, &cfg->zoom, PIRR_ZOOM_MIN, PIRR_ZOOM_MAX },
+        { "--width", OPT_LONG, &cfg->win_w, PIRR_WIN_MIN, PIRR_WIN_MAX },
+        { "--height", OPT_LONG, &cfg->win_h, PIRR_WIN_MIN, PIRR_WIN_MAX },
+        { "--log", OPT_STR, &cfg->log_path, 0, 0 },
+        { "--frames", OPT_LONG, &cfg->frames, 1, LONG_MAX },
+        { "--shots-dir", OPT_STR, &cfg->shots_dir, 0, 0 },
+    };
+    for (int i = 1; i < argc; i++) {
+        const opt_t *o = NULL;
+        for (size_t k = 0; k < sizeof opts / sizeof *opts; k++)
+            if (strcmp(argv[i], opts[k].name) == 0) {
+                o = &opts[k];
+                break;
+            }
+        if (!o || (o->kind != OPT_FLAG && i + 1 >= argc))
+            return bad_usage(prog);     /* unknown option or missing value */
+        if (o->kind == OPT_FLAG) {
+            usage(prog, stdout);
+            return 1;
+        }
+        const char *v = argv[++i];
+        char *end = NULL;
+        if (o->kind == OPT_STR)
+            *(const char **)o->dst = v;
+        else if (o->kind == OPT_U64) {
+            const uint64_t n = strtoull(v, &end, 0);
+            if (end == v || *end != '\0')
+                return bad_usage(prog);
+            *(uint64_t *)o->dst = n;
+        } else {
+            const long n = strtol(v, &end, 0);
+            if (end == v || *end != '\0' || n < o->lo || n > o->hi)
+                return bad_usage(prog);
+            *(long *)o->dst = n;
+        }
+    }
+    return 0;
 }
 
 int
@@ -166,61 +237,27 @@ main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
     const char *prog = slash ? slash + 1 : argv[0];
 
-    uint64_t seed = PIRR_SEED_DEFAULT;   /* like headless: no prompt w/o --seed */
-    const char *log_path = NULL;
-    const char *shots_dir = NULL;
-    long frames = 8;
-    long win_w = PIRR_WIN_W, win_h = PIRR_WIN_H, zoom = PIRR_ZOOM_DEFAULT;
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
-            usage(prog, stdout);
-            return 0;
-        } else if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
-            seed = strtoull(argv[++i], NULL, 0);
-        } else if (strcmp(a, "--zoom") == 0 && i + 1 < argc) {
-            char *end = NULL;
-            zoom = strtol(argv[++i], &end, 0);
-            if (end == argv[i] || *end != '\0' ||
-                zoom < PIRR_ZOOM_MIN || zoom > PIRR_ZOOM_MAX) {
-                usage(prog, stderr);
-                return 2;
-            }
-        } else if ((strcmp(a, "--width") == 0 || strcmp(a, "--height") == 0)
-                   && i + 1 < argc) {
-            char *end = NULL;
-            long v = strtol(argv[++i], &end, 0);
-            if (end == argv[i] || *end != '\0' ||
-                v < PIRR_WIN_MIN || v > PIRR_WIN_MAX) {
-                usage(prog, stderr);
-                return 2;
-            }
-            if (a[2] == 'w')
-                win_w = v;
-            else
-                win_h = v;
-        } else if (strcmp(a, "--log") == 0 && i + 1 < argc) {
-            log_path = argv[++i];
-        } else if (strcmp(a, "--frames") == 0 && i + 1 < argc) {
-            frames = strtol(argv[++i], NULL, 0);
-        } else if (strcmp(a, "--shots-dir") == 0 && i + 1 < argc) {
-            shots_dir = argv[++i];
-        } else {
-            usage(prog, stderr);    /* unknown argument */
-            return 2;
-        }
-    }
+    /* Defaults match headless: seed 1, no prompt without --seed. */
+    cli_cfg_t cfg = { .seed = PIRR_SEED_DEFAULT, .frames = 8,
+                      .win_w = PIRR_WIN_W, .win_h = PIRR_WIN_H,
+                      .zoom = PIRR_ZOOM_DEFAULT };
+    const int prc = parse_args(argc, argv, prog, &cfg);
+    if (prc == 1)
+        return 0;               /* -h/--help printed on stdout */
+    if (prc != 0)
+        return 2;
 
-    if (shots_dir)
-        return shots_main(prog, seed, log_path, frames, shots_dir, zoom);
+    if (cfg.shots_dir)
+        return shots_main(prog, cfg.seed, cfg.log_path, cfg.frames,
+                          cfg.shots_dir, cfg.zoom);
 
-    pxl_app_cfg_t cfg = {
+    pxl_app_cfg_t app_cfg = {
         .title = "pirr",
-        .width = (int)win_w,
-        .height = (int)win_h,
+        .width = (int)cfg.win_w,
+        .height = (int)cfg.win_h,
     };
     pxl_app_t app;
-    if (pxl_app_init(&app, &cfg) != PXL_SUCCESS) {
+    if (pxl_app_init(&app, &app_cfg) != PXL_SUCCESS) {
         fprintf(stderr, "pirr: backend init failed\n");
         return 1;
     }
@@ -230,10 +267,10 @@ main(int argc, char **argv) {
     int quit = 0;
     while (!quit) {
         static pirr_sim_t sim;
-        pirr_sim_init(&sim, seed, &wbuf);
+        pirr_sim_init(&sim, cfg.seed, &wbuf);
         static pirr_render_t view;
         pirr_render_init(&view, &sim);
-        view.zoom = (int)zoom;   /* launch zoom, kept across lives */
+        view.zoom = (int)cfg.zoom;   /* launch zoom, kept across lives */
 
         /* Turn loop: wait for an event; a key press is one action, which
          * costs its time on the sim clock. */
@@ -257,7 +294,7 @@ main(int argc, char **argv) {
                 if (pxl_app_was_triggered(&app, PXL_KEYB_R))
                     next = 1;
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_N)) {
-                    seed++;   /* new seed without prompt */
+                    cfg.seed++;   /* new seed without prompt */
                     next = 1;
                 }
             } else {
@@ -291,11 +328,11 @@ main(int argc, char **argv) {
                     view.show_help = !view.show_help; /* ? help overlay, no sim action */
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_EQUAL) ||
                          pxl_app_was_triggered(&app, PXL_KEYB_KP_ADD)) {
-                    if (view.zoom < 4)
+                    if (view.zoom < PIRR_ZOOM_MAX)
                         view.zoom++;   /* + zoom in, no sim action */
                 } else if (pxl_app_was_triggered(&app, PXL_KEYB_MINUS) ||
                            pxl_app_was_triggered(&app, PXL_KEYB_KP_SUBTRACT)) {
-                    if (view.zoom > 1)
+                    if (view.zoom > PIRR_ZOOM_MIN)
                         view.zoom--;   /* - zoom out, no sim action */
                 }
                 pirr_sim_apply(&sim, a);
