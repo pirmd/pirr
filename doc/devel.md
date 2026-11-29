@@ -21,6 +21,25 @@ headless CLI (the full flag list is in src/headless/main.c):
            [--save f] [--load f] [log]         (no log = stdin)
 --seed may be omitted when the log carries a "# seed N" line.
 
+## File formats
+
+pirr reads and writes a few files. Each format is specified in one place
+only; this list says where.
+
+- Action log (text, magic "pirr-action-log v9", LF line endings): grammar
+  and version history in src/core/action_log.h. Replayed by headless and
+  by pirr --log, produced by the fuzz scripts, kept as golden replays in
+  test/golden/.
+- Save (binary, native-endian, same-machine only, not portable): "PSIM" v6
+  sim section, then the rlk world section and a "PSUM" v1 chunk summary
+  section. Contract in src/core/sim.h and src/core/world.h, used by
+  headless --save/--load.
+- Shots: P6 PPM images (standard format), written by pirr --shots-dir.
+- Reports: JSON, CSV and text summaries on stdout (standard formats),
+  written by headless --report-json / --report-csv.
+- DEPS: provenance stamp of the rlk/pxl commits the tracked oracles were
+  built against, refreshed by make deps.
+
 ## Oracles
 
 Golden replays. Each test/golden/*.log is one self-contained case: a
