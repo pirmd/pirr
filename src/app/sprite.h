@@ -15,7 +15,7 @@ static const char PIRR_SPRITE[PIRR_SPRITE_PX][PIRR_SPRITE_PX + 1] = {
     ".....OHHHHO.....",
     "....OHHHHHHO....",
     "....OHSSSSHO....",
-    "....OSSESESO....",
+    "....OSSSESEO....",
     "....OSSSSSSO....",
     "...OAAAAAAAAO...",
     "..OOCCCCCCCCOO..",

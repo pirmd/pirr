@@ -114,6 +114,7 @@ pirr_render_init(pirr_render_t *r, pirr_sim_t *sim) {
     r->show_dev = 0;
     r->show_help = 0;
     r->zoom = 2;
+    r->facing = 1;
     r->prev_seq = sim->result_seq;
     const pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
     assert(p);
@@ -186,14 +187,16 @@ draw_diamond(pxl_canvas_t *cnv, int cx, int cy, int r, int z) {
  * alpha-aware blit (inter-version BILAN). Each source pixel becomes a
  * z x z block at zoom z. */
 static void
-draw_sprite(pxl_canvas_t *cnv, const pirr_tileset_t *t, int x, int y, int z) {
+draw_sprite(pxl_canvas_t *cnv, const pirr_tileset_t *t, int x, int y, int z,
+            int flip) {
     const int col = PIRR_SPRITE_TILE % t->ts.cols;
     const int row = PIRR_SPRITE_TILE / t->ts.cols;
     for (int py = 0; py < PIRR_TILE_PX; py++)
         for (int px = 0; px < PIRR_TILE_PX; px++) {
+            const int sx = flip ? PIRR_TILE_PX - 1 - px : px;
             const pxl_t c = t->atlas.data[(row * PIRR_TILE_PX + py) *
                                           t->atlas.stride +
-                                          col * PIRR_TILE_PX + px];
+                                          col * PIRR_TILE_PX + sx];
             if (c == 0)
                 continue;
             pxl_canvas_set_color(cnv, c);
@@ -300,7 +303,8 @@ draw_entities(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
         pxl_canvas_set_color(cnv, pirr_palette[PAL_SHADOW]);
         pxl_fill_circle(cnv, e->base.x * TS + TS / 2,
                         e->base.y * TS + TS - 2 * z, 4 * z);
-        draw_sprite(cnv, &r->tiles, e->base.x * TS, e->base.y * TS, z);
+        draw_sprite(cnv, &r->tiles, e->base.x * TS, e->base.y * TS, z,
+                    i == PIRR_PLAYER_ID && r->facing < 0);
     }
 }
 

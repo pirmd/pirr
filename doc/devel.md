@@ -91,5 +91,6 @@ log is self-contained too:
 
 ## Devlog captures
 
-./pirr --seed N --log F --frames K --shots-dir D writes P6 PPM frames
-offscreen, with no display.
+./pirr --seed N --log F --frames K --shots-dir /tmp/pirr-shots writes P6 PPM
+frames offscreen, with no display. The shots dir is a scratch dir outside
+the repo (ephemeral, regenerable): nothing in the repo is gitignored for it.

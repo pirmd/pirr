@@ -117,6 +117,36 @@ one. Every other action is atomic.
 After death the app shows the death screen: survival time, cause, seed,
 then replay the same seed (r) or take the next seed (n).
 
+## Scales
+
+Time, distance and mass each have one unit, chosen so the survival loop
+reads in days, tiles and kilos:
+
+- Time is the action clock in seconds (sim.h): one day is 86400 s and a
+  game starts at J1 08:00. Every applied action advances the clock by its
+  cost (action.h): move 2 s (diagonal 3 s), wait/place/take 10 s,
+  drink/clean 1 min, cut 4 min, eat 5 min, rest 10 min, sleep up to 8 h.
+  The app is turn-based: it blocks on input and one key press is one
+  action, so real play time grows with the number of actions, not with
+  the wall clock. Three simulated days (259200 s) are nine sleeps (nine
+  key presses) or 129600 moves.
+- Distance is the tile. There is no meters-per-tile constant: meters exist
+  only for altitude (PIRR_ALT_SCALE_M maps the altitude field to
+  0..1200 m, sea level at 480 m, lapse 0.0065 C/m). The 2 s move cost is a
+  game pace, not a physical speed, and the latitude temperature gradient
+  (world.c, 512 tiles per 22 C) is a worldgen gradient, not a geographic
+  scale. A chunk is 32 tiles, the loaded window 96x96 tiles, and the
+  spawn guarantees water within a Chebyshev radius of 4 tiles.
+- Needs are ratios against the clock: thirst empties in 2.5 days, hunger
+  in 10 days, idle fatigue in 2 days, walking fatigue in 8 h. One drink
+  restores 0.5 thirst, one berry 0.2 hunger: one 8 h sleep covers about a
+  day of walking, one drink 1.25 days, one berry 2 days. These ratios, not
+  the absolute seconds, are the design contract.
+- Mass is in kg: berry 0.2, branch 1.5, stone 2.0. The pack holds 32 items
+  and 15 kg, and the carried load adds up to 50% fatigue drain on moves.
+- On screen a tile is 16 px times the zoom (1..4, default 2): the default
+  960x720 window shows 30x22 tiles, camera centered on the player.
+
 ## Determinism
 
 The final state is a pure function of the seed and the action log.

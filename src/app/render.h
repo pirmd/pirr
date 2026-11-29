@@ -38,6 +38,9 @@ typedef struct {
     int      show_dev;                   /* dev HUD toggle (F2), off by default */
     int      show_help;                  /* help overlay toggle (?), off */
     int      zoom;                       /* zoom factor 1..4 (+/-), 2 by default */
+    int      facing;                     /* +1 right / -1 left: app-side only,
+                                            set from the last move key in main,
+                                            never folded into sim or hash */
 } pirr_render_t;
 
 void pirr_render_init(pirr_render_t *r, pirr_sim_t *sim);

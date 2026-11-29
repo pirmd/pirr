@@ -52,6 +52,20 @@ test_render_offscreen(void) {
     /* the sprite is drawn alpha-aware: its transparent corner cell
      * (grid 0,0 = '.') leaves the ground visible, no black box */
     assert(fb[(PIRR_WIN_H / 2 - 8) * PIRR_WIN_W + (PIRR_WIN_W / 2 - 8)] != 0);
+
+    /* facing flip (app-side state, not in the sim): sprite grid (5,8) is
+     * the right eye 'E'; with facing = -1 the blit mirrors the source
+     * column and the same screen pixel shows skin (grid 5,7 = 'S') */
+    const int z = r.zoom;
+    const int ex = PIRR_WIN_W / 2 - PIRR_TILE_PX * z / 2 + 8 * z;
+    const int ey = PIRR_WIN_H / 2 - PIRR_TILE_PX * z / 2 + 5 * z;
+    assert(fb[ey * PIRR_WIN_W + ex] == pirr_palette[PAL_EYE]);
+    r.facing = -1;
+    draw_frame(&r, &s);
+    assert(fb[ey * PIRR_WIN_W + ex] == pirr_palette[PAL_SKIN]);
+    r.facing = 1;
+    draw_frame(&r, &s);
+    assert(fb[ey * PIRR_WIN_W + ex] == pirr_palette[PAL_EYE]);
 }
 
 /* The posed marker is an outlined accent diamond on the tile: draw one,

@@ -27,3 +27,8 @@ contracts live in the src/core headers.
   its traces and summaries. A save/load roundtrip preserves the state hash.
 - Chunk summary: an aggregated per-chunk record that lazy consumers read
   instead of re-evaluating every tile of a chunk.
+- Action clock: the simulation time in seconds (sim.turn). Only applied
+  actions advance it, each by its cost (src/core/action.h); the app is
+  turn-based, so one key press is one action and real play time scales
+  with the number of actions. A day is 86400 s. See doc/architecture.md
+  "Scales" for the full unit choices.

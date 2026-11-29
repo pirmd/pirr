@@ -142,6 +142,9 @@ shots_main(const char *prog, uint64_t seed, const char *log_path,
         long target = n > 0 ? (k + 1) * n / frames : 0;
         while (applied < target) {
             pirr_sim_apply(&sim, actions[applied]);
+            if (actions[applied].kind == PIRR_ACT_MOVE &&
+                actions[applied].dx != 0)
+                view.facing = actions[applied].dx > 0 ? 1 : -1;
             applied++;
         }
         if (capture(&view, &sim, dir, (int)k) != 0) {
@@ -336,6 +339,8 @@ main(int argc, char **argv) {
                         view.zoom--;   /* - zoom out, no sim action */
                 }
                 pirr_sim_apply(&sim, a);
+                if (a.kind == PIRR_ACT_MOVE && a.dx != 0)
+                    view.facing = a.dx > 0 ? 1 : -1;   /* app-side facing */
             }
 
             pxl_buf_t pb;
