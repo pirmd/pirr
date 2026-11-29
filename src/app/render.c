@@ -64,16 +64,26 @@ context_verb(uint8_t kind) {
 /* 1 px outline offsets (4-neighborhood), scaled by z at zoom > 1. */
 static const int8_t outline_d[4][2] = { {-1, 0}, {1, 0}, {0, -1}, {0, 1} };
 
-/* Text over the map gets a 1 px dark edge (four shifted copies) so it stays
+static const pxl_font_t *FONTS[] = { &pxl_font_ascii_8x8 };
+
+/* Width of s at zoom z via the same writer/font as draw_str_z, so
+ * centering always matches what is drawn. */
+static int
+text_w(const char *s, int z) {
+    pxl_writer_t w;
+    pxl_writer_init(&w, FONTS, 1);
+    return pxl_text_bounds_transformed(&w, s, z).w;
+}
+
+static void draw_str_z(pxl_canvas_t *cnv, int x, int y, const char *s,
+                       int pal, int z);
+
+/* Text over the map gets a dark edge (four shifted copies) so it stays
  * readable on light tiles -- an outline, not a backdrop: the map stays bare
  * in windowed and fullscreen mode alike. */
 static void
 draw_str_outline(pxl_canvas_t *cnv, int x, int y, const char *s, int pal) {
-    pxl_canvas_set_color(cnv, pirr_palette[PAL_OUTLINE]);
-    for (int k = 0; k < 4; k++)
-        pxl_draw_str(cnv, x + outline_d[k][0], y + outline_d[k][1], s);
-    pxl_canvas_set_color(cnv, pirr_palette[pal]);
-    pxl_draw_str(cnv, x, y, s);
+    draw_str_z(cnv, x, y, s, pal, 1);
 }
 
 #define BLINK_PERIOD_FRAMES 48u   /* P3 keyword blinks at half this rate */
@@ -129,7 +139,7 @@ static void
 draw_death_screen(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
                   const pirr_entity_t *p) {
     (void)r;
-    pxl_canvas_reset_camera(cnv);
+    pxl_canvas_reset_offset(cnv);
     const int x = 48, y0 = cnv->pb->height / 2 - 28;
     char buf[96];
     draw_str_outline(cnv, x, y0, "You are dead.", PAL_ACCENT);
@@ -181,77 +191,20 @@ draw_diamond(pxl_canvas_t *cnv, int cx, int cy, int r, int z) {
     }
 }
 
-/* The sprite is drawn pixel by pixel from the atlas, skipping the
- * transparent cells (0): pxl_draw_tile is a raw blit and would stamp those
- * zero pixels (black) over the ground. App-side until pxl grows an
- * alpha-aware blit (inter-version BILAN). Each source pixel becomes a
- * z x z block at zoom z. */
-static void
-draw_sprite(pxl_canvas_t *cnv, const pirr_tileset_t *t, int x, int y, int z,
-            int flip) {
-    const int col = PIRR_SPRITE_TILE % t->ts.cols;
-    const int row = PIRR_SPRITE_TILE / t->ts.cols;
-    for (int py = 0; py < PIRR_TILE_PX; py++)
-        for (int px = 0; px < PIRR_TILE_PX; px++) {
-            const int sx = flip ? PIRR_TILE_PX - 1 - px : px;
-            const pxl_t c = t->atlas.data[(row * PIRR_TILE_PX + py) *
-                                          t->atlas.stride +
-                                          col * PIRR_TILE_PX + sx];
-            if (c == 0)
-                continue;
-            pxl_canvas_set_color(cnv, c);
-            pxl_fill_rect(cnv, x + px * z, y + py * z, z, z);
-        }
-}
-
-/* Tile at zoom z: plain pxl_draw_tile at 1x, nearest-neighbor scaled blit
- * from the atlas above (camera offset applies to the scaled destination). */
-static void
-draw_tile_z(pxl_canvas_t *cnv, const pirr_tileset_t *t, int idx, int x, int y,
-            int z) {
-    if (z <= 1) {
-        pxl_draw_tile(cnv, &t->ts, idx, x, y);
-        return;
-    }
-    const int col = idx % t->ts.cols, row = idx / t->ts.cols;
-    const pxl_rect_t src = { col * PIRR_TILE_PX, row * PIRR_TILE_PX,
-                             PIRR_TILE_PX, PIRR_TILE_PX };
-    pxl_blit_transformed(cnv, &t->atlas, src, x, y, z, PXL_FLIP_NONE);
-}
-
-/* Text at zoom z: each glyph is rendered at 1x into a scratch cell, then
- * stamped as z x z blocks, skipping empty pixels (no black behind text).
- * The dark outline is stamped first, offset by z; z == 1 falls back to
- * draw_str_outline. */
+/* Text at zoom z on the built-in font: 4 outline passes (offsets scaled by
+ * z) then the text, all through pxl_draw_text_transformed. */
 static void
 draw_str_z(pxl_canvas_t *cnv, int x, int y, const char *s, int pal, int z) {
-    if (z <= 1) {
-        draw_str_outline(cnv, x, y, s, pal);
-        return;
-    }
-    static pxl_t cell[8 * 8];
-    const int adv = pxl_str_bounds("M").w;   /* 1x advance, scaled below */
+    if (z < 1)
+        z = 1;
+    pxl_writer_t w;
+    pxl_writer_init(&w, FONTS, 1);
     for (int pass = 0; pass < 5; pass++) {
-        const int cpal = pass < 4 ? PAL_OUTLINE : pal;
-        const int ox = x + (pass < 4 ? outline_d[pass][0] * z : 0);
-        const int oy = y + (pass < 4 ? outline_d[pass][1] * z : 0);
-        int cx = ox;
-        for (const char *p = s; *p; p++) {
-            pxl_buf_t gb = { .data = cell, .width = 8, .height = 8,
-                             .stride = 8 };
-            pxl_canvas_t gc;
-            pxl_canvas_init(&gc, &gb);
-            memset(cell, 0, sizeof cell);
-            pxl_canvas_set_color(&gc, pirr_palette[cpal]);
-            pxl_draw_char(&gc, 0, 0, (unsigned char)*p);
-            for (int gy = 0; gy < 8; gy++)
-                for (int gx = 0; gx < 8; gx++)
-                    if (cell[gy * 8 + gx] != 0) {
-                        pxl_canvas_set_color(cnv, pirr_palette[cpal]);
-                        pxl_fill_rect(cnv, cx + gx * z, oy + gy * z, z, z);
-                    }
-            cx += adv * z;
-        }
+        const int outline = pass < 4;
+        pxl_canvas_set_color(cnv, pirr_palette[outline ? PAL_OUTLINE : pal]);
+        pxl_writer_set_cursor(&w, x + (outline ? outline_d[pass][0] * z : 0),
+                                 y + (outline ? outline_d[pass][1] * z : 0));
+        pxl_draw_text_transformed(cnv, &w, s, z, PXL_FLIP_NONE);
     }
 }
 
@@ -272,9 +225,9 @@ draw_terrain(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
     for (int wy = vy0; wy < vy1; wy++) {
         for (int wx = vx0; wx < vx1; wx++) {
             const rlk_tile_t t = pirr_world_tile_any(&sim->world, wx, wy);
-            draw_tile_z(cnv, &r->tiles,
+            pxl_draw_tile_transformed(cnv, &r->tiles.ts,
                         pirr_tile_index(&t, shade_level(sim, wx, wy, t.type)),
-                        wx * TS, wy * TS, z);
+                        wx * TS, wy * TS, z, PXL_FLIP_NONE);
             if (t.flags & PIRR_TILE_FLAG_MARKED) {
                 /* posed marker: outlined diamond at tile center,
                  * so it reads on both light and dark ground */
@@ -303,8 +256,12 @@ draw_entities(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
         pxl_canvas_set_color(cnv, pirr_palette[PAL_SHADOW]);
         pxl_fill_circle(cnv, e->base.x * TS + TS / 2,
                         e->base.y * TS + TS - 2 * z, 4 * z);
-        draw_sprite(cnv, &r->tiles, e->base.x * TS, e->base.y * TS, z,
-                    i == PIRR_PLAYER_ID && r->facing < 0);
+        /* alpha-aware blit: transparent (alpha 0) pixels are skipped by
+         * pxl itself; flip mirrors the player facing */
+        pxl_draw_sprite_transformed(cnv, &r->tiles.ts, &r->tiles.sprite, 0,
+                                    e->base.x * TS, e->base.y * TS, z,
+                                    i == PIRR_PLAYER_ID && r->facing < 0
+                                        ? PXL_FLIP_H : PXL_FLIP_NONE);
     }
 }
 
@@ -371,7 +328,7 @@ draw_need_alerts(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
             snprintf(r->msg, sizeof(r->msg), "%s", need_msg[k][tier - 1]);
         r->prev_tier[k] = tier;
         if (tier >= 2 && !(tier >= 3 && blink_hidden(r->frame))) {
-            draw_str_z(cnv, W / 2 - pxl_str_bounds(need_word[k]).w * z / 2,
+            draw_str_z(cnv, W / 2 - text_w(need_word[k], z) / 2,
                        H / 2 - TS - 10 * z - kw * 10 * z, need_word[k],
                        tier >= 3 ? PAL_ACCENT : PAL_HUD, z);
             kw++;
@@ -384,7 +341,7 @@ draw_need_alerts(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
     r->prev_wound = wtier;
     if (wtier >= 2 && !(wtier >= 3 && blink_hidden(r->frame))) {
         const char *wword = p->wound.infected ? "infected" : "wounded";
-        draw_str_z(cnv, W / 2 - pxl_str_bounds(wword).w * z / 2,
+        draw_str_z(cnv, W / 2 - text_w(wword, z) / 2,
                    H / 2 - TS - 10 * z - kw * 10 * z, wword,
                    wtier >= 3 ? PAL_ACCENT : PAL_HUD, z);
         kw++;
@@ -413,7 +370,7 @@ draw_hint(pirr_sim_t *sim, pxl_canvas_t *cnv, int W, int H, int z, int TS) {
     if (verb) {
         char buf[32];
         snprintf(buf, sizeof(buf), "[f] %s", verb);
-        draw_str_z(cnv, W / 2 - pxl_str_bounds(buf).w * z / 2,
+        draw_str_z(cnv, W / 2 - text_w(buf, z) / 2,
                    H / 2 + TS / 2 + 2 * z, buf, PAL_ACCENT, z);
     }
 }
@@ -459,9 +416,9 @@ static void
 draw_help_overlay(pxl_canvas_t *cnv, int W, int H) {
     const int n = (int)(sizeof help_lines / sizeof *help_lines);
     const char *const title = "~ keys ~";
-    int w = pxl_str_bounds(title).w;
+    int w = text_w(title, 1);
     for (int i = 0; i < n; i++) {
-        const int lw = pxl_str_bounds(help_lines[i]).w;
+        const int lw = text_w(help_lines[i], 1);
         if (lw > w)
             w = lw;
     }
@@ -477,7 +434,7 @@ draw_help_overlay(pxl_canvas_t *cnv, int W, int H) {
     pxl_fill_rect(cnv, px, py + ph - 2, pw, 2);
     pxl_fill_rect(cnv, px, py, 2, ph);
     pxl_fill_rect(cnv, px + pw - 2, py, 2, ph);
-    draw_str_z(cnv, px + (pw - pxl_str_bounds(title).w * hz) / 2,
+    draw_str_z(cnv, px + (pw - text_w(title, hz)) / 2,
                py + 6 * hz, title, PAL_ACCENT, hz);
     for (int i = 0; i < n; i++) {
         const char *l = help_lines[i];
@@ -510,7 +467,7 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
     const int TS = PIRR_TILE_PX * z;   /* tile size on screen */
 
     /* Camera: player at screen center, tile-aligned scroll. */
-    pxl_canvas_set_camera(cnv,
+    pxl_canvas_set_offset(cnv,
                           W / 2 - p->base.x * TS - TS / 2,
                           H / 2 - p->base.y * TS - TS / 2);
 
@@ -518,7 +475,7 @@ pirr_render_draw(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv) {
 
     draw_entities(r, sim, cnv, z, TS);
 
-    pxl_canvas_reset_camera(cnv);
+    pxl_canvas_reset_offset(cnv);
     draw_dev_hud(r, sim, cnv, p, z);
 
     draw_need_alerts(r, sim, cnv, p, W, H, z, TS);

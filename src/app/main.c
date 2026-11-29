@@ -84,7 +84,12 @@ capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
     pirr_render_draw(view, sim, &cnv);
     char path[1024];
     snprintf(path, sizeof(path), "%s/shot-%04d.ppm", dir, k);
-    return pxl_buf_save_ppm(&pb, path);
+    FILE *f = fopen(path, "wb");
+    if (!f)
+        return -1;
+    int rc = pxl_buf_write_ppm(&pb, f);
+    fclose(f);
+    return rc;
 }
 
 /* Offscreen replay of an action log: capture `frames` PPM shots evenly
@@ -260,8 +265,10 @@ main(int argc, char **argv) {
         .height = (int)cfg.win_h,
     };
     pxl_app_t app;
-    if (pxl_app_init(&app, &app_cfg) != PXL_SUCCESS) {
-        fprintf(stderr, "pirr: backend init failed\n");
+    const pxl_err_t ae = pxl_app_init(&app, &app_cfg);
+    if (ae != PXL_SUCCESS) {
+        fprintf(stderr, "pirr: backend init failed: %s\n",
+                pxl_err_to_string(ae));
         return 1;
     }
 

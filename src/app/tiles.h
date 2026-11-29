@@ -50,6 +50,7 @@ typedef struct {
     pxl_t        pixels[PIRR_ATLAS_W * PIRR_ATLAS_H];
     pxl_buf_t    atlas;
     pxl_tileset_t ts;
+    pxl_sprite_t sprite;   /* character: the last atlas tile, 1 frame */
 } pirr_tileset_t;
 
 /* Build the tileset for the given world seed. */

@@ -51,6 +51,8 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
     t->ts = (pxl_tileset_t){ .atlas = &t->atlas, .tile_w = PIRR_TILE_PX,
                              .tile_h = PIRR_TILE_PX, .cols = PIRR_TILES_PER_ROW,
                              .rows = PIRR_ATLAS_TILES / PIRR_TILES_PER_ROW };
+    t->sprite = (pxl_sprite_t){ .base_idx = PIRR_SPRITE_TILE,
+                                .frame_count = 1, .frames = NULL };
 
     /* Terrain tiles: flat fill + deterministic per-pixel brightness noise,
      * per variant (from the seed and the tile position in the atlas) and
