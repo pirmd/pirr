@@ -247,6 +247,13 @@ test_world_save_load_roundtrip(void) {
     assert(f);
     assert(pirr_world_save(&a, f) == RLK_OK);
 
+    /* the file starts with the rlk section, little-endian: magic, version 2 */
+    rewind(f);
+    uint8_t hdr[8];
+    assert(fread(hdr, 1, sizeof hdr, f) == sizeof hdr);
+    assert(hdr[0] == 0x57 && hdr[1] == 0x4B && hdr[2] == 0x4C && hdr[3] == 0x52);
+    assert(hdr[4] == 2 && hdr[5] == 0 && hdr[6] == 0 && hdr[7] == 0);
+
     /* Fresh world, same seed: the marker tile is still the pure one. */
     assert(memcmp(pirr_world_tile(&b, mx, my), &orig, sizeof(orig)) == 0);
     rewind(f);
@@ -331,6 +338,7 @@ test_world_summary_set_updates(void) {
 
     pirr_chunk_summary_t before;
     assert(pirr_world_summary(&a, mx, my, &before) == 1);
+    const uint64_t lv = pirr_world_last_visit(&a, mx, my);
     rlk_tile_t orig = *pirr_world_tile(&a, mx, my);
     rlk_tile_t m = orig;
     m.type = (uint8_t)((orig.type + 1) % PIRR_TILE_COUNT);
@@ -345,7 +353,7 @@ test_world_summary_set_updates(void) {
            after.alt_mean == before.alt_mean);
     assert(after.hum_min == before.hum_min && after.hum_max == before.hum_max &&
            after.hum_mean == before.hum_mean);
-    assert(after.last_visit == before.last_visit);
+    assert(pirr_world_last_visit(&a, mx, my) == lv);
 }
 
 /* Visit timestamps + save/load: sync stamps last_visit on the visited
@@ -359,15 +367,15 @@ test_world_summary_visit_save_load(void) {
     pirr_world_t a, b;
     pirr_world_init(&a, 42, &b1);
 
-    /* on-demand (chunk never loaded): returns 0, not stored */
+    /* on-demand (chunk never loaded): returns 0, not stored, clock 0 */
     pirr_chunk_summary_t od;
     assert(pirr_world_summary(&a, 5000, 5000, &od) == 0);
-    assert(od.last_visit == 0);
+    assert(pirr_world_last_visit(&a, 5000, 5000) == 0);
 
     pirr_world_sync(&a, 5000, 5000, 7);
     pirr_chunk_summary_t before;
     assert(pirr_world_summary(&a, 5000, 5000, &before) == 1);
-    assert(before.last_visit == 7);
+    assert(pirr_world_last_visit(&a, 5000, 5000) == 7);
     /* stored == on-demand, bit for bit except the visit stamp */
     assert(memcmp(od.tiles, before.tiles, sizeof od.tiles) == 0);
     assert(od.alt_min == before.alt_min && od.alt_max == before.alt_max &&
@@ -384,7 +392,8 @@ test_world_summary_visit_save_load(void) {
     assert(pirr_world_load(&b, f) == RLK_OK);
     pirr_chunk_summary_t after;
     assert(pirr_world_summary(&b, 5000, 5000, &after) == 1);
-    assert(after.last_visit == before.last_visit);
+    assert(pirr_world_last_visit(&b, 5000, 5000) ==
+           pirr_world_last_visit(&a, 5000, 5000));
     assert(memcmp(after.tiles, before.tiles, sizeof after.tiles) == 0);
     assert(after.alt_min == before.alt_min && after.alt_max == before.alt_max &&
            after.alt_mean == before.alt_mean);

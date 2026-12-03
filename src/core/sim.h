@@ -99,7 +99,8 @@ uint64_t pirr_sim_hash(const pirr_sim_t *sim);
  * pirr_sim_load expects sim initialized by pirr_sim_init with the same
  * seed (checked, else RLK_E_INVALID), then restores clock, entities and
  * world, and re-syncs the window on the player. A roundtrip preserves
- * pirr_sim_hash. Native-endian, same-machine format. */
+ * pirr_sim_hash. Little-endian format (rlk serialize.h), portable across
+ * machines. */
 rlk_err_t pirr_sim_save(const pirr_sim_t *sim, FILE *f);
 rlk_err_t pirr_sim_load(pirr_sim_t *sim, FILE *f);
 

@@ -328,11 +328,31 @@ test_sim_save_load_roundtrip(void) {
     assert(f);
     assert(pirr_sim_save(&a, f) == RLK_OK);
 
+    /* on-disk header is little-endian: magic "PSIM" LSB first, version 7 */
+    rewind(f);
+    uint8_t hdr[8];
+    assert(fread(hdr, 1, sizeof hdr, f) == sizeof hdr);
+    assert(hdr[0] == 0x4D && hdr[1] == 0x49 && hdr[2] == 0x53 && hdr[3] == 0x50);
+    assert(hdr[4] == 7 && hdr[5] == 0 && hdr[6] == 0 && hdr[7] == 0);
+
     pirr_sim_init(&b, 42, &b2);
     rewind(f);
     assert(pirr_sim_load(&b, f) == RLK_OK);
     assert(b.turn == a.turn);
     assert(pirr_sim_hash(&b) == h);
+
+    /* save -> load -> save is byte-identical */
+    FILE *f2 = tmpfile();
+    assert(f2);
+    assert(pirr_sim_save(&b, f2) == RLK_OK);
+    rewind(f);
+    rewind(f2);
+    for (;;) {
+        const int c1 = fgetc(f), c2 = fgetc(f2);
+        assert(c1 == c2);
+        if (c1 == EOF) break;
+    }
+    fclose(f2);
     pirr_entity_t *p = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
     const pirr_entity_t *pa = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     assert(p && p->base.x == pa->base.x && p->base.y == pa->base.y);

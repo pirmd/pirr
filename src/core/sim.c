@@ -330,46 +330,44 @@ pirr_context_action(pirr_sim_t *sim, int ent_id) {
 
 /* Sim save section, written before the world sections: magic, version,
  * seed, clock, entity count, then per entity (x, y, needs, wound, dead,
- * dead_cause, inventory). Native-endian, same-machine. v2: the clock is in
- * seconds (v1 stored action counts). v3: entities carry needs and wounds.
- * v4: entities carry an inventory. v5: entities carry a dead flag.
- * v6: the wound is a severity/dirty/infected state and the death cause is
- * stored. */
+ * dead_cause, inventory). Little-endian via rlk serialize.h (io_util.h),
+ * portable across machines. v2: the clock is in seconds (v1 stored action
+ * counts). v3: entities carry needs and wounds. v4: entities carry an
+ * inventory. v5: entities carry a dead flag. v6: the wound is a
+ * severity/dirty/infected state and the death cause is stored. v7:
+ * little-endian fields. */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
-#define SIM_SAVE_VERSION 6u
+#define SIM_SAVE_VERSION 7u
 
 rlk_err_t
 pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
     assert(sim && f);
-    const uint32_t magic = SIM_SAVE_MAGIC, version = SIM_SAVE_VERSION;
-    const uint32_t n = (uint32_t)sim->ents.n;
-    if (!pirr_write_all(f, &magic, sizeof magic) ||
-        !pirr_write_all(f, &version, sizeof version) ||
-        !pirr_write_all(f, &sim->seed, sizeof sim->seed) ||
-        !pirr_write_all(f, &sim->turn, sizeof sim->turn) ||
-        !pirr_write_all(f, &n, sizeof n))
+    if (!pirr_write_u32(f, SIM_SAVE_MAGIC) ||
+        !pirr_write_u32(f, SIM_SAVE_VERSION) ||
+        !pirr_write_u64(f, sim->seed) ||
+        !pirr_write_u64(f, sim->turn) ||
+        !pirr_write_u32(f, (uint32_t)sim->ents.n))
         return RLK_E_INVALID;
     for (int i = 0; i < sim->ents.n; i++) {
         const pirr_entity_t *e = &sim->ents.ents[i];
-        const int32_t x = e->base.x, y = e->base.y;
-        const uint32_t inv_n = e->inv_n;
-        if (!pirr_write_all(f, &x, sizeof x) ||
-            !pirr_write_all(f, &y, sizeof y) ||
-            !pirr_write_all(f, e->needs.v, sizeof e->needs.v) ||
-            !pirr_write_all(f, &e->wound.severity, sizeof e->wound.severity) ||
-            !pirr_write_all(f, &e->wound.dirty, sizeof e->wound.dirty) ||
-            !pirr_write_all(f, &e->wound.infected, sizeof e->wound.infected) ||
-            !pirr_write_all(f, &e->dead, sizeof e->dead) ||
-            !pirr_write_all(f, &e->dead_cause, sizeof e->dead_cause) ||
-            !pirr_write_all(f, &inv_n, sizeof inv_n))
+        if (!pirr_write_i32(f, e->base.x) ||
+            !pirr_write_i32(f, e->base.y))
             return RLK_E_INVALID;
-        for (int k = 0; k < e->inv_n; k++) {
-            const uint8_t kind = e->inv[k].kind;
-            if (!pirr_write_all(f, &kind, sizeof kind) ||
-                !pirr_write_all(f, &e->inv[k].mass_kg, sizeof(float)) ||
-                !pirr_write_all(f, &e->inv[k].nutrition, sizeof(float)))
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            if (!pirr_write_float(f, e->needs.v[k]))
                 return RLK_E_INVALID;
-        }
+        if (!pirr_write_u8(f, e->wound.severity) ||
+            !pirr_write_u8(f, e->wound.dirty) ||
+            !pirr_write_u8(f, e->wound.infected) ||
+            !pirr_write_u8(f, e->dead) ||
+            !pirr_write_u8(f, e->dead_cause) ||
+            !pirr_write_u8(f, e->inv_n))
+            return RLK_E_INVALID;
+        for (int k = 0; k < e->inv_n; k++)
+            if (!pirr_write_u8(f, e->inv[k].kind) ||
+                !pirr_write_float(f, e->inv[k].mass_kg) ||
+                !pirr_write_float(f, e->inv[k].nutrition))
+                return RLK_E_INVALID;
     }
     return pirr_world_save(&sim->world, f);
 }
@@ -379,28 +377,30 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     assert(sim && f);
     uint32_t magic, version, n;
     uint64_t seed, turn;
-    if (!pirr_read_all(f, &magic, sizeof magic) || magic != SIM_SAVE_MAGIC ||
-        !pirr_read_all(f, &version, sizeof version) || version != SIM_SAVE_VERSION ||
-        !pirr_read_all(f, &seed, sizeof seed) || seed != sim->seed ||
-        !pirr_read_all(f, &turn, sizeof turn) ||
-        !pirr_read_all(f, &n, sizeof n) || n == 0 || n > (uint32_t)sim->ents.cap)
+    if (!pirr_read_u32(f, &magic) || magic != SIM_SAVE_MAGIC ||
+        !pirr_read_u32(f, &version) || version != SIM_SAVE_VERSION ||
+        !pirr_read_u64(f, &seed) || seed != sim->seed ||
+        !pirr_read_u64(f, &turn) ||
+        !pirr_read_u32(f, &n) || n == 0 || n > (uint32_t)sim->ents.cap)
         return RLK_E_INVALID;
     sim->turn = turn;
     sim->ents.n = (int)n;
     for (uint32_t i = 0; i < n; i++) {
         int32_t x, y;
-        uint32_t inv_n;
-        uint8_t dead, dead_cause;
+        uint8_t inv_n, dead, dead_cause;
         pirr_entity_t e;
-        if (!pirr_read_all(f, &x, sizeof x) ||
-            !pirr_read_all(f, &y, sizeof y) ||
-            !pirr_read_all(f, e.needs.v, sizeof e.needs.v) ||
-            !pirr_read_all(f, &e.wound.severity, sizeof e.wound.severity) ||
-            !pirr_read_all(f, &e.wound.dirty, sizeof e.wound.dirty) ||
-            !pirr_read_all(f, &e.wound.infected, sizeof e.wound.infected) ||
-            !pirr_read_all(f, &dead, sizeof dead) ||
-            !pirr_read_all(f, &dead_cause, sizeof dead_cause) ||
-            !pirr_read_all(f, &inv_n, sizeof inv_n) ||
+        if (!pirr_read_i32(f, &x) ||
+            !pirr_read_i32(f, &y))
+            return RLK_E_INVALID;
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            if (!pirr_read_float(f, &e.needs.v[k]))
+                return RLK_E_INVALID;
+        if (!pirr_read_u8(f, &e.wound.severity) ||
+            !pirr_read_u8(f, &e.wound.dirty) ||
+            !pirr_read_u8(f, &e.wound.infected) ||
+            !pirr_read_u8(f, &dead) ||
+            !pirr_read_u8(f, &dead_cause) ||
+            !pirr_read_u8(f, &inv_n) ||
             inv_n > PIRR_INV_CAP || dead > 1 ||
             e.wound.severity > 3 || e.wound.dirty > 1 || e.wound.infected > 1 ||
             dead_cause >= PIRR_DEATH_COUNT ||
@@ -411,12 +411,12 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
         e.base.y = y;
         e.dead = dead;
         e.dead_cause = dead_cause;
-        e.inv_n = (uint8_t)inv_n;
+        e.inv_n = inv_n;
         for (uint32_t k = 0; k < inv_n; k++) {
             uint8_t kind;
-            if (!pirr_read_all(f, &kind, sizeof kind) ||
-                !pirr_read_all(f, &e.inv[k].mass_kg, sizeof(float)) ||
-                !pirr_read_all(f, &e.inv[k].nutrition, sizeof(float)) ||
+            if (!pirr_read_u8(f, &kind) ||
+                !pirr_read_float(f, &e.inv[k].mass_kg) ||
+                !pirr_read_float(f, &e.inv[k].nutrition) ||
                 kind >= PIRR_ITEM_COUNT)
                 return RLK_E_INVALID;
             e.inv[k].kind = kind;

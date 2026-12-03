@@ -52,27 +52,25 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         ((const char *)w->vals + field_off[f]),
                         sizeof w->vals[0], W, H, fs[f]);
 
-    /* Walkable connectivity: 4-conn components of the enterable mask. */
+    /* Walkable connectivity: 4-conn components of the enterable types.
+     * Labels in scan order come from rlk_mask_components (consumed via
+     * scr->labels by the headless reports for the in_largest checks); the
+     * stats come from rlk_stats_components straight on the type stream --
+     * no histogram aliased on the flood stack, which could overflow by one
+     * int when n_components == w*h. */
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
         scr->wflags[t] = (uint8_t)pirr_tile_enterable((uint8_t)t);
-    rlk_tile_props_t props = { .flags = scr->wflags, .ntypes = PIRR_TILE_COUNT };
+    for (int i = 0; i < n; i++)
+        scr->wbuf[i] = scr->wflags[scr->stream[i]] ? 255 : 0;
     rlk_mask_t m = { .lattice = rlk_tilemap_lattice(&w->tm),
                      .weights = scr->wbuf };
-    const rlk_err_t me = rlk_mask_from_tilemap(&m, &w->tm, &props, 1, NULL);
-    assert(me == RLK_OK);   /* no call inside assert (NDEBUG safety) */
-    out->n_components = rlk_mask_components(&m, scr->labels, scr->fstack);
-    int *hist = scr->fstack;   /* free once rlk_mask_components has returned */
-    memset(hist, 0, (size_t)(out->n_components + 1) * sizeof(int));
-    for (int i = 0; i < n; i++)
-        if (scr->labels[i] > 0)
-            hist[scr->labels[i]]++;
-    out->largest_component = 0;
-    out->largest_label = 0;
-    for (int c = 1; c <= out->n_components; c++)
-        if (hist[c] > out->largest_component) {
-            out->largest_component = hist[c];
-            out->largest_label = c;
-        }
+    (void)rlk_mask_components(&m, scr->labels, scr->stack);
+    rlk_stats_components_t c;
+    rlk_stats_components(scr->stream, W, H, scr->wflags, PIRR_TILE_COUNT,
+                         scr->seen, scr->stack, &c);
+    out->n_components = c.n_components;
+    out->largest_component = c.largest;
+    out->largest_label = c.largest_label;
 }
 
 int

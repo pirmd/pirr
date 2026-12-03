@@ -27,12 +27,11 @@ typedef struct {
 typedef struct {
     uint8_t stream[PIRR_WINDOW_W * PIRR_WINDOW_H];    /* type stream */
     int pair_count[PIRR_TILE_COUNT * PIRR_TILE_COUNT]; /* pair_entropy */
-    uint8_t seen[PIRR_WINDOW_W * PIRR_WINDOW_H];       /* patches flood */
-    int stack[PIRR_WINDOW_W * PIRR_WINDOW_H];          /* patches */
+    uint8_t seen[PIRR_WINDOW_W * PIRR_WINDOW_H];       /* comps flood */
+    int stack[PIRR_WINDOW_W * PIRR_WINDOW_H];          /* patches + comps */
     uint8_t wbuf[PIRR_WINDOW_W * PIRR_WINDOW_H];       /* mask weights */
-    int labels[PIRR_WINDOW_W * PIRR_WINDOW_H];
-    int fstack[PIRR_WINDOW_W * PIRR_WINDOW_H];         /* comps, as hist too */
-    uint8_t wflags[PIRR_TILE_COUNT];
+    int labels[PIRR_WINDOW_W * PIRR_WINDOW_H];         /* comps labeling */
+    uint8_t wflags[PIRR_TILE_COUNT];                   /* enterable flags */
 } pirr_metrics_scratch_t;
 
 /* Fill *out with the metrics of the loaded window. scr is caller-owned,
