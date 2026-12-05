@@ -43,7 +43,7 @@ void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
  * only: fields inside their domain, walkable components coherent, one
  * component covering at least 1% of the window. Returns 1 if plausible,
  * 0 otherwise. Distribution choices (water share, entropy, clustering) are
- * not asserted per window: a deep-land or all-ocean window is legitimate.
+ * not gated per window: a deep-land or all-ocean window is legitimate.
  * They are reviewed via the report diff and the fuzz report. */
 int pirr_metrics_plausible(const pirr_world_t *w, const pirr_metrics_t *m);
 

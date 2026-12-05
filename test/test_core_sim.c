@@ -331,7 +331,8 @@ test_sim_save_load_roundtrip(void) {
     /* on-disk header is little-endian: magic "PSIM" LSB first, version 7 */
     rewind(f);
     uint8_t hdr[8];
-    assert(fread(hdr, 1, sizeof hdr, f) == sizeof hdr);
+    const size_t got = fread(hdr, 1, sizeof hdr, f);
+    assert(got == sizeof hdr);
     assert(hdr[0] == 0x4D && hdr[1] == 0x49 && hdr[2] == 0x53 && hdr[3] == 0x50);
     assert(hdr[4] == 7 && hdr[5] == 0 && hdr[6] == 0 && hdr[7] == 0);
 

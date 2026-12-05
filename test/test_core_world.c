@@ -250,7 +250,8 @@ test_world_save_load_roundtrip(void) {
     /* the file starts with the rlk section, little-endian: magic, version 2 */
     rewind(f);
     uint8_t hdr[8];
-    assert(fread(hdr, 1, sizeof hdr, f) == sizeof hdr);
+    const size_t got = fread(hdr, 1, sizeof hdr, f);
+    assert(got == sizeof hdr);
     assert(hdr[0] == 0x57 && hdr[1] == 0x4B && hdr[2] == 0x4C && hdr[3] == 0x52);
     assert(hdr[4] == 2 && hdr[5] == 0 && hdr[6] == 0 && hdr[7] == 0);
 

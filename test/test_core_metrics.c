@@ -42,7 +42,7 @@ test_metrics_deterministic(void) {
 
 /* Structural invariants over the spawn window of seeds 1..64. Observed
  * there: entropy [1.78,2.03], water_frac [0.15,0.35], moran [0.93,0.98],
- * components [2,17], largest [4547,7872]; not asserted here -- the
+ * components [2,17], largest [4547,7872]; not checked here -- the
  * distribution gate is the quantiles section of fuzz/credibility.json. */
 static void
 test_metrics_sane_ranges(void) {

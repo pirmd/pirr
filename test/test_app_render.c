@@ -96,7 +96,7 @@ test_render_marker(void) {
 
         static pirr_render_t r;
         pirr_render_init(&r, &s);
-        r.zoom = 1;   /* marker geometry is asserted at 1x */
+        r.zoom = 1;   /* marker geometry is checked at 1x */
         draw_frame(&r, &s);
 
         /* marked tile center, in screen coords: screen = world + offset,
@@ -477,7 +477,7 @@ test_render_all_entities(void) {
     assert(e);
     static pirr_render_t r;
     pirr_render_init(&r, &s);
-    r.zoom = 1;   /* sprite positions are asserted at 1x */
+    r.zoom = 1;   /* sprite positions are checked at 1x */
 
     draw_frame(&r, &s);
     /* screen position of the second entity's sprite center (camera on
