@@ -1,15 +1,23 @@
 # Architecture
 
-Three modules, with a single direction of dependencies:
+Four modules, with a single direction of dependencies:
 
 - src/core is the headless simulation. It depends on rlk only. It runs
   with no display, no input and no wall clock. Its modules are action,
   entity, world, metrics and sim. Consumers include core only through the
   pirr.h umbrella header.
+- src/replay is the replay engine over an action log: step-by-step apply
+  with serialized snapshots every 64 steps, so any step K is reachable as
+  f(seed, log[0..K]) without a full replay, plus state inspection at a step
+  (dump, map, conditions, debug shots). It depends on core only and needs
+  the heap (snapshot tmpfiles), so it stays out of core. The invariant
+  "the state at K never depends on the path taken" is checked by
+  `pirr-cli verify` and test/test_replay.c. Pure log-text operations
+  (stats, common prefix, fork) live in core's action_log.c instead.
 - src/app is the glue between core and the screen: pxl, input, rendering.
   It builds the pirr binary.
-- src/headless is a CLI over core: action log replay, report, save/load. It
-  builds the headless binary.
+- src/cli is a CLI over core and replay: action log replay, report,
+  save/load, verify. It builds the pirr-cli binary.
 
 The strict flow is input -> actions -> sim_apply -> state -> rendering.
 Never the reverse. Build commands and the oracle workflow are in

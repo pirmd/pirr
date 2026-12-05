@@ -5,7 +5,7 @@
  * pirr --seed N --log J --frames K --shots-dir D       offscreen replay:
  *   K evenly spaced P6 PPM frames, no display needed
  *
- * Without --seed the game starts on seed 1 (same default as headless), no
+ * Without --seed the game starts on seed 1 (same default as pirr-cli), no
  * terminal prompt. The window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
  * --width/--height override it and F11 toggles fullscreen (the render
  * follows the actual canvas size). F2 toggles the dev HUD, ? the help
@@ -94,7 +94,7 @@ capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
 
 /* Offscreen replay of an action log: capture `frames` PPM shots evenly
  * spaced over the action sequence, the last being the final state. The log
- * defaults to stdin, like headless. */
+ * defaults to stdin, like pirr-cli. */
 static int
 shots_main(const char *prog, uint64_t seed, const char *log_path,
            long frames, const char *dir, long zoom) {
@@ -243,7 +243,7 @@ main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
     const char *prog = slash ? slash + 1 : argv[0];
 
-    /* Defaults match headless: seed 1, no prompt without --seed. */
+    /* Defaults match pirr-cli: seed 1, no prompt without --seed. */
     cli_cfg_t cfg = { .seed = PIRR_SEED_DEFAULT, .frames = 8,
                       .win_w = PIRR_WIN_W, .win_h = PIRR_WIN_H,
                       .zoom = PIRR_ZOOM_DEFAULT };

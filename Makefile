@@ -7,13 +7,15 @@ CFLAGS += $(CFLAGS_SAN)
 
 all:
 	$(MAKE) -C src/core
-	$(MAKE) -C src/headless
+	$(MAKE) -C src/replay
+	$(MAKE) -C src/cli
 	$(MAKE) -C src/app
 
 lint:
 	shellcheck -s sh *.sh
 	$(MAKE) -C src/core lint
-	$(MAKE) -C src/headless lint
+	$(MAKE) -C src/replay lint
+	$(MAKE) -C src/cli lint
 	$(MAKE) -C src/app lint
 	$(MAKE) -C test lint
 	$(MAKE) -C fuzz lint
@@ -32,7 +34,8 @@ deps:
 
 clean:
 	$(MAKE) -C src/core clean
-	$(MAKE) -C src/headless clean
+	$(MAKE) -C src/replay clean
+	$(MAKE) -C src/cli clean
 	$(MAKE) -C src/app clean
 	$(MAKE) -C test clean
 	$(MAKE) -C fuzz clean

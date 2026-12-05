@@ -2,7 +2,7 @@
 
 ## Commands
 
-- make            build pirr + headless at the repo root
+- make            build pirr + pirr-cli at the repo root
 - make test       run the unit tests and replay the golden action logs
                   (the quick local loop)
 - make lint       shellcheck the scripts and lint the C code
@@ -16,9 +16,16 @@
 - make clean      remove the pirr objects; make clean-deps also cleans
                   ../rlk and ../pxl
 
-headless CLI (the full flag list is in src/headless/main.c):
-./headless [--seed N] [--steps K] [--report-json out|-] [--hash-only]
+pirr-cli CLI (the full flag list is in src/cli/main.c):
+./pirr-cli [--seed N] [--steps K] [--report-json out|-] [--hash-only]
            [--save f] [--load f] [log]         (no log = stdin)
+./pirr-cli verify [log]    seek-vs-direct hash check over the replay engine
+./pirr-cli dump K [log]    state at step K (pos, tile, needs, hash, ...)
+./pirr-cli map K R [log]   ASCII map radius R around the player at step K
+./pirr-cli stop COND [log] replay until COND holds (rc 1 if never)
+./pirr-cli bisect COND [log] first step where COND holds, O(log n) seeks
+./pirr-cli fork K IN OUT [ACT...]  OUT = "-" writes the fork on stdout
+  COND: dead | hash != 0xH | tile = NAME | NEED < X (thirst/hunger/...)
 --seed may be omitted when the log carries a "# seed N" line.
 
 ## File formats
@@ -27,16 +34,16 @@ pirr reads and writes a few files. Each format is specified in one place
 only; this list says where.
 
 - Action log (text, magic "pirr-action-log v9", LF line endings): grammar
-  and version history in src/core/action_log.h. Replayed by headless and
+  and version history in src/core/action_log.h. Replayed by pirr-cli and
   by pirr --log, produced by the fuzz scripts, kept as golden replays in
   test/golden/.
 - Save (binary, native-endian, same-machine only, not portable): "PSIM" v6
   sim section, then the rlk world section and a "PSUM" v1 chunk summary
   section. Contract in src/core/sim.h and src/core/world.h, used by
-  headless --save/--load.
+  pirr-cli --save/--load.
 - Shots: P6 PPM images (standard format), written by pirr --shots-dir.
 - Reports: JSON, CSV and text summaries on stdout (standard formats),
-  written by headless --report-json / --report-csv.
+  written by pirr-cli --report-json / --report-csv.
 - DEPS: provenance stamp of the rlk/pxl commits the tracked oracles were
   built against, refreshed by make deps.
 
@@ -50,7 +57,7 @@ change, and it is never silent. When the change is intended (sim_apply,
 action format, worldgen), bump the action log magic and re-record the
 "# hash" lines in the same commit:
   for j in test/golden/*.log; do
-    h=$(./headless --hash-only "$j")
+    h=$(./pirr-cli --hash-only "$j")
     sed "s/^# hash .*/# hash $h/" "$j" > "$j.new" && mv "$j.new" "$j"
   done
 
@@ -81,13 +88,13 @@ test/Makefile and fuzz/Makefile; no-op on glibc).
 ## Debugging a golden mismatch
 
 Replay one golden (the log carries its seed):
-  ./headless test/golden/x.log
+  ./pirr-cli test/golden/x.log
 
 Pass --report-json - for the per-checkpoint hashes. Then bisect the
 log: truncate it at step k (keep the magic line), replay, and compare
 hashes. The first divergent checkpoint localizes the bad action. A fuzz
 log is self-contained too:
-  sh fuzz-robustness.sh log SEED [STEPS] > /tmp/j.log && ./headless /tmp/j.log
+  sh fuzz-robustness.sh log SEED [STEPS] > /tmp/j.log && ./pirr-cli /tmp/j.log
 
 ## Devlog captures
 

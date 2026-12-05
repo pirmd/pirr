@@ -9,6 +9,8 @@ RLK_DIR ?= $(PIRR_ROOT)/../rlk
 PXL_DIR ?= $(PIRR_ROOT)/../pxl
 CORE_DIR = $(PIRR_ROOT)/src/core
 CORE_LIB = $(CORE_DIR)/libpirr-core.a
+REPLAY_DIR = $(PIRR_ROOT)/src/replay
+REPLAY_LIB = $(REPLAY_DIR)/libpirr-replay.a
 
 # Lint flags for every module
 CFLAGS_LINT ?= -Wall -Wextra -Wpedantic -Wshadow -Wvla -Wwrite-strings \

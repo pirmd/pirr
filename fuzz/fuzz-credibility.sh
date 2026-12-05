@@ -11,16 +11,16 @@
 # usage: sh fuzz-credibility.sh [N]
 #   check seeds 1..N (default 64), report on stdout (redirect to record a new
 #   oracle: sh fuzz-credibility.sh 64 > fuzz/credibility.json).
-# env:   HEADLESS=<repo>/headless  REF=<previous report.json>
+# env:   PIRR_CLI=<repo>/pirr-cli  REF=<previous report.json>
 #          REF: byte-exact compare of the fresh report against it -- metrics are
 #          bit-deterministic, any diff fails the run (skipped silently when its
 #          "seeds" != N)
-# exit:  0 ok (stderr silent), 1 headless failed / hard violation / report
+# exit:  0 ok (stderr silent), 1 pirr-cli failed / hard violation / report
 #        drift (named on stderr), 2 usage error
 set -eu
 
 ROOT=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
-HEADLESS=${HEADLESS:-$ROOT/headless}
+PIRR_CLI=${PIRR_CLI:-$ROOT/pirr-cli}
 
 N=${1:-64}
 case $N in *[!0-9]*|'') printf 'fuzz-credibility: N must be a positive integer\n' >&2; exit 2 ;; esac
@@ -40,10 +40,10 @@ i=1
 while [ "$i" -le "$N" ]; do
 	# Init state = empty action log: only the header line (must match
 	# PIRR_ACTION_LOG_MAGIC in core / gen_log in fuzz-robustness.sh), piped on
-	# stdin -- headless reads the action log from stdin when no file is given.
+	# stdin -- pirr-cli reads the action log from stdin when no file is given.
 	# --report-json - : JSON alone on stdout, the plain summary is suppressed.
-	if ! out=$(printf 'pirr-action-log v9\n' | "$HEADLESS" --seed "$i" --report-json -); then
-		printf 'fuzz-credibility: seed %d headless failed\n' "$i" >&2
+	if ! out=$(printf 'pirr-action-log v9\n' | "$PIRR_CLI" --seed "$i" --report-json -); then
+		printf 'fuzz-credibility: seed %d pirr-cli failed\n' "$i" >&2
 		exit 1
 	fi
 	if printf '%s\n' "$out" | grep -q '"credibility_ok": false'; then
@@ -52,9 +52,9 @@ while [ "$i" -le "$N" ]; do
 		nhv=$((nhv + 1))
 	fi
 	# Distribution survey: same seed and action log, one CSV line per surveyed
-	# window (headless repeats the header line; dropped by the awk below).
-	if ! printf 'pirr-action-log v9\n' | "$HEADLESS" --seed "$i" --report-csv - --windows "$W" >>"$CSV"; then
-		printf 'fuzz-credibility: seed %d headless failed (csv)\n' "$i" >&2
+	# window (pirr-cli repeats the header line; dropped by the awk below).
+	if ! printf 'pirr-action-log v9\n' | "$PIRR_CLI" --seed "$i" --report-csv - --windows "$W" >>"$CSV"; then
+		printf 'fuzz-credibility: seed %d pirr-cli failed (csv)\n' "$i" >&2
 		exit 1
 	fi
 	# Indent the per-seed report; drop the hash fields (16-hex hashes live
@@ -65,7 +65,7 @@ while [ "$i" -le "$N" ]; do
 done
 printf '  ],\n  "quantiles": {\n'
 # One CSV data line per surveyed window. Column order must match the
-# --report-csv header in src/headless/main.c; column 2 is the window index.
+# --report-csv header in src/cli/main.c; column 2 is the window index.
 # Pure order statistics over the bit-stable metrics -- no libm.
 awk -F, '
 NR == 1 { for (c = 3; c <= NF; c++) name[c] = $c; next }

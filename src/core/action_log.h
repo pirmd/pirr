@@ -88,6 +88,35 @@ int pirr_action_log_check_header(const char *line);
  * Returns 1 on action, 0 on blank/comment line, -1 on malformed line. */
 int pirr_action_log_parse(const char *line, pirr_action_t *out);
 
+/* Format one action as a log line (no trailing newline) into buf.
+ * Returns the number of characters written (excluding the NUL), or -1 if
+ * buf is too small. Round-trip: parse(format(a)) == a for valid actions. */
+int pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap);
+
+/* Pure-log analytics (pass over the log, no sim run): histogram per kind,
+ * move directions, nominal time budget (sum of pirr_action_cost). */
+typedef struct {
+    long n;                           /* action count */
+    long by_kind[PIRR_ACT_CLEAN + 1]; /* histogram per kind */
+    long moves[9];                    /* (dy+1)*3+(dx+1); cell 4 = no move */
+    uint64_t nominal;                 /* sum of pirr_action_cost, seconds */
+} pirr_action_log_stats_t;
+
+void pirr_action_log_stats(const pirr_action_log_t *log,
+                           pirr_action_log_stats_t *st);
+
+/* Length of the longest common action prefix of two logs. */
+long pirr_action_log_common_prefix(const pirr_action_log_t *a,
+                                   const pirr_action_log_t *b);
+
+/* Fork a log: write header + "# seed" (when present) + the first k actions
+ * of src + n_extra extra actions to out, as an ordinary v9 log (readable
+ * by any consumer). src is never mutated. Returns 0, -1 on bad k or
+ * write error. */
+int pirr_action_log_fork(const pirr_action_log_t *src, long k,
+                         const pirr_action_t *extra, size_t n_extra,
+                         FILE *out);
+
 /* Load a whole action log from f (already opened, not closed by the callee).
  * Returns PIRR_ALOG_OK and fills log, or an error code (log->err_line holds
  * the offending line on PIRR_ALOG_E_LINE). */

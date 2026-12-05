@@ -9,8 +9,8 @@
 #                             sh fuzz-robustness.sh 1000 > fuzz/robustness.json)
 #   sh fuzz-robustness.sh log S [K]      print seed S's action log (K steps, default
 #                             $FUZZ_STEPS/256); it replays standalone:
-#                             sh fuzz-robustness.sh log S > j.log && ./headless j.log
-# env:   FUZZ_STEPS=256  HEADLESS=<repo>/headless  REF=<previous report.json>
+#                             sh fuzz-robustness.sh log S > j.log && ./pirr-cli j.log
+# env:   FUZZ_STEPS=256  PIRR_CLI=<repo>/pirr-cli  REF=<previous report.json>
 #          REF: byte-compare the fresh report against it (skipped silently when
 #          its "seeds" != N); any diff -> exit 1
 # exit:  0 ok (stderr silent), 1 crash or report drift, 2 usage error
@@ -18,7 +18,7 @@ set -eu
 
 STEPS=${FUZZ_STEPS:-256}
 ROOT=$(CDPATH='' cd "$(dirname "$0")/.." && pwd)
-HEADLESS=${HEADLESS:-$ROOT/headless}
+PIRR_CLI=${PIRR_CLI:-$ROOT/pirr-cli}
 
 die() { printf 'fuzz-robustness: %s\n' "$1" >&2; exit 2; }
 
@@ -63,9 +63,9 @@ crash_seeds=""; unplay_seeds=""; inv_seeds=""
 i=1
 while [ "$i" -le "$N" ]; do
 	rc=0
-	out=$(gen_log "$i" "$STEPS" | "$HEADLESS" --seed "$i") || rc=$?
+	out=$(gen_log "$i" "$STEPS" | "$PIRR_CLI" --seed "$i") || rc=$?
 	if [ "$rc" -ne 0 ]; then
-		crashes="$crashes${crashes:+,} {\"seed\": $i, \"detail\": \"headless rc=$rc\"}"
+		crashes="$crashes${crashes:+,} {\"seed\": $i, \"detail\": \"pirr-cli rc=$rc\"}"
 		crash_seeds="$crash_seeds $i"
 		nc=$((nc+1))
 	else

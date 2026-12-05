@@ -141,6 +141,10 @@ void pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
 /* Display name of a death cause ("none", "cold", ...). */
 const char *pirr_death_cause_name(uint8_t cause);
 
+/* Display name of a need ("thirst", "hunger", "warmth", "fatigue");
+ * NULL when need is out of range. */
+const char *pirr_need_name(int need);
+
 /* Item template of a kind (mass, nutrition); the kind field is set. */
 pirr_item_t pirr_item_make(uint8_t kind);
 

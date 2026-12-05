@@ -180,4 +180,8 @@ pirr_tile_enterable(uint8_t type) {
     return type != PIRR_TILE_WATER;
 }
 
+/* Lowercase ASCII name of a tile type ("water", "sand", ...); NULL when
+ * type >= PIRR_TILE_COUNT. */
+const char *pirr_tile_name(uint8_t type);
+
 #endif /* PIRR_WORLD_H */

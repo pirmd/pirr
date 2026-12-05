@@ -186,6 +186,14 @@ pirr_death_cause_name(uint8_t cause) {
     return death_name[cause];
 }
 
+const char *
+pirr_need_name(int need) {
+    static const char *const names[PIRR_NEED_COUNT] = {
+        "thirst", "hunger", "warmth", "fatigue",
+    };
+    return (need >= 0 && need < PIRR_NEED_COUNT) ? names[need] : NULL;
+}
+
 pirr_item_t
 pirr_item_make(uint8_t kind) {
     assert(kind < PIRR_ITEM_COUNT);

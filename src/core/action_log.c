@@ -1,4 +1,6 @@
 #include <assert.h>
+#include <inttypes.h>
+#include <stdarg.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -67,6 +69,41 @@ pirr_action_log_parse(const char *line, pirr_action_t *out) {
     return -1;
 }
 
+/* vsnprintf wrapper: -1 when the formatted line does not fit (NUL incl.). */
+static int
+fmt(char *buf, size_t cap, const char *format, ...) {
+    va_list ap;
+    va_start(ap, format);
+    const int n = vsnprintf(buf, cap, format, ap);
+    va_end(ap);
+    return (n < 0 || (size_t)n >= cap) ? -1 : n;
+}
+
+int
+pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap) {
+    assert(a && buf);
+    /* simple[] is indexed by kind (MOVE and EAT are handled separately). */
+    static const char *const simple[] = {
+        "", "?", "wait", "place", "drink", "take", "cut", "?", "rest",
+        "sleep", "clean",
+    };
+    if (a->kind == PIRR_ACT_NONE)
+        return -1;
+    if (a->kind == PIRR_ACT_MOVE) {
+        static const struct { int8_t dx, dy; const char *dir; } dirs[] = {
+            { 0, -1, "N" }, { 1, 0, "E" }, { 0, 1, "S" }, { -1, 0, "W" },
+            { 1, -1, "NE" }, { -1, -1, "NW" }, { 1, 1, "SE" }, { -1, 1, "SW" },
+        };
+        for (size_t i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
+            if (a->dx == dirs[i].dx && a->dy == dirs[i].dy)
+                return fmt(buf, cap, "move %s", dirs[i].dir);
+        return -1;
+    }
+    if (a->kind == PIRR_ACT_EAT)
+        return fmt(buf, cap, "eat %u", (unsigned)a->arg);
+    return fmt(buf, cap, "%s", simple[a->kind]);
+}
+
 pirr_alog_err_t
 pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
     assert(f && log && log->actions && log->cap > 0);
@@ -122,4 +159,58 @@ pirr_action_log_load_path(const char *path, pirr_action_log_t *log) {
     if (f != stdin)
         fclose(f);
     return lr;
+}
+
+void
+pirr_action_log_stats(const pirr_action_log_t *log,
+                      pirr_action_log_stats_t *st) {
+    assert(log && st);
+    memset(st, 0, sizeof *st);
+    st->n = (long)log->n;
+    for (size_t i = 0; i < log->n; i++) {
+        const pirr_action_t *a = &log->actions[i];
+        assert(a->kind <= PIRR_ACT_CLEAN);
+        st->by_kind[a->kind]++;
+        st->nominal += pirr_action_cost(a);
+        if (a->kind == PIRR_ACT_MOVE)
+            st->moves[(a->dy + 1) * 3 + (a->dx + 1)]++;
+    }
+}
+
+long
+pirr_action_log_common_prefix(const pirr_action_log_t *a,
+                              const pirr_action_log_t *b) {
+    assert(a && b);
+    const long n = (long)(a->n < b->n ? a->n : b->n);
+    long i = 0;
+    while (i < n &&
+           memcmp(&a->actions[i], &b->actions[i], sizeof(pirr_action_t)) == 0)
+        i++;
+    return i;
+}
+
+int
+pirr_action_log_fork(const pirr_action_log_t *src, long k,
+                     const pirr_action_t *extra, size_t n_extra, FILE *out) {
+    assert(src && out);
+    if (k < 0 || k > (long)src->n)
+        return -1;
+    if (fprintf(out, "%s\n", PIRR_ACTION_LOG_MAGIC) < 0)
+        return -1;
+    if (src->have_seed && fprintf(out, "# seed %" PRIu64 "\n", src->seed) < 0)
+        return -1;
+    char line[32];
+    for (long i = 0; i < k; i++) {
+        if (pirr_action_log_format(&src->actions[i], line, sizeof line) < 0)
+            return -1;
+        if (fprintf(out, "%s\n", line) < 0)
+            return -1;
+    }
+    for (size_t i = 0; i < n_extra; i++) {
+        if (pirr_action_log_format(&extra[i], line, sizeof line) < 0)
+            return -1;
+        if (fprintf(out, "%s\n", line) < 0)
+            return -1;
+    }
+    return ferror(out) ? -1 : 0;
 }

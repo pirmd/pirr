@@ -486,6 +486,14 @@ pirr_world_vals(const pirr_world_t *w, int x, int y) {
     return i < 0 ? NULL : &w->vals[(size_t)i];
 }
 
+const char *
+pirr_tile_name(uint8_t type) {
+    static const char *const names[PIRR_TILE_COUNT] = {
+        "water", "sand", "grass", "forest", "rock",
+    };
+    return type < PIRR_TILE_COUNT ? names[type] : NULL;
+}
+
 rlk_tile_t
 pirr_world_tile_any(pirr_world_t *w, int x, int y) {
     assert(w);

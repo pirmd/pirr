@@ -19,22 +19,22 @@ all: fuzz
 
 fuzz: fuzz-robustness fuzz-credibility
 
-fuzz-robustness: $(PIRR_ROOT)/headless
+fuzz-robustness: $(PIRR_ROOT)/pirr-cli
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' REF=robustness.json sh fuzz-robustness.sh $(N) >/dev/null
 
-fuzz-credibility: $(PIRR_ROOT)/headless
+fuzz-credibility: $(PIRR_ROOT)/pirr-cli
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' REF=credibility.json sh fuzz-credibility.sh $(M) >/dev/null
 
 lint:
 	shellcheck -s sh *.sh
 
-# headless has no rule here: always delegate to its own make, which
+# pirr-cli has no rule here: always delegate to its own make, which
 # rebuilds it only when missing or stale (pirr FORCE pattern).
 .PHONY: FORCE
 FORCE:
 
-$(PIRR_ROOT)/headless: FORCE
-	$(MAKE) -C $(PIRR_ROOT)/src/headless
+$(PIRR_ROOT)/pirr-cli: FORCE
+	$(MAKE) -C $(PIRR_ROOT)/src/cli
 
 # Nothing is built here: the drivers are scripts, the reports are tracked.
 clean:

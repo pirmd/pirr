@@ -54,7 +54,7 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
 
     /* Walkable connectivity: 4-conn components of the enterable types.
      * Labels in scan order come from rlk_mask_components (consumed via
-     * scr->labels by the headless reports for the in_largest checks); the
+     * scr->labels by the pirr-cli reports for the in_largest checks); the
      * stats come from rlk_stats_components straight on the type stream --
      * no histogram aliased on the flood stack, which could overflow by one
      * int when n_components == w*h. */

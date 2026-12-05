@@ -45,10 +45,10 @@ Play:
 
 Binaries (built at the repo root):
   pirr      the game (pxl window, keyboard input, turn-by-turn)
-  headless  CLI over the core simulation (log replay, report + state hash)
+  pirr-cli  CLI over the core simulation (log replay, report + state hash)
 
 Build & dev:
-  make              # pirr + headless binaries at the repo root
+  make              # pirr + pirr-cli binaries at the repo root
   make test         # unit tests + golden replays (test/golden/ hashes
                     # must reproduce)
   make check        # full gate, slow: lint + test + fuzz + deps stamp
