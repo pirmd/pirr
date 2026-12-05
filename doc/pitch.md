@@ -92,13 +92,15 @@ is a considered extension, not an initial goal.
 
 ## References
 
-Main sources:
+Games:
 - UnReal World (genre reference: roguelike survival, skills through use,
   a world without zombies)
 - NEO Scavenger (needs, wounds and diseases with very few systems)
 - Vintage Story (crafting with concrete prerequisites, seasons, temperature)
 - The Wild Darkness (free-form building and graphic atmosphere)
 - Project Zomboid (knowledge through practice and through books)
+
+Books and ideas:
 - Lewis Dartnell, *The Knowledge* (dependency graph between knowledges)
 - Open Source Ecology (machines, a community on the order of 200 people)
 - Alan Weisman, *The World Without Us* (decay of ruins)

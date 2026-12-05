@@ -17,6 +17,9 @@ contracts live in the src/core headers.
 - Golden replay: one committed action log in test/golden/ whose "# seed" and
   "# hash" header comments carry the seed and the expected state hash. It
   is the cross-machine reproducibility check.
+
+World state, save and the clock:
+
 - Tile values: the closed per-tile vector of continuous values: altitude,
   humidity, temperature, fertility, cover. Each value is a pure function
   of (seed, wx, wy). Biome and surface type derive from these values, never

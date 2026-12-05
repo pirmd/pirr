@@ -45,7 +45,7 @@ Play:
 
 Binaries (built at the repo root):
   pirr      the game (pxl window, keyboard input, turn-by-turn)
-  headless  CLI over the core simulation (action log replay, report + state hash)
+  headless  CLI over the core simulation (log replay, report + state hash)
 
 Build & dev:
   make              # pirr + headless binaries at the repo root
@@ -53,8 +53,8 @@ Build & dev:
                     # must reproduce)
   make check        # full gate, slow: lint + test + fuzz + deps stamp
 
-  Note: the Makefiles use BSD make (bmake syntax, e.g. `.for` loops). On Linux,
-  run `bmake` or `pmake` instead of GNU make.
+  Note: the Makefiles use BSD make (bmake syntax, for example `.for` loops).
+  On Linux, run `bmake` or `pmake` instead of GNU make.
 
 Documentation:
   doc/pitch.md          # the pitch
