@@ -37,6 +37,14 @@ typedef enum {
 #define PIRR_TILE_FLAG_MARKED     0x01   /* a marker stands on the tile */
 #define PIRR_TILE_FLAG_HARVESTED  0x02   /* the pickables were taken */
 
+/* 4-neighbourhood offsets (E, W, S, N), shared by the spawn scan, water
+ * adjacency and tests: pirr_nb4(i, 0) is dx, pirr_nb4(i, 1) is dy. */
+static inline int
+pirr_nb4(int i, int axis) {
+    static const int nb[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+    return nb[i][axis];
+}
+
 /* Closed vector of continuous tile values, explicit units. Adding a value
  * is an explicit decision, not a reflex. The 0..1 fields (humidity,
  * fertility, cover) are in range by construction: sampled FBM fields are

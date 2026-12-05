@@ -195,6 +195,34 @@ regen_window_full(pirr_world_t *w) {
     regen_window_finish(w);
 }
 
+/* Fill one entering band through the scratch buffers, then copy it into the
+ * window with a stride. vertical: a CHUNK-wide column at x = ox + at;
+ * otherwise a CHUNK-high row at y = oy + at. A diagonal slide fills the
+ * corner twice; both fills compute the same pure function, so the result
+ * is identical. */
+static void
+fill_band(pirr_world_t *w, int vertical, int at, int ox, int oy,
+          rlk_tile_t *band_t, pirr_tile_vals_t *band_v) {
+    const int W = PIRR_WINDOW_W, H = PIRR_WINDOW_H;
+    const int bw = vertical ? PIRR_CHUNK : W;  /* band width, tiles */
+    const int bh = vertical ? H : PIRR_CHUNK;  /* band lines */
+    const int bx = vertical ? ox + at : ox;
+    const int by = vertical ? oy : oy + at;
+    rlk_tilemap_t bt = { .w = bw, .h = bh, .origin_x = bx, .origin_y = by,
+                         .tiles = band_t };
+    w->writer = (pirr_world_writer_t){ .vals = band_v,
+                                       .area = { bx, by, bw, bh } };
+    rlk_wg_fill(&w->rw.wg, &bt);
+    for (int i = 0; i < bh; i++) {
+        const size_t dst = vertical ? (size_t)(i * W + at)
+                                    : (size_t)((at + i) * W);
+        memcpy(&w->tm.tiles[dst], &band_t[(size_t)(i * bw)],
+               (size_t)bw * sizeof(rlk_tile_t));
+        memcpy(&w->vals[dst], &band_v[(size_t)(i * bw)],
+               (size_t)bw * sizeof(pirr_tile_vals_t));
+    }
+}
+
 /* Slide the window by (dx, dy) chunks, |dx|,|dy| <= 1: shift the kept
  * tiles/values in place, then fill only the entering band(s) through a
  * scratch band tilemap. Bit-identical to a full regen: the world is a pure
@@ -222,46 +250,14 @@ regen_window_slide(pirr_world_t *w, int dx, int dy) {
     w->tm.origin_x = ox;
     w->tm.origin_y = oy;
 
-    /* Entering bands, filled through a scratch band tilemap (32x96 and
-     * 96x32 have the same entry count) and copied in with a stride. A
-     * diagonal slide fills the corner twice; both fills compute the same
-     * pure function, so the result is identical. */
+    /* Entering bands through a scratch band tilemap; 32x96 and 96x32 have
+     * the same entry count, so one buffer pair serves both orientations. */
     rlk_tile_t band_t[PIRR_CHUNK * PIRR_WINDOW_H];
     pirr_tile_vals_t band_v[PIRR_CHUNK * PIRR_WINDOW_H];
-    if (dx != 0) {
-        const int col0 = dx > 0 ? W - PIRR_CHUNK : 0;
-        const int box = ox + col0;
-        rlk_tilemap_t bt = { .w = PIRR_CHUNK, .h = H, .origin_x = box,
-                             .origin_y = oy, .tiles = band_t };
-        w->writer = (pirr_world_writer_t){ .vals = band_v,
-                                           .area = { box, oy, PIRR_CHUNK,
-                                                     H } };
-        rlk_wg_fill(&w->rw.wg, &bt);
-        for (int by = 0; by < H; by++) {
-            memcpy(&w->tm.tiles[(size_t)(by * W + col0)],
-                   &band_t[(size_t)(by * PIRR_CHUNK)],
-                   PIRR_CHUNK * sizeof(rlk_tile_t));
-            memcpy(&w->vals[(size_t)(by * W + col0)],
-                   &band_v[(size_t)(by * PIRR_CHUNK)],
-                   PIRR_CHUNK * sizeof(pirr_tile_vals_t));
-        }
-    }
-    if (dy != 0) {
-        const int row0 = dy > 0 ? H - PIRR_CHUNK : 0;
-        const int boy = oy + row0;
-        rlk_tilemap_t bt = { .w = W, .h = PIRR_CHUNK, .origin_x = ox,
-                             .origin_y = boy, .tiles = band_t };
-        w->writer = (pirr_world_writer_t){ .vals = band_v,
-                                           .area = { ox, boy, W,
-                                                     PIRR_CHUNK } };
-        rlk_wg_fill(&w->rw.wg, &bt);
-        for (int by = 0; by < PIRR_CHUNK; by++) {
-            memcpy(&w->tm.tiles[(size_t)((row0 + by) * W)],
-                   &band_t[(size_t)(by * W)], W * sizeof(rlk_tile_t));
-            memcpy(&w->vals[(size_t)((row0 + by) * W)],
-                   &band_v[(size_t)(by * W)], W * sizeof(pirr_tile_vals_t));
-        }
-    }
+    if (dx != 0)
+        fill_band(w, 1, dx > 0 ? W - PIRR_CHUNK : 0, ox, oy, band_t, band_v);
+    if (dy != 0)
+        fill_band(w, 0, dy > 0 ? H - PIRR_CHUNK : 0, ox, oy, band_t, band_v);
     w->writer = (pirr_world_writer_t){ .vals = w->vals,
                                        .area = { ox, oy, W, H } };
     regen_window_finish(w);
@@ -446,15 +442,15 @@ spawn_pred(const rlk_world_t *rw, int wx, int wy, const rlk_tile_t *tile,
            void *data) {
     (void)tile;
     (void)data;
-    static const int nb[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
     const float a = rlk_world_field(rw, F_ALT, wx, wy);
     if (a < SEA_LEVEL || a >= ROCK_LEVEL)
         return 0;               /* water or rock: not enterable land */
-    for (int i = 0; i < 4; i++)
-        if (fabsf(rlk_world_field(rw, F_ALT,
-                                  wx + nb[i][0], wy + nb[i][1]) - a)
-            > SPAWN_MAX_SLOPE)
+    for (int i = 0; i < 4; i++) {
+        const float an = rlk_world_field(rw, F_ALT, wx + pirr_nb4(i, 0),
+                                         wy + pirr_nb4(i, 1));
+        if (fabsf(an - a) > SPAWN_MAX_SLOPE)
             return 0;           /* not flat */
+    }
     for (int dy = -SPAWN_WATER_RADIUS; dy <= SPAWN_WATER_RADIUS; dy++)
         for (int dx = -SPAWN_WATER_RADIUS; dx <= SPAWN_WATER_RADIUS; dx++)
             if (rlk_world_field(rw, F_ALT, wx + dx, wy + dy) < SEA_LEVEL)

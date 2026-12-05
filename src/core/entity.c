@@ -268,10 +268,9 @@ pirr_tile_fell(const pirr_world_t *w, int x, int y,
 int
 pirr_tile_water_adjacent(const pirr_world_t *w, int x, int y) {
     assert(w);
-    static const int nb[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
     for (int i = 0; i < 4; i++) {
-        const rlk_tile_t *t = rlk_tilemap_get(&w->tm, x + nb[i][0],
-                                              y + nb[i][1]);
+        const rlk_tile_t *t = rlk_tilemap_get(&w->tm, x + pirr_nb4(i, 0),
+                                              y + pirr_nb4(i, 1));
         if (t && t->type == PIRR_TILE_WATER)
             return 1;
     }

@@ -135,53 +135,18 @@ take_kind(pirr_entity_t *p, uint8_t kind, int n) {
     p->inv_n = (uint8_t)w;
 }
 
-int
-pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
-    assert(sim);
-
-    if (a.kind == PIRR_ACT_NONE)
-        return 0;   /* not a game action: no move, clock unchanged */
-
-    sim->result_seq++;
-    sim->last_result = PIRR_RES_NONE;
-    const uint64_t dt = pirr_action_cost(&a);
-    pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
-    assert(p);
-    if (p->dead) {
-        sim->turn += dt;   /* the clock keeps running; nothing else happens */
-        return 0;
-    }
-
-    /* Rest/sleep context; a sleep lays BED_BRANCHES pack branches as a bed
-     * for BED_COVER_BONUS insulation (only if the sleep actually happens). */
-    const int resting = a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP;
-    const int have_bed = a.kind == PIRR_ACT_SLEEP &&
-                         count_kind(p, PIRR_ITEM_BRANCH) >= BED_BRANCHES;
-    pirr_needs_ctx_t ctx = {
-        .tile = pirr_world_vals(&sim->world, p->base.x, p->base.y),
-        .active = 0,
-        .resting = resting,
-        .load01 = pirr_entity_mass(p) / PIRR_CARRY_LIMIT_KG,
-        .cover_bonus = have_bed ? BED_COVER_BONUS : 0.0f,
-    };
-
-    /* A sleep is cut short when a need reaches P3; every other action is
-     * atomic and always costs its full time. */
-    uint64_t dt_eff = dt;
-    if (a.kind == PIRR_ACT_SLEEP)
-        dt_eff = sleep_effective_dt(p, &ctx, dt);
-    if (a.kind == PIRR_ACT_SLEEP && dt_eff > 0 && have_bed)
-        take_kind(p, PIRR_ITEM_BRANCH, BED_BRANCHES);
-    sim->turn += dt_eff;
-
-    int did_move = 0;
+/* Per-action effects on the player and the tile under them: sets
+ * sim->last_result and *did_move. */
+static void
+apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
+             int *did_move) {
     if (a.kind == PIRR_ACT_MOVE) {
         const rlk_tile_t *t =
             pirr_world_tile(&sim->world, p->base.x + a.dx, p->base.y + a.dy);
         if (t && pirr_tile_enterable(t->type))
-            did_move = entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
-                                   a.dx, a.dy);
-        sim->last_result = did_move ? PIRR_RES_MOVED : PIRR_RES_MOVE_BLOCKED;
+            *did_move = entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
+                                    a.dx, a.dy);
+        sim->last_result = *did_move ? PIRR_RES_MOVED : PIRR_RES_MOVE_BLOCKED;
     } else if (a.kind == PIRR_ACT_WAIT) {
         sim->last_result = PIRR_RES_WAIT;
     } else if (a.kind == PIRR_ACT_PLACE) {
@@ -260,6 +225,88 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             sim->last_result = PIRR_RES_EAT_BLOCKED;
         }
     }
+}
+
+/* Every entity ages by dt_eff: needs drain, wounds progress (dirty ->
+ * infected -> worse), and an entity dies when a reservoir hits 0 (cold,
+ * thirst, hunger, exhaustion) or an infected severity-3 wound worsens.
+ * The player's activity is the action itself, and the pack weighs on the
+ * mover. */
+static void
+age_entities(pirr_sim_t *sim, uint64_t dt_eff, const pirr_needs_ctx_t *ctx,
+             int resting, int did_move) {
+    for (int i = 0; i < sim->ents.n; i++) {
+        pirr_entity_t *e = &sim->ents.ents[i];
+        pirr_needs_ctx_t ec = *ctx;
+        ec.tile = pirr_world_vals(&sim->world, e->base.x, e->base.y);
+        ec.active = i == PIRR_PLAYER_ID && did_move;
+        ec.resting = i == PIRR_PLAYER_ID && resting;
+        ec.load01 = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG;
+        pirr_needs_update(&e->needs, &e->wound, dt_eff, &ec);
+        if (!e->dead) {
+            uint8_t cause = pirr_wound_update(&e->wound, sim->seed,
+                                              sim->turn, i, dt_eff,
+                                              ec.resting);
+            if (cause == PIRR_DEATH_NONE) {
+                if (e->needs.v[PIRR_NEED_WARMTH] <= 0.0f)
+                    cause = PIRR_DEATH_COLD;
+                else if (e->needs.v[PIRR_NEED_THIRST] <= 0.0f)
+                    cause = PIRR_DEATH_THIRST;
+                else if (e->needs.v[PIRR_NEED_HUNGER] <= 0.0f)
+                    cause = PIRR_DEATH_HUNGER;
+                else if (e->needs.v[PIRR_NEED_FATIGUE] <= 0.0f)
+                    cause = PIRR_DEATH_EXHAUSTION;
+            }
+            if (cause != PIRR_DEATH_NONE) {
+                e->dead = 1;
+                e->dead_cause = cause;
+            }
+        }
+    }
+}
+
+int
+pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
+    assert(sim);
+
+    if (a.kind == PIRR_ACT_NONE)
+        return 0;   /* not a game action: no move, clock unchanged */
+
+    sim->result_seq++;
+    sim->last_result = PIRR_RES_NONE;
+    const uint64_t dt = pirr_action_cost(&a);
+    pirr_entity_t *p = pirr_entity_get(&sim->ents, PIRR_PLAYER_ID);
+    assert(p);
+    if (p->dead) {
+        sim->turn += dt;   /* the clock keeps running; nothing else happens */
+        return 0;
+    }
+
+    /* Rest/sleep context; a sleep lays BED_BRANCHES pack branches as a bed
+     * for BED_COVER_BONUS insulation (only if the sleep actually happens). */
+    const int resting = a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP;
+    const int have_bed = a.kind == PIRR_ACT_SLEEP &&
+                         count_kind(p, PIRR_ITEM_BRANCH) >= BED_BRANCHES;
+    pirr_needs_ctx_t ctx = {
+        .tile = pirr_world_vals(&sim->world, p->base.x, p->base.y),
+        .active = 0,
+        .resting = resting,
+        .load01 = pirr_entity_mass(p) / PIRR_CARRY_LIMIT_KG,
+        .cover_bonus = have_bed ? BED_COVER_BONUS : 0.0f,
+    };
+
+    /* A sleep is cut short when a need reaches P3; every other action is
+     * atomic and always costs its full time. */
+    uint64_t dt_eff = dt;
+    if (a.kind == PIRR_ACT_SLEEP)
+        dt_eff = sleep_effective_dt(p, &ctx, dt);
+    if (a.kind == PIRR_ACT_SLEEP && dt_eff > 0 && have_bed)
+        take_kind(p, PIRR_ITEM_BRANCH, BED_BRANCHES);
+    sim->turn += dt_eff;
+
+    int did_move = 0;
+    apply_action(sim, a, p, &did_move);
+
     /* A successful move under strain can wound the player. */
     if (did_move) {
         const pirr_tile_vals_t *v =
@@ -269,40 +316,10 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
             pirr_wound_roll(sim->seed, sim->turn, PIRR_PLAYER_ID,
                             WOUND_MOVE_PM, &p->wound);
     }
-    /* Every entity ages by the effective duration; the player's activity
-     * is the action itself, and the pack weighs on the mover. Wounds
-     * progress (dirty -> infected -> worse), and an entity dies when a
-     * reservoir hits 0 (cold, thirst, hunger, exhaustion) or an infected
-     * severity-3 wound worsens. */
+    /* Every entity ages by the effective duration. */
     if (dt_eff > 0)
-        for (int i = 0; i < sim->ents.n; i++) {
-            pirr_entity_t *e = &sim->ents.ents[i];
-            pirr_needs_ctx_t ec = ctx;
-            ec.tile = pirr_world_vals(&sim->world, e->base.x, e->base.y);
-            ec.active = i == PIRR_PLAYER_ID && did_move;
-            ec.resting = i == PIRR_PLAYER_ID && resting;
-            ec.load01 = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG;
-            pirr_needs_update(&e->needs, &e->wound, dt_eff, &ec);
-            if (!e->dead) {
-                uint8_t cause = pirr_wound_update(&e->wound, sim->seed,
-                                                  sim->turn, i, dt_eff,
-                                                  ec.resting);
-                if (cause == PIRR_DEATH_NONE) {
-                    if (e->needs.v[PIRR_NEED_WARMTH] <= 0.0f)
-                        cause = PIRR_DEATH_COLD;
-                    else if (e->needs.v[PIRR_NEED_THIRST] <= 0.0f)
-                        cause = PIRR_DEATH_THIRST;
-                    else if (e->needs.v[PIRR_NEED_HUNGER] <= 0.0f)
-                        cause = PIRR_DEATH_HUNGER;
-                    else if (e->needs.v[PIRR_NEED_FATIGUE] <= 0.0f)
-                        cause = PIRR_DEATH_EXHAUSTION;
-                }
-                if (cause != PIRR_DEATH_NONE) {
-                    e->dead = 1;
-                    e->dead_cause = cause;
-                }
-            }
-        }
+        age_entities(sim, dt_eff, &ctx, resting, did_move);
+
     /* Sync the window on the player and stamp the visit time on the clock
      * (cheap no-op when the window does not move). */
     pirr_world_sync(&sim->world, p->base.x, p->base.y, sim->turn);

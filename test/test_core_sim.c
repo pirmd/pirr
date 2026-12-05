@@ -276,6 +276,25 @@ test_action_log_load(void) {
     fclose(f);
 }
 
+/* Path-based loader: opens the file itself (stdin when path is NULL) and
+ * closes it, so the binaries share the open/load/close mechanics. */
+static void
+test_action_log_load_path(void) {
+    static pirr_action_t acts[4];
+    pirr_action_log_t log = { .actions = acts, .cap = 4 };
+    const char *p = "test-alog-tmp.log";
+    FILE *f = fopen(p, "w");
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 7\nwait\nmove N\n", f);
+    fclose(f);
+    assert(pirr_action_log_load_path(p, &log) == PIRR_ALOG_OK);
+    assert(log.n == 2 && log.have_seed && log.seed == 7);
+    assert(acts[0].kind == PIRR_ACT_WAIT && acts[1].kind == PIRR_ACT_MOVE);
+    remove(p);
+    assert(pirr_action_log_load_path("no-such-alog-file.log", &log) ==
+           PIRR_ALOG_E_OPEN);
+}
+
 /* PLACE poses a marker on the player's tile: the flag is set in the loaded
  * window and in single-tile evaluation (the trace), the terrain type is
  * unchanged, the action costs its time on the clock and is not a move, and
@@ -702,15 +721,15 @@ test_action_results(void) {
     assert(t0);
     /* Neutralize the 4 neighbours through the diff layer so no water
      * touches the spawn tile (spawn is near water by design). */
-    static const int nb[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
     rlk_tile_t dry[4];   /* grass versions, kept dry for the later steps */
     for (int i = 0; i < 4; i++) {
-        rlk_tile_t *nt = pirr_world_tile(&s.world, x + nb[i][0], y + nb[i][1]);
+        rlk_tile_t *nt = pirr_world_tile(&s.world, x + pirr_nb4(i, 0),
+                                         y + pirr_nb4(i, 1));
         assert(nt);
         dry[i] = *nt;
         dry[i].type = PIRR_TILE_GRASS;
-        assert(pirr_world_set(&s.world, x + nb[i][0], y + nb[i][1], dry[i])
-               == RLK_OK);
+        assert(pirr_world_set(&s.world, x + pirr_nb4(i, 0),
+                              y + pirr_nb4(i, 1), dry[i]) == RLK_OK);
     }
     assert(!pirr_tile_water_adjacent(&s.world, x, y));
 
@@ -750,8 +769,8 @@ test_action_results(void) {
     pirr_sim_apply(&s, PIRR_ACTION_DRINK);
     assert(s.last_result == PIRR_RES_DRUNK);
     for (int i = 0; i < 4; i++)
-        assert(pirr_world_set(&s.world, x + nb[i][0], y + nb[i][1], dry[i])
-               == RLK_OK);
+        assert(pirr_world_set(&s.world, x + pirr_nb4(i, 0), y + pirr_nb4(i, 1),
+                              dry[i]) == RLK_OK);
     assert(!pirr_tile_water_adjacent(&s.world, x, y));
 
     /* rock underfoot, no water around -> TAKE; a second take is blocked
@@ -795,6 +814,7 @@ main(void) {
     test_sim_spawn_enterable();
     test_action_log_parse();
     test_action_log_load();
+    test_action_log_load_path();
     test_sim_place_marks_tile();
     test_sim_save_load_roundtrip();
     test_rest_sleep();

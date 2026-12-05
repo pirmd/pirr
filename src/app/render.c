@@ -22,11 +22,6 @@ static const char *const wound_msg[3] = {
     "You hurt yourself.", "Your wound bleeds.", "Your wound festers."
 };
 
-/* Death screen cause labels. */
-static const char *const death_en[PIRR_DEATH_COUNT] = {
-    "", "cold", "thirst", "hunger", "exhaustion", "wound"
-};
-
 /* Message line text per action result (sober, short, no exclamation).
  * NULL = no message: the world itself shows the outcome (sprite moved,
  * marker posed, clock advanced). */
@@ -77,14 +72,6 @@ text_w(const char *s, int z) {
 
 static void draw_str_z(pxl_canvas_t *cnv, int x, int y, const char *s,
                        int pal, int z);
-
-/* Text over the map gets a dark edge (four shifted copies) so it stays
- * readable on light tiles -- an outline, not a backdrop: the map stays bare
- * in windowed and fullscreen mode alike. */
-static void
-draw_str_outline(pxl_canvas_t *cnv, int x, int y, const char *s, int pal) {
-    draw_str_z(cnv, x, y, s, pal, 1);
-}
 
 #define BLINK_PERIOD_FRAMES 48u   /* P3 keyword blinks at half this rate */
 #define MSG_REPEAT_FRAMES 120u    /* P2/P3 alert re-posted at this rate */
@@ -142,20 +129,21 @@ draw_death_screen(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
     pxl_canvas_reset_offset(cnv);
     const int x = 48, y0 = cnv->pb->height / 2 - 28;
     char buf[96];
-    draw_str_outline(cnv, x, y0, "You are dead.", PAL_ACCENT);
+    draw_str_z(cnv, x, y0, "You are dead.", PAL_ACCENT, 1);
     const uint64_t day = sim->turn / PIRR_SEC_PER_DAY + 1;
     const uint64_t rem = sim->turn % PIRR_SEC_PER_DAY;
     snprintf(buf, sizeof buf, "Survived: J%llu %02llu:%02llu",
              (unsigned long long)day, (unsigned long long)(rem / 3600),
              (unsigned long long)((rem % 3600) / 60));
-    draw_str_outline(cnv, x, y0 + 14, buf, PAL_HUD);
+    draw_str_z(cnv, x, y0 + 14, buf, PAL_HUD, 1);
     snprintf(buf, sizeof buf, "Cause: %s",
-             death_en[p->dead_cause < PIRR_DEATH_COUNT ? p->dead_cause : 0]);
-    draw_str_outline(cnv, x, y0 + 28, buf, PAL_HUD);
+             pirr_death_cause_name(p->dead_cause < PIRR_DEATH_COUNT
+                                       ? p->dead_cause : 0));
+    draw_str_z(cnv, x, y0 + 28, buf, PAL_HUD, 1);
     snprintf(buf, sizeof buf, "Seed: %llu", (unsigned long long)sim->seed);
-    draw_str_outline(cnv, x, y0 + 42, buf, PAL_HUD);
-    draw_str_outline(cnv, x, y0 + 68, "[r] retry  [n] new seed  [esc] quit",
-                     PAL_HUD);
+    draw_str_z(cnv, x, y0 + 42, buf, PAL_HUD, 1);
+    draw_str_z(cnv, x, y0 + 68, "[r] retry  [n] new seed  [esc] quit",
+               PAL_HUD, 1);
 }
 
 /* Shade level (0 darkest .. PIRR_N_SHADES-1 brightest) of a world tile:

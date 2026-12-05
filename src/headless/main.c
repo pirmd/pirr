@@ -18,6 +18,7 @@
  */
 
 #include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -241,65 +242,129 @@ write_summary(const report_t *rep) {
         printf("death cause %s\n", pirr_death_cause_name(pl->dead_cause));
 }
 
+/* CLI state filled by parse_args. */
+typedef struct {
+    uint64_t seed;
+    int have_seed;             /* --seed was given */
+    long steps;                /* -1 = all */
+    long windows;
+    int hash_only;
+    const char *log_path;      /* at most one positional */
+    const char *report_path;
+    const char *csv_path;
+    const char *load_path;
+    const char *save_path;
+} cli_cfg_t;
+
+static int
+bad_usage(const char *prog) {
+    usage(prog, stderr);
+    return 2;
+}
+
+/* Table-driven CLI parser, mirrors parse_args in src/app/main.c; headless
+ * adds one positional (the action log) and a flag set by --seed.
+ * Returns 0 ok, 1 help printed on stdout, 2 usage error. */
+static int
+parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
+    enum { OPT_U64 = 'u', OPT_LONG = 'l', OPT_STR = 's', OPT_FLAG = 'f' };
+    typedef struct {
+        const char *name;
+        int kind;               /* OPT_* */
+        void *dst;
+        int *flag;              /* set to 1 when the option is given */
+        long lo, hi;            /* OPT_LONG bounds */
+    } opt_t;
+    const opt_t opts[] = {
+        { "-h", OPT_FLAG, NULL, NULL, 0, 0 },
+        { "--help", OPT_FLAG, NULL, NULL, 0, 0 },
+        { "--seed", OPT_U64, &cfg->seed, &cfg->have_seed, 0, 0 },
+        { "--steps", OPT_LONG, &cfg->steps, NULL, -1, LONG_MAX },
+        { "--windows", OPT_LONG, &cfg->windows, NULL, 1, INT_MAX },
+        { "--report-json", OPT_STR, &cfg->report_path, NULL, 0, 0 },
+        { "--report-csv", OPT_STR, &cfg->csv_path, NULL, 0, 0 },
+        { "--hash-only", OPT_FLAG, &cfg->hash_only, NULL, 0, 0 },
+        { "--load", OPT_STR, &cfg->load_path, NULL, 0, 0 },
+        { "--save", OPT_STR, &cfg->save_path, NULL, 0, 0 },
+    };
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        const opt_t *o = NULL;
+        for (size_t k = 0; k < sizeof opts / sizeof *opts; k++)
+            if (strcmp(a, opts[k].name) == 0) {
+                o = &opts[k];
+                break;
+            }
+        if (!o) {
+            if (a[0] == '-' && a[1] != '\0')
+                return bad_usage(prog);     /* unknown option */
+            if (cfg->log_path)
+                return bad_usage(prog);     /* more than one positional */
+            cfg->log_path = a;
+            continue;
+        }
+        if (o->kind == OPT_FLAG) {
+            if (!o->dst) {
+                usage(prog, stdout);        /* -h/--help */
+                return 1;
+            }
+            *(int *)o->dst = 1;
+        } else {
+            if (i + 1 >= argc)
+                return bad_usage(prog);     /* missing value */
+            const char *v = argv[++i];
+            char *end = NULL;
+            if (o->kind == OPT_STR) {
+                *(const char **)o->dst = v;
+            } else if (o->kind == OPT_U64) {
+                const uint64_t n = strtoull(v, &end, 0);
+                if (end == v || *end != '\0')
+                    return bad_usage(prog);
+                *(uint64_t *)o->dst = n;
+            } else {
+                const long n = strtol(v, &end, 0);
+                if (end == v || *end != '\0' || n < o->lo || n > o->hi)
+                    return bad_usage(prog);
+                *(long *)o->dst = n;
+            }
+        }
+        if (o->flag)
+            *o->flag = 1;
+    }
+    return 0;
+}
+
 int
 main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
     const char *prog = slash ? slash + 1 : argv[0];
 
-    uint64_t seed = 0;
-    const char *log_path = NULL;
-    const char *report_path = NULL;
-    const char *csv_path = NULL;
-    int windows = 1;
-    const char *load_path = NULL;
-    const char *save_path = NULL;
-    long steps = -1;   /* -1 = all */
-    int hash_only = 0;
-    int have_seed = 0;
+    cli_cfg_t cfg = { .steps = -1, .windows = 1 };
+    const int prc = parse_args(argc, argv, prog, &cfg);
+    if (prc == 1)
+        return 0;               /* -h/--help printed on stdout */
+    if (prc != 0)
+        return 2;
+    uint64_t seed = cfg.seed;   /* non-const: merged with the log's "# seed" */
+    const char *log_path = cfg.log_path;
+    const char *report_path = cfg.report_path;
+    const char *csv_path = cfg.csv_path;
+    const int windows = (int)cfg.windows;
+    const char *load_path = cfg.load_path;
+    const char *save_path = cfg.save_path;
+    const long steps = cfg.steps;
+    const int hash_only = cfg.hash_only;
+    int have_seed = cfg.have_seed;
 
-    for (int i = 1; i < argc; i++) {
-        const char *a = argv[i];
-        if (strcmp(a, "-h") == 0 || strcmp(a, "--help") == 0) {
-            usage(prog, stdout);
-            return 0;
-        } else if (strcmp(a, "--seed") == 0 && i + 1 < argc) {
-            seed = strtoull(argv[++i], NULL, 0);
-            have_seed = 1;
-        } else if (strcmp(a, "--steps") == 0 && i + 1 < argc) {
-            steps = strtol(argv[++i], NULL, 0);
-        } else if (strcmp(a, "--report-json") == 0 && i + 1 < argc) {
-            report_path = argv[++i];
-        } else if (strcmp(a, "--report-csv") == 0 && i + 1 < argc) {
-            csv_path = argv[++i];
-        } else if (strcmp(a, "--windows") == 0 && i + 1 < argc) {
-            windows = atoi(argv[++i]);
-        } else if (strcmp(a, "--hash-only") == 0) {
-            hash_only = 1;
-        } else if (strcmp(a, "--load") == 0 && i + 1 < argc) {
-            load_path = argv[++i];
-        } else if (strcmp(a, "--save") == 0 && i + 1 < argc) {
-            save_path = argv[++i];
-        } else if (a[0] == '-' && a[1] != '\0') {
-            usage(prog, stderr);    /* unknown option */
-            return 2;
-        } else if (log_path) {  /* more than one positional */
-            usage(prog, stderr);
-            return 2;
-        } else {
-            log_path = a;
-        }
-    }
     const char *jname = log_path ? log_path : "<stdin>";
-    FILE *f = log_path ? fopen(log_path, "r") : stdin;
-    if (!f) {
-        fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
-        return 3;
-    }
 
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    const pirr_alog_err_t lr = pirr_action_log_load(f, &log);
-    fclose(f);
+    const pirr_alog_err_t lr = pirr_action_log_load_path(log_path, &log);
+    if (lr == PIRR_ALOG_E_OPEN) {
+        fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
+        return 3;
+    }
     if (lr == PIRR_ALOG_E_HEADER) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n",
                 prog, jname, PIRR_ACTION_LOG_MAGIC);
@@ -329,7 +394,7 @@ main(int argc, char **argv) {
         usage(prog, stderr);
         return 2;
     }
-    if (windows < 1 || (windows > 1 && !csv_path)) {
+    if (windows > 1 && !csv_path) {
         usage(prog, stderr);    /* --windows only makes sense with --report-csv */
         return 2;
     }

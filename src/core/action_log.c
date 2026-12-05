@@ -104,3 +104,14 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
     }
     return PIRR_ALOG_OK;
 }
+
+pirr_alog_err_t
+pirr_action_log_load_path(const char *path, pirr_action_log_t *log) {
+    FILE *f = path ? fopen(path, "r") : stdin;
+    if (!f)
+        return PIRR_ALOG_E_OPEN;
+    const pirr_alog_err_t lr = pirr_action_log_load(f, log);
+    if (f != stdin)
+        fclose(f);
+    return lr;
+}

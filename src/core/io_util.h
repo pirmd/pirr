@@ -11,112 +11,40 @@
 
 #include "rlk.h"
 
-static inline int
-pirr_write_u8(FILE *f, uint8_t v) {
-    uint8_t b[1];
-    uint8_t *p = b;
-    rlk_serialize_put_u8(&p, v);
-    return fwrite(b, 1, sizeof b, f) == sizeof b;
-}
+/* One instantiation per (name, C type, byte size, rlk put/get function). */
+#define PIRR_IO_WRITE(name, type, size, put)                               \
+    static inline int                                                      \
+    name(FILE *f, type v) {                                                \
+        uint8_t b[size];                                                   \
+        uint8_t *p = b;                                                    \
+        put(&p, v);                                                        \
+        return fwrite(b, 1, sizeof b, f) == sizeof b;                      \
+    }
+#define PIRR_IO_READ(name, type, size, get)                                \
+    static inline int                                                      \
+    name(FILE *f, type *out) {                                             \
+        uint8_t b[size];                                                   \
+        if (fread(b, 1, sizeof b, f) != sizeof b)                          \
+            return 0;                                                      \
+        const uint8_t *p = b;                                              \
+        *out = get(&p);                                                    \
+        return 1;                                                          \
+    }
 
-static inline int
-pirr_write_u16(FILE *f, uint16_t v) {
-    uint8_t b[2];
-    uint8_t *p = b;
-    rlk_serialize_put_u16(&p, v);
-    return fwrite(b, 1, sizeof b, f) == sizeof b;
-}
+PIRR_IO_WRITE(pirr_write_u8,    uint8_t,  1, rlk_serialize_put_u8)
+PIRR_IO_WRITE(pirr_write_u16,   uint16_t, 2, rlk_serialize_put_u16)
+PIRR_IO_WRITE(pirr_write_u32,   uint32_t, 4, rlk_serialize_put_u32)
+PIRR_IO_WRITE(pirr_write_u64,   uint64_t, 8, rlk_serialize_put_u64)
+PIRR_IO_WRITE(pirr_write_i32,   int32_t,  4, rlk_serialize_put_i32)
+PIRR_IO_WRITE(pirr_write_float, float,    4, rlk_serialize_put_float)
+PIRR_IO_READ(pirr_read_u8,    uint8_t,  1, rlk_serialize_get_u8)
+PIRR_IO_READ(pirr_read_u16,   uint16_t, 2, rlk_serialize_get_u16)
+PIRR_IO_READ(pirr_read_u32,   uint32_t, 4, rlk_serialize_get_u32)
+PIRR_IO_READ(pirr_read_u64,   uint64_t, 8, rlk_serialize_get_u64)
+PIRR_IO_READ(pirr_read_i32,   int32_t,  4, rlk_serialize_get_i32)
+PIRR_IO_READ(pirr_read_float, float,    4, rlk_serialize_get_float)
 
-static inline int
-pirr_write_u32(FILE *f, uint32_t v) {
-    uint8_t b[4];
-    uint8_t *p = b;
-    rlk_serialize_put_u32(&p, v);
-    return fwrite(b, 1, sizeof b, f) == sizeof b;
-}
-
-static inline int
-pirr_write_u64(FILE *f, uint64_t v) {
-    uint8_t b[8];
-    uint8_t *p = b;
-    rlk_serialize_put_u64(&p, v);
-    return fwrite(b, 1, sizeof b, f) == sizeof b;
-}
-
-static inline int
-pirr_write_i32(FILE *f, int32_t v) {
-    uint8_t b[4];
-    uint8_t *p = b;
-    rlk_serialize_put_i32(&p, v);
-    return fwrite(b, 1, sizeof b, f) == sizeof b;
-}
-
-static inline int
-pirr_write_float(FILE *f, float v) {
-    uint8_t b[4];
-    uint8_t *p = b;
-    rlk_serialize_put_float(&p, v);
-    return fwrite(b, 1, sizeof b, f) == sizeof b;
-}
-
-static inline int
-pirr_read_u8(FILE *f, uint8_t *out) {
-    uint8_t b[1];
-    if (fread(b, 1, sizeof b, f) != sizeof b)
-        return 0;
-    const uint8_t *p = b;
-    *out = rlk_serialize_get_u8(&p);
-    return 1;
-}
-
-static inline int
-pirr_read_u16(FILE *f, uint16_t *out) {
-    uint8_t b[2];
-    if (fread(b, 1, sizeof b, f) != sizeof b)
-        return 0;
-    const uint8_t *p = b;
-    *out = rlk_serialize_get_u16(&p);
-    return 1;
-}
-
-static inline int
-pirr_read_u32(FILE *f, uint32_t *out) {
-    uint8_t b[4];
-    if (fread(b, 1, sizeof b, f) != sizeof b)
-        return 0;
-    const uint8_t *p = b;
-    *out = rlk_serialize_get_u32(&p);
-    return 1;
-}
-
-static inline int
-pirr_read_u64(FILE *f, uint64_t *out) {
-    uint8_t b[8];
-    if (fread(b, 1, sizeof b, f) != sizeof b)
-        return 0;
-    const uint8_t *p = b;
-    *out = rlk_serialize_get_u64(&p);
-    return 1;
-}
-
-static inline int
-pirr_read_i32(FILE *f, int32_t *out) {
-    uint8_t b[4];
-    if (fread(b, 1, sizeof b, f) != sizeof b)
-        return 0;
-    const uint8_t *p = b;
-    *out = rlk_serialize_get_i32(&p);
-    return 1;
-}
-
-static inline int
-pirr_read_float(FILE *f, float *out) {
-    uint8_t b[4];
-    if (fread(b, 1, sizeof b, f) != sizeof b)
-        return 0;
-    const uint8_t *p = b;
-    *out = rlk_serialize_get_float(&p);
-    return 1;
-}
+#undef PIRR_IO_WRITE
+#undef PIRR_IO_READ
 
 #endif /* PIRR_IO_UTIL_H */
