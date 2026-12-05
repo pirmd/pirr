@@ -247,8 +247,11 @@ test_save_load_inventory(void) {
     assert(pirr_sim_hash(&b) == h);
     const pirr_entity_t *pb = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
     assert(pb && pb->inv_n == p->inv_n);
-    assert(memcmp(pb->inv, p->inv,
-                  (size_t)p->inv_n * sizeof(pirr_item_t)) == 0);
+    /* field-wise: the save format carries no struct padding bytes */
+    for (int i = 0; i < p->inv_n; i++)
+        assert(pb->inv[i].kind == p->inv[i].kind &&
+               pb->inv[i].mass_kg == p->inv[i].mass_kg &&
+               pb->inv[i].nutrition == p->inv[i].nutrition);
 }
 
 int
