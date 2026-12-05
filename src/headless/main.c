@@ -132,6 +132,15 @@ write_report_csv(const char *prog, report_t *rep, const char *csv_path,
                 rep->met->n_components, rep->met->largest_component,
                 cin ? 1 : 0);
     }
+    /* The survey re-centered the world window on each probed tile and
+     * overwrote *rep->met: restore the replay-end state (window back on
+     * the player, metrics recomputed) so a following json report or the
+     * stdout summary describes the replayed state, not the last probe. */
+    const pirr_entity_t *pl = &rep->sim->ents.ents[PIRR_PLAYER_ID];
+    pirr_world_sync(&rep->sim->world, pl->base.x, pl->base.y, rep->sim->turn);
+    pirr_world_metrics(&rep->sim->world, rep->met, &met_scr);
+    const int pi = rlk_tilemap_index(&rep->sim->world.tm, pl->base.x, pl->base.y);
+    rep->in_largest = pi >= 0 && met_scr.labels[pi] == rep->met->largest_label;
     if (owned)
         fclose(c);
     return 0;
