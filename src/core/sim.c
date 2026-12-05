@@ -7,6 +7,8 @@
 #include "io_util.h"
 #include "sim.h"
 
+#define DRINK_RESTORE 0.5f   /* thirst restored by one drink */
+
 void
 pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
     assert(sim && buf);
@@ -158,7 +160,7 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
         set_player_tile(sim, p, marked);
     } else if (a.kind == PIRR_ACT_DRINK) {
         if (pirr_tile_water_adjacent(&sim->world, p->base.x, p->base.y)) {
-            p->needs.v[PIRR_NEED_THIRST] += PIRR_DRINK_RESTORE;
+            p->needs.v[PIRR_NEED_THIRST] += DRINK_RESTORE;
             if (p->needs.v[PIRR_NEED_THIRST] > 1.0f)
                 p->needs.v[PIRR_NEED_THIRST] = 1.0f;
             sim->last_result = PIRR_RES_DRUNK;

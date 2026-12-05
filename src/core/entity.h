@@ -47,8 +47,6 @@ typedef enum {
     PIRR_DEATH_COUNT
 } pirr_death_cause_t;
 
-#define PIRR_DRINK_RESTORE 0.5f   /* thirst restored by one drink */
-
 typedef enum {
     PIRR_ITEM_BERRY = 0,   /* edible, grows on fertile grass/sand */
     PIRR_ITEM_BRANCH,      /* cut from a forest tile */

@@ -274,6 +274,28 @@ test_action_log_load(void) {
     rewind(f);
     assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_CAP);
     fclose(f);
+
+    /* an overlong line is rejected, not split into re-parsed fragments
+     * ("wait" + padding would parse as a valid wait, the tail as drink) */
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\nwait", f);
+    for (int i = 0; i < 300; i++)
+        fputc(' ', f);
+    fputs("drink\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(strstr(log.err_line, "wait") != NULL);
+    fclose(f);
+
+    /* a final line without trailing newline still loads */
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\nwait", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_OK);
+    assert(log.n == 1 && acts[0].kind == PIRR_ACT_WAIT);
+    fclose(f);
 }
 
 /* Path-based loader: opens the file itself (stdin when path is NULL) and

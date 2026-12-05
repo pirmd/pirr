@@ -277,6 +277,59 @@ test_world_save_load_roundtrip(void) {
     fclose(f);
 }
 
+/* Corrupted save: a diff with an out-of-range tile type or an undefined
+ * flag bit is rejected before any regen (no out-of-bounds table access),
+ * and the failed load leaves the diff list empty. */
+static void
+test_world_load_rejects_bad_diff(void) {
+    static pirr_world_buffers_t b1, b2;
+    pirr_world_t a, b;
+    pirr_world_init(&a, 42, &b1);
+    pirr_world_init(&b, 42, &b2);
+    const int mx = a.tm.origin_x + PIRR_WINDOW_W / 2;
+    const int my = a.tm.origin_y + PIRR_WINDOW_H / 2;
+
+    rlk_tile_t marker = *pirr_world_tile(&a, mx, my);
+    marker.flags |= PIRR_TILE_FLAG_MARKED;
+    assert(pirr_world_set(&a, mx, my, marker) == RLK_OK);
+    assert(a.rw.ndiffs == 1);
+
+    FILE *f = tmpfile();
+    assert(f);
+    assert(pirr_world_save(&a, f) == RLK_OK);
+
+    /* rlk section layout, little-endian: 24-byte header, then one 13-byte
+     * record per diff: wx, wy, type, flags, biome, variant, depth. */
+    const long type_off = 24 + 8;
+    const long flags_off = 24 + 9;
+
+    rewind(f);
+    assert(fseek(f, type_off, SEEK_SET) == 0);
+    assert(fputc(0xFF, f) != EOF);            /* type out of range */
+    rewind(f);
+    assert(pirr_world_load(&b, f) == RLK_E_INVALID);
+    assert(b.rw.ndiffs == 0);
+
+    rewind(f);
+    assert(fseek(f, type_off, SEEK_SET) == 0);
+    assert(fputc(marker.type, f) != EOF);     /* restore a valid type */
+    assert(fseek(f, flags_off, SEEK_SET) == 0);
+    assert(fputc(0x80, f) != EOF);            /* undefined flag bit */
+    rewind(f);
+    assert(pirr_world_load(&b, f) == RLK_E_INVALID);
+    assert(b.rw.ndiffs == 0);
+
+    /* same file with both bytes valid again: loads fine */
+    rewind(f);
+    assert(fseek(f, flags_off, SEEK_SET) == 0);
+    assert(fputc(marker.flags, f) != EOF);
+    rewind(f);
+    assert(pirr_world_load(&b, f) == RLK_OK);
+    assert(b.rw.ndiffs == 1);
+    assert(memcmp(pirr_world_tile(&b, mx, my), &marker, sizeof(marker)) == 0);
+    fclose(f);
+}
+
 /* Chunk summary: the stored summaries of the loaded window match a
  * brute-force recomputation from single-tile evaluation + macro fields
  * (debug invariant: summary consistent with regenerated content), with the
@@ -457,6 +510,7 @@ main(void) {
     test_world_spawn_plausible();
     test_world_set_applies_everywhere();
     test_world_save_load_roundtrip();
+    test_world_load_rejects_bad_diff();
     test_world_summary_matches_recompute();
     test_world_summary_set_updates();
     test_world_summary_visit_save_load();

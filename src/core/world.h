@@ -36,6 +36,7 @@ typedef enum {
 /* Game-defined rlk_tile_t.flags bits: traces posed on a tile. */
 #define PIRR_TILE_FLAG_MARKED     0x01   /* a marker stands on the tile */
 #define PIRR_TILE_FLAG_HARVESTED  0x02   /* the pickables were taken */
+#define PIRR_TILE_FLAG_ALL (PIRR_TILE_FLAG_MARKED | PIRR_TILE_FLAG_HARVESTED)
 
 /* 4-neighbourhood offsets (E, W, S, N), shared by the spawn scan, water
  * adjacency and tests: pirr_nb4(i, 0) is dx, pirr_nb4(i, 1) is dy. */
@@ -136,11 +137,14 @@ rlk_err_t pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile);
 
 /* Serialize (seed + chunk + diffs + chunk summaries) to f / load them back
  * into w (after pirr_world_init with the same seed; the stored seed, chunk
- * and summary section are checked against w). pirr_world_load re-applies
- * the loaded diffs to the current window and refreshes the window chunks'
- * summaries while keeping the loaded last_visit values. Little-endian
- * format (rlk serialize.h), portable across machines: the rlk section
- * (rlk_world_save / rlk_world_load) followed by a pirr section. */
+ * and summary section are checked against w). Loaded diffs are validated
+ * before any re-application (type < PIRR_TILE_COUNT, only defined flag
+ * bits): a corrupted save returns RLK_E_INVALID with an empty diff list.
+ * pirr_world_load re-applies the loaded diffs to the current window and
+ * refreshes the window chunks' summaries while keeping the loaded
+ * last_visit values. Little-endian format (rlk serialize.h), portable
+ * across machines: the rlk section (rlk_world_save / rlk_world_load)
+ * followed by a pirr section. */
 rlk_err_t pirr_world_save(const pirr_world_t *w, FILE *f);
 rlk_err_t pirr_world_load(pirr_world_t *w, FILE *f);
 

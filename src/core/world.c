@@ -380,6 +380,15 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
     const rlk_err_t e = rlk_world_load(&w->rw, f);
     if (e != RLK_OK)
         return e;
+    /* rlk only checks the diff count: validate the tiles before the regen
+     * indexes per-type tables with them (summary counts, tile atlas). */
+    for (int i = 0; i < w->rw.ndiffs; i++) {
+        const rlk_tile_t t = w->rw.diffs[i].tile;
+        if (t.type >= PIRR_TILE_COUNT || (t.flags & ~PIRR_TILE_FLAG_ALL)) {
+            w->rw.ndiffs = 0;   /* keep the failed-load invariant */
+            return RLK_E_INVALID;
+        }
+    }
     uint32_t magic, version, n;
     if (!pirr_read_u32(f, &magic) || magic != PSAVE_MAGIC ||
         !pirr_read_u32(f, &version) || version != PSAVE_VERSION ||

@@ -81,6 +81,14 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
         return PIRR_ALOG_E_HEADER;
 
     while (fgets(line, sizeof(line), f)) {
+        const size_t len = strlen(line);
+        if (len == sizeof(line) - 1 && line[len - 1] != '\n') {
+            /* Buffer full without a newline: the tail of an overlong line
+             * would be re-read as a new line and could parse as a valid
+             * action ("wait" + padding) -- reject the line instead. */
+            snprintf(log->err_line, sizeof(log->err_line), "%s", line);
+            return PIRR_ALOG_E_LINE;
+        }
         pirr_action_t a;
         const int r = pirr_action_log_parse(line, &a);
         if (r < 0) {
