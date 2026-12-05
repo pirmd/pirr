@@ -4,12 +4,12 @@
 # on stdout, problems named on stderr only
 #
 # usage:
-#   sh test/fuzz-robustness.sh [N]   fuzz seeds 1..N (default 1000), JSON report on
+#   sh fuzz-robustness.sh [N]   fuzz seeds 1..N (default 1000), JSON report on
 #                             stdout (redirect to record a new oracle:
-#                             sh test/fuzz-robustness.sh 1000 > test/fuzz/robustness.json)
-#   sh test/fuzz-robustness.sh log S [K]      print seed S's action log (K steps, default
+#                             sh fuzz-robustness.sh 1000 > fuzz/robustness.json)
+#   sh fuzz-robustness.sh log S [K]      print seed S's action log (K steps, default
 #                             $FUZZ_STEPS/256); it replays standalone:
-#                             sh test/fuzz-robustness.sh log S > j.log && ./headless j.log
+#                             sh fuzz-robustness.sh log S > j.log && ./headless j.log
 # env:   FUZZ_STEPS=256  HEADLESS=<repo>/headless  REF=<previous report.json>
 #          REF: byte-compare the fresh report against it (skipped silently when
 #          its "seeds" != N); any diff -> exit 1
@@ -46,7 +46,7 @@ gen_log() {
 
 # --- MAIN ---
 if [ "${1:-}" = "log" ]; then
-	[ $# -ge 2 ] || die "usage: test/fuzz-robustness.sh log SEED [STEPS]"
+	[ $# -ge 2 ] || die "usage: fuzz-robustness.sh log SEED [STEPS]"
 	gen_log "$2" "${3:-$STEPS}"
 	exit 0
 fi
@@ -86,7 +86,7 @@ cat <<EOF
 {
   "format": "pirr-fuzz-robustness v1",
   "seeds": $N, "steps_per_seed": $STEPS,
-  "policy": "park-miller lcg walk 8 directions (10% wait, 2% rest, 1% sleep, 5% place, 1% clean), action log v9 (repro: sh test/fuzz-robustness.sh log SEED)",
+  "policy": "park-miller lcg walk 8 directions (10% wait, 2% rest, 1% sleep, 5% place, 1% clean), action log v9 (repro: sh fuzz-robustness.sh log SEED)",
   "summary": {"crashes": $nc, "unplayable": $nu, "invariant_violations": $nv, "balance_anomalies": 0},
   "crashes": [$crashes],
   "unplayable": [$unplayable],

@@ -8,9 +8,9 @@
 #                rate) -- the readable golden that spots distribution drift
 # Robustness of the sim under an action policy is fuzz-robustness.sh.
 #
-# usage: sh test/fuzz-credibility.sh [N]
+# usage: sh fuzz-credibility.sh [N]
 #   check seeds 1..N (default 64), report on stdout (redirect to record a new
-#   oracle: sh test/fuzz-credibility.sh 64 > test/fuzz/credibility.json).
+#   oracle: sh fuzz-credibility.sh 64 > fuzz/credibility.json).
 # env:   HEADLESS=<repo>/headless  REF=<previous report.json>
 #          REF: byte-exact compare of the fresh report against it -- metrics are
 #          bit-deterministic, any diff fails the run (skipped silently when its

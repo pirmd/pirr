@@ -1,0 +1,33 @@
+# pirr fuzz drivers
+
+Seed-sweep oracles over the headless binary (no display needed). Two axes,
+kept separate on purpose:
+
+- fuzz-robustness.sh N: seeds 1..N under a deterministic action policy
+  (Park-Miller LCG walk in 8 directions + wait/rest/sleep/place/clean,
+  action log v9, FUZZ_STEPS=256 steps per seed). Gates on crashes, the
+  invariant lines of the headless summary, and spawn-window playability
+  (water reachable).
+- fuzz-credibility.sh M: seeds 1..M at init state. Per-seed window metrics
+  hard-gated by pirr_metrics_plausible (credibility_ok=false -> exit 1),
+  plus a quantiles survey over a 9-window grid around each spawn.
+
+Both print a bit-deterministic JSON report on stdout (no transcendental
+libm in the metrics path -- rlk_log2f_det). `make fuzz` byte-compares the
+fresh report against the tracked one (REF=, rc=1 on any diff) and writes
+nothing.
+
+Commands:
+
+- `make fuzz` (or `bmake fuzz` from the repo root): oracle gate,
+  defaults N=1000 M=64; override with `make fuzz N=500 M=32`.
+- Record a new oracle after an intentional change, review the git diff,
+  commit it together with the change, and refresh the DEPS stamp
+  (`bmake deps` from the repo root):
+      sh fuzz-robustness.sh 1000 > robustness.json
+      sh fuzz-credibility.sh 64   > credibility.json
+- Repro one seed's action log (replays standalone):
+      sh fuzz-robustness.sh log SEED > j.log && ../headless j.log
+- `make lint` shellchecks the drivers.
+
+env: FUZZ_STEPS=256  HEADLESS=<repo>/headless  REF=<previous report.json>

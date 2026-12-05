@@ -51,24 +51,7 @@ golden: $(PIRR_ROOT)/headless
 	done
 
 
-# Fuzz = oracle gate only: fresh reports are byte-compared against the
-# tracked ones (REF=, rc=1 on any diff) and discarded. Record a new oracle
-# after an intentional change, then review the git diff before committing:
-#   sh test/fuzz-robustness.sh 1000 > test/fuzz/robustness.json
-#   sh test/fuzz-credibility.sh 64   > test/fuzz/credibility.json
-# then bmake deps (refresh the DEPS stamp in the same commit), review git diff
-fuzz: fuzz-robustness fuzz-credibility
-
-N ?= 1000
-fuzz-robustness: $(PIRR_ROOT)/headless
-	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' REF=fuzz/robustness.json sh fuzz-robustness.sh $(N) >/dev/null
-
-M ?= 64
-fuzz-credibility: $(PIRR_ROOT)/headless
-	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' REF=fuzz/credibility.json sh fuzz-credibility.sh $(M) >/dev/null
-
 lint:
-	shellcheck -s sh *.sh
 	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) *.c
 
 # The lib has no rule here: always delegate to the parent make, which
@@ -89,4 +72,4 @@ $(PXL_DIR)/libpxl.a: FORCE
 clean:
 	rm -f $(TST)
 
-.PHONY: all golden lint clean fuzz fuzz-robustness fuzz-credibility
+.PHONY: all golden lint clean

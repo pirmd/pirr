@@ -7,7 +7,7 @@
                   (the quick local loop)
 - make lint       shellcheck the scripts and lint the C code
 - make fuzz       seed-sweep oracle gate over the tracked reports in
-                  test/fuzz/ (defaults N=1000 and M=64 seeds:
+                  fuzz/ (defaults N=1000 and M=64 seeds:
                   make fuzz N=.. M=..)
 - make check      full gate: lint + test + fuzz, then the DEPS stamp;
                   from a fresh checkout: make clean clean-deps check
@@ -58,25 +58,25 @@ Fuzz. Each script prints a bit-deterministic JSON report on stdout (no
 transcendental libm in the metrics path), and make byte-compares it with
 the tracked report: rc=1 on any diff.
 
-- test/fuzz-robustness.sh N runs N seeds for 256 steps of a deterministic
+- fuzz-robustness.sh N runs N seeds for 256 steps of a deterministic
   policy. It gates on crashes, unplayable spawns (no water in the spawn
   window) and invariant violations.
-- test/fuzz-credibility.sh M runs M seeds at init state. It fails hard when
+- fuzz-credibility.sh M runs M seeds at init state. It fails hard when
   a seed reports credibility_ok=false (domain and playability of the
   window metrics). The report diff tracks worldgen drift: fractions,
   entropy, Moran, walkable components.
 
 To re-record the reports after an intentional worldgen change, redirect the
 script output and review the git diff:
-  sh test/fuzz-robustness.sh 1000 > test/fuzz/robustness.json
-  sh test/fuzz-credibility.sh 64   > test/fuzz/credibility.json
+  sh fuzz-robustness.sh 1000 > fuzz/robustness.json
+  sh fuzz-credibility.sh 64   > fuzz/credibility.json
 Run make deps in the same commit.
 
 Sanitizer gate. make clean clean-deps check CFLAGS_SAN='-fsanitize=...'
 (the full flag set is in config.mk.example). Normal builds stay
 uninstrumented, and golden hashes must not move: sanitizers do not change
 FP semantics. On OpenBSD, tests run with MALLOC_OPTIONS=SCFGJRU (set in
-test/Makefile; no-op on glibc).
+test/Makefile and fuzz/Makefile; no-op on glibc).
 
 ## Debugging a golden mismatch
 
@@ -87,7 +87,7 @@ Pass --report-json - for the per-checkpoint hashes. Then bisect the
 log: truncate it at step k (keep the magic line), replay, and compare
 hashes. The first divergent checkpoint localizes the bad action. A fuzz
 log is self-contained too:
-  sh test/fuzz-robustness.sh log SEED [STEPS] > /tmp/j.log && ./headless /tmp/j.log
+  sh fuzz-robustness.sh log SEED [STEPS] > /tmp/j.log && ./headless /tmp/j.log
 
 ## Devlog captures
 

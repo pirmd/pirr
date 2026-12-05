@@ -16,12 +16,13 @@ lint:
 	$(MAKE) -C src/headless lint
 	$(MAKE) -C src/app lint
 	$(MAKE) -C test lint
+	$(MAKE) -C fuzz lint
 
 test: all
 	$(MAKE) -C test
 
 fuzz: all
-	$(MAKE) -C test fuzz
+	$(MAKE) -C fuzz fuzz
 
 check: lint test fuzz
 	$(MAKE) deps
@@ -34,6 +35,7 @@ clean:
 	$(MAKE) -C src/headless clean
 	$(MAKE) -C src/app clean
 	$(MAKE) -C test clean
+	$(MAKE) -C fuzz clean
 
 clean-deps:
 	$(MAKE) -C $(RLK_DIR) clean

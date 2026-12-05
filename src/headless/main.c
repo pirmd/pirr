@@ -82,7 +82,7 @@ typedef struct {
 /* Per-window worldgen metrics as CSV: one line per surveyed window, a
  * side x side grid around the spawn, SURVEY_STRIDE tiles apart; window 0
  * is the spawn window. "-" writes to stdout. The column order is
- * duplicated in test/fuzz-credibility.sh. Returns 0, or 2 on write error. */
+ * duplicated in fuzz/fuzz-credibility.sh. Returns 0, or 2 on write error. */
 static int
 write_report_csv(const char *prog, report_t *rep, const char *csv_path,
                  int windows) {
