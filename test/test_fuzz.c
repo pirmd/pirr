@@ -63,7 +63,7 @@ check_run_vs_replay(void) {
     pirr_sim_t sim;
     pirr_sim_init(&sim, 3, &wbuf);
     pirr_fuzz_run_t run;
-    assert(pirr_fuzz_run(&sim, log.actions, log.n, &run) == 0);
+    assert(pirr_fuzz_run(&sim, log.actions, log.n, &run, 1) == 0);
     assert(run.entities_ok && run.clock_ok && run.needs_ok);
     assert(run.hash == pirr_sim_hash(&sim));
     /* the replay engine on the same log must land on the same hash */
@@ -214,7 +214,7 @@ check_edge_seeds(void) {
         pirr_sim_t sim;
         pirr_sim_init(&sim, edge[s], &wbuf);
         pirr_fuzz_run_t run;
-        assert(pirr_fuzz_run(&sim, log.actions, log.n, &run) == 0);
+        assert(pirr_fuzz_run(&sim, log.actions, log.n, &run, 1) == 0);
         assert(run.entities_ok && run.cost_ok && run.clock_ok
                && run.needs_ok && run.needs_mono_ok && run.save_ok);
         printf("ok: edge seed %" PRIu64 " (256 actions) hash %016" PRIx64
@@ -311,7 +311,7 @@ check_save_stdin(void) {
     pirr_sim_t sim;
     pirr_sim_init(&sim, 5, &wbuf);
     pirr_fuzz_run_t run;
-    assert(pirr_fuzz_run(&sim, log.actions, log.n, &run) == 0);
+    assert(pirr_fuzz_run(&sim, log.actions, log.n, &run, 1) == 0);
     FILE *sf = tmpfile();
     assert(sf);
     assert(pirr_sim_save(&sim, sf) == RLK_OK);

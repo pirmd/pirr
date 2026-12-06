@@ -15,6 +15,8 @@
  * libpirr-replay engine. The report writers come from libpirr-replay, so
  * pirr-fuzz and pirr-cli emit the same bytes. */
 
+#define _POSIX_C_SOURCE 200809L   /* fmemopen */
+
 #include <inttypes.h>
 #include <math.h>
 #include <stdio.h>
@@ -121,7 +123,7 @@ check_applied(pirr_sim_t *sim, const pirr_action_t *a, uint64_t prev,
 
 int
 pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
-              pirr_fuzz_run_t *out) {
+              pirr_fuzz_run_t *out, int want_hash) {
     const uint64_t clock0 = sim->turn;
     uint64_t cost_sum = 0;
     out->entities_ok = 1;
@@ -147,7 +149,7 @@ pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
         check_applied(sim, &acts[i], prev, &prev_needs[0][0], out, &cost_sum);
     }
     out->clock_ok = sim->turn == clock0 + cost_sum;
-    out->hash = pirr_sim_hash(sim);
+    out->hash = want_hash ? pirr_sim_hash(sim) : 0;
     return 0;
 }
 
@@ -201,17 +203,12 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions,
                               .cap = PIRR_ACTION_LOG_CAP_MAX };
-    FILE *tf = tmpfile();
+    /* parse straight from the memory buffer (no tmpfile copy) */
+    FILE *tf = len ? fmemopen(buf, len, "r") : fopen("/dev/null", "r");
     if (!tf) {
         free(buf);
         return 2;
     }
-    if (len && fwrite(buf, 1, len, tf) != len) {
-        fclose(tf);
-        free(buf);
-        return 2;
-    }
-    rewind(tf);
     const pirr_alog_err_t e = pirr_action_log_load(tf, &log);
     fclose(tf);
     if (e != PIRR_ALOG_OK) {
@@ -251,8 +248,10 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
     free(buf);
 
     pirr_replay_t j;
-    if (pirr_replay_open(&j, &log, seed)) {
-        fprintf(stderr, "pirr-fuzz: snapshot failure\n");
+    /* stdin mode never seeks: skip the snapshots (one save + fd per 64
+     * steps) -- pure linear replay */
+    if (pirr_replay_open_ex(&j, &log, seed, 0)) {
+        fprintf(stderr, "pirr-fuzz: replay init failure\n");
         return 2;
     }
     pirr_fuzz_run_t run = { .entities_ok = 1, .cost_ok = 1, .clock_ok = 1,
@@ -296,17 +295,11 @@ pirr_fuzz_save_stdin(FILE *in, FILE *out) {
         const uint8_t *p = (const uint8_t *)buf + 8;
         seed = rlk_serialize_get_u64(&p);
     }
-    FILE *tf = tmpfile();
+    FILE *tf = len ? fmemopen(buf, len, "r") : fopen("/dev/null", "r");
     if (!tf) {
         free(buf);
         return 2;
     }
-    if (len && fwrite(buf, 1, len, tf) != len) {
-        fclose(tf);
-        free(buf);
-        return 2;
-    }
-    rewind(tf);
     static pirr_world_buffers_t wbuf;
     pirr_sim_t sim;
     pirr_sim_init(&sim, seed, &wbuf);
@@ -410,7 +403,7 @@ pirr_fuzz_robustness(long n, long steps, FILE *out) {
             pirr_sim_t sim;
             pirr_sim_init(&sim, (uint64_t)i, &wbuf);
             pirr_fuzz_run_t run;
-            pirr_fuzz_run(&sim, log.actions, log.n, &run);
+            pirr_fuzz_run(&sim, log.actions, log.n, &run, 0);   /* no hash */
             /* save -> load -> hash round-trip: the serialized state must
              * reproduce the same hash (chunk summary consistency). Each
              * check needs a fresh pirr_sim_init (full worldgen, ~90 ms on
@@ -428,7 +421,7 @@ pirr_fuzz_robustness(long n, long steps, FILE *out) {
                     pirr_sim_t sim2;
                     pirr_sim_init(&sim2, (uint64_t)i, &wbuf2);
                     if (pirr_sim_load(&sim2, sf) != RLK_OK ||
-                        pirr_sim_hash(&sim2) != run.hash)
+                        pirr_sim_hash(&sim2) != pirr_sim_hash(&sim))
                         run.save_ok = 0;
                     fclose(sf);
                 }
@@ -602,7 +595,57 @@ embed_report(FILE *rj, FILE *out) {
     }
 }
 
-enum { FZ_NCOL = 26 };   /* csv metric columns (col 3..28 of the header) */
+enum { FZ_NCOL = 26 };   /* survey metric columns, in report order */
+
+/* Survey column names, exactly as the report prints them. */
+static const char *const COLNAMES[FZ_NCOL] = {
+    "water_frac", "land_frac", "entropy", "edge_frac", "pair_entropy",
+    "n_patches", "speckle_tiles",
+    "moran_alt", "moran_hum", "moran_tmp", "moran_fert",
+    "alt_min", "alt_max", "alt_mean",
+    "hum_min", "hum_max", "hum_mean",
+    "tmp_min", "tmp_max", "tmp_mean",
+    "fert_min", "fert_max", "fert_mean",
+    "n_comp", "largest", "center_in_largest"
+};
+
+static int
+col_isint(int c) {
+    return c == 5 || c == 6 || c == 23 || c == 24;
+}
+
+/* One survey row straight from the window metrics (no text round-trip:
+ * the report prints %.6f, and %.6f -> parse -> %.6f is a fixpoint, so the
+ * in-memory values print byte-identically). */
+static void
+survey_row(const pirr_metrics_t *met, int cin, double row[FZ_NCOL]) {
+    row[0] = met->water_frac;
+    row[1] = met->land_frac;
+    row[2] = met->entropy;
+    row[3] = met->edge_frac;
+    row[4] = met->pair_entropy;
+    row[5] = met->n_patches;
+    row[6] = met->speckle_tiles;
+    row[7] = met->alt.moran;
+    row[8] = met->hum.moran;
+    row[9] = met->temp.moran;
+    row[10] = met->fert.moran;
+    row[11] = met->alt.min;
+    row[12] = met->alt.max;
+    row[13] = met->alt.mean;
+    row[14] = met->hum.min;
+    row[15] = met->hum.max;
+    row[16] = met->hum.mean;
+    row[17] = met->temp.min;
+    row[18] = met->temp.max;
+    row[19] = met->temp.mean;
+    row[20] = met->fert.min;
+    row[21] = met->fert.max;
+    row[22] = met->fert.mean;
+    row[23] = met->n_components;
+    row[24] = met->largest_component;
+    row[25] = cin;
+}
 
 static int
 cmp_dbl(const void *pa, const void *pb) {
@@ -615,10 +658,6 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
     if (n < 1)
         return 2;
     const int W = PIRR_FUZZ_WINDOWS;
-
-    FILE *csv = tmpfile();
-    if (!csv)
-        return 2;
 
     long *hv = malloc((size_t)n * sizeof *hv);
     double *sum = calloc(FZ_NCOL, sizeof *sum);
@@ -676,68 +715,24 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
             size_t l = strlen(hv_seeds);
             snprintf(hv_seeds + l, sizeof hv_seeds - l, " %ld", i);
         }
-        /* one CSV block per seed into the shared survey file (the parser
-         * skips the repeated header lines, like the awk $1 == "seed") */
-        pirr_replay_report_csv(&rep, csv, W);
-    }
-    if (with_runs)
-        fprintf(out, "  ],\n");
-    fprintf(out, "  \"quantiles\": {\n");
-
-    /* quantiles over the CSV survey, same order statistics as the awk:
-     * sort each column, p5 = int(0.05*m)+1, med = int((m+1)/2),
-     * p95 = int(0.95*m)+1 (1-based), no libm */
-    rewind(csv);
-    char line[1024];
-    char names[FZ_NCOL][32];
-    long ns = 0;
-    int header_done = 0;
-    while (fgets(line, sizeof line, csv)) {
-        if (strncmp(line, "seed,", 5) == 0) {
-            if (!header_done) {
-                /* header: names of columns 3..28 */
-                char *p = line;
-                int col = 1;
-                while (*p) {
-                    char *comma = strchr(p, ',');
-                    if (!comma)
-                        comma = p + strlen(p);
-                    if (col >= 3 && col - 3 < FZ_NCOL) {
-                        size_t l = (size_t)(comma - p);
-                        if (l >= sizeof names[0])
-                            l = sizeof names[0] - 1;
-                        memcpy(names[col - 3], p, l);
-                        names[col - 3][l] = '\0';
-                        /* strip trailing \n on the last field */
-                        char *nl = strchr(names[col - 3], '\n');
-                        if (nl)
-                            *nl = '\0';
-                    }
-                    col++;
-                    if (*comma == '\0')
-                        break;
-                    p = comma + 1;
-                }
-                header_done = 1;
-            }
-            continue;
-        }
-        /* data line: seed,win,m1..m26 */
-        char *p = line;
-        int col = 1;
-        while (*p) {
-            char *comma = strchr(p, ',');
-            if (!comma)
-                comma = p + strlen(p);
-            if (col >= 3 && col - 3 < FZ_NCOL) {
-                const int c = col - 3;
-                char field[64];
-                size_t l = (size_t)(comma - p);
-                if (l >= sizeof field)
-                    l = sizeof field - 1;
-                memcpy(field, p, l);
-                field[l] = '\0';
-                const double v = strtod(field, NULL);
+        /* in-memory survey: W windows on a side x side grid around the
+         * spawn, values accumulated straight from the metrics (the CSV
+         * tmpfile round-trip is gone; see survey_row) */
+        int sx = 0, sy = 0;
+        (void)pirr_world_spawn(&sim.world, &sx, &sy);
+        int side = 1;
+        while (side * side < W)
+            side++;
+        for (int k = 0; k < W; k++) {
+            const int dx = (k % side - side / 2) * PIRR_FUZZ_SURVEY_STRIDE;
+            const int dy = (k / side - side / 2) * PIRR_FUZZ_SURVEY_STRIDE;
+            pirr_world_sync(&sim.world, sx + dx, sy + dy, 0);
+            pirr_world_metrics(&sim.world, &met, &scr);
+            const int ci = rlk_tilemap_index(&sim.world.tm, sx + dx, sy + dy);
+            const int cin = ci >= 0 && scr.labels[ci] == met.largest_label;
+            double row[FZ_NCOL];
+            survey_row(&met, cin, row);
+            for (int c = 0; c < FZ_NCOL; c++) {
                 if (nval[c] == capv[c]) {
                     capv[c] = capv[c] ? capv[c] * 2 : 1024;
                     double *nv = realloc(vals[c], (size_t)capv[c] * sizeof *nv);
@@ -745,38 +740,36 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
                         return 2;
                     vals[c] = nv;
                 }
-                vals[c][nval[c]++] = v;
-                sum[c] += v;
+                vals[c][nval[c]++] = row[c];
+                sum[c] += row[c];
             }
-            col++;
-            if (*comma == '\0')
-                break;
-            p = comma + 1;
         }
-        ns++;
     }
-    fclose(csv);
+    if (with_runs)
+        fprintf(out, "  ],\n");
+    fprintf(out, "  \"quantiles\": {\n");
 
+    /* quantiles over the in-memory survey, same order statistics as the
+     * awk: sort each column, p5 = int(0.05*m)+1, med = int((m+1)/2),
+     * p95 = int(0.95*m)+1 (1-based), no libm */
+    const long ns = nval[0];
     for (int c = 0; c < FZ_NCOL; c++) {
         const long m = nval[c];
         qsort(vals[c], (size_t)m, sizeof **vals, cmp_dbl);
         const long p5 = (long)(0.05 * (double)m) + 1;
         const long med = (long)(((double)m + 1.0) / 2.0);
         const long p95 = (long)(0.95 * (double)m) + 1;
-        const int isint = strcmp(names[c], "n_patches") == 0
-                       || strcmp(names[c], "speckle_tiles") == 0
-                       || strcmp(names[c], "n_comp") == 0
-                       || strcmp(names[c], "largest") == 0;
-        if (strcmp(names[c], "center_in_largest") == 0)
-            fprintf(out, "    \"%s_rate\": %.6f", names[c], sum[c] / (double)ns);
-        else if (isint)
+        if (c == 25)
+            fprintf(out, "    \"%s_rate\": %.6f", COLNAMES[c],
+                    sum[c] / (double)ns);
+        else if (col_isint(c))
             fprintf(out, "    \"%s\": {\"min\": %d, \"p5\": %d, \"med\": %d,"
-                    " \"p95\": %d, \"max\": %d}", names[c],
+                    " \"p95\": %d, \"max\": %d}", COLNAMES[c],
                     (int)vals[c][0], (int)vals[c][p5 - 1], (int)vals[c][med - 1],
                     (int)vals[c][p95 - 1], (int)vals[c][m - 1]);
         else
             fprintf(out, "    \"%s\": {\"min\": %.6f, \"p5\": %.6f, \"med\":"
-                    " %.6f, \"p95\": %.6f, \"max\": %.6f}", names[c],
+                    " %.6f, \"p95\": %.6f, \"max\": %.6f}", COLNAMES[c],
                     vals[c][0], vals[c][p5 - 1], vals[c][med - 1],
                     vals[c][p95 - 1], vals[c][m - 1]);
         if (c < FZ_NCOL - 1)

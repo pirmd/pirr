@@ -1,8 +1,8 @@
-/* Byte-stable run reports over a replayed run: the "pirr-report v5" JSON
+/* Byte-stable run report over a replayed run: the "pirr-report v5" JSON
  * (pirr-cli --report-json, embedded per-seed in the fuzz credibility
- * report) and the per-window worldgen CSV survey (fuzz_pirr credibility).
- * Shared by pirr-cli and fuzz_pirr so both binaries emit the same bytes.
- * "-" paths are handled by the callers; these writers take an open FILE*. */
+ * report). The per-window worldgen survey lives in fuzz/ (fuzz_pirr
+ * credibility) since pirr-cli dropped --report-csv. "-" paths are handled
+ * by the callers; these writers take an open FILE*. */
 
 #include <inttypes.h>
 #include <stdio.h>
@@ -15,60 +15,6 @@ const char *
 pirr_replay_tile_name(uint8_t t) {
     const char *n = pirr_tile_name(t);
     return n ? n : "?";
-}
-
-/* Per-window worldgen metrics as CSV: one line per surveyed window, a
- * side x side grid around the spawn, PIRR_SURVEY_STRIDE tiles apart. The
- * column order is consumed by the fuzz_pirr credibility quantile survey
- * (fuzz/fuzz.c). */
-int
-pirr_replay_report_csv(pirr_report_t *rep, FILE *c, int windows) {
-    fprintf(c, "seed,win,water_frac,land_frac,entropy,edge_frac,"
-               "pair_entropy,n_patches,speckle_tiles,"
-               "moran_alt,moran_hum,moran_tmp,moran_fert,"
-               "alt_min,alt_max,alt_mean,hum_min,hum_max,hum_mean,"
-               "tmp_min,tmp_max,tmp_mean,fert_min,fert_max,fert_mean,"
-               "n_comp,largest,center_in_largest\n");
-    int sx = 0, sy = 0;
-    (void)pirr_world_spawn(&rep->sim->world, &sx, &sy);
-    int side = 1;
-    while (side * side < windows)
-        side++;
-    for (int k = 0; k < windows; k++) {
-        const int dx = (k % side - side / 2) * PIRR_SURVEY_STRIDE;
-        const int dy = (k / side - side / 2) * PIRR_SURVEY_STRIDE;
-        pirr_world_sync(&rep->sim->world, sx + dx, sy + dy, 0);
-        pirr_world_metrics(&rep->sim->world, rep->met, rep->scr);
-        const int ci = rlk_tilemap_index(&rep->sim->world.tm, sx + dx, sy + dy);
-        const int cin =
-            ci >= 0 && rep->scr->labels[ci] == rep->met->largest_label;
-        fprintf(c, "%" PRIu64 ",%d,%.6f,%.6f,%.6f,%.6f,%.6f,%d,%d,"
-                   "%.6f,%.6f,%.6f,%.6f,"
-                   "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
-                   "%.6f,%.6f,%.6f,%.6f,%.6f,%.6f,"
-                   "%d,%d,%d\n",
-                rep->seed, k, rep->met->water_frac, rep->met->land_frac,
-                rep->met->entropy, rep->met->edge_frac, rep->met->pair_entropy,
-                rep->met->n_patches, rep->met->speckle_tiles,
-                rep->met->alt.moran, rep->met->hum.moran,
-                rep->met->temp.moran, rep->met->fert.moran,
-                rep->met->alt.min, rep->met->alt.max, rep->met->alt.mean,
-                rep->met->hum.min, rep->met->hum.max, rep->met->hum.mean,
-                rep->met->temp.min, rep->met->temp.max, rep->met->temp.mean,
-                rep->met->fert.min, rep->met->fert.max, rep->met->fert.mean,
-                rep->met->n_components, rep->met->largest_component,
-                cin ? 1 : 0);
-    }
-    /* The survey re-centered the world window on each probed tile and
-     * overwrote *rep->met: restore the replay-end state (window back on
-     * the player, metrics recomputed) so a following json report or the
-     * stdout summary describes the replayed state, not the last probe. */
-    const pirr_entity_t *pl = &rep->sim->ents.ents[PIRR_PLAYER_ID];
-    pirr_world_sync(&rep->sim->world, pl->base.x, pl->base.y, rep->sim->turn);
-    pirr_world_metrics(&rep->sim->world, rep->met, rep->scr);
-    const int pi = rlk_tilemap_index(&rep->sim->world.tm, pl->base.x, pl->base.y);
-    rep->in_largest = pi >= 0 && rep->scr->labels[pi] == rep->met->largest_label;
-    return 0;
 }
 
 /* Full run report as "pirr-report v5" JSON: hash, checkpoints, invariants,

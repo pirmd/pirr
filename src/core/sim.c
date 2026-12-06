@@ -16,7 +16,9 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
     sim->turn = PIRR_CLOCK_START_S;
-    pirr_world_init(&sim->world, seed, buf);
+    /* lazy world init: the spawn scan below probes fields only, then the
+     * single sync loads the window on the spawn chunk (one fill, not two) */
+    pirr_world_init_lazy(&sim->world, seed, buf);
 
     sim->ents.ents = sim->ents_buf;
     sim->ents.cap  = PIRR_MAX_ENTITIES;

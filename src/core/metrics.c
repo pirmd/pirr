@@ -52,25 +52,34 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         ((const char *)w->vals + field_off[f]),
                         sizeof w->vals[0], W, H, fs[f]);
 
-    /* Walkable connectivity: 4-conn components of the enterable types.
-     * Labels in scan order come from rlk_mask_components (consumed via
-     * scr->labels by the pirr-cli reports for the in_largest checks); the
-     * stats come from rlk_stats_components straight on the type stream --
-     * no histogram aliased on the flood stack, which could overflow by one
-     * int when n_components == w*h. */
+    /* Walkable connectivity: one 4-conn labelling of the enterable types
+     * (scan order, labels 1..ncomp in scr->labels, consumed by the
+     * pirr-cli reports for the in_largest checks); the stats are derived
+     * from the labels by counting -- same values as a second
+     * rlk_stats_components pass (first max label wins, strict >), at half
+     * the flood work. scr->stack is reused as the per-label counts: the
+     * flood is finished. */
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
         scr->wflags[t] = (uint8_t)pirr_tile_enterable((uint8_t)t);
     for (int i = 0; i < n; i++)
         scr->wbuf[i] = scr->wflags[scr->stream[i]] ? 255 : 0;
     rlk_mask_t m = { .lattice = rlk_tilemap_lattice(&w->tm),
                      .weights = scr->wbuf };
-    (void)rlk_mask_components(&m, scr->labels, scr->stack);
-    rlk_stats_components_t c;
-    rlk_stats_components(scr->stream, W, H, scr->wflags, PIRR_TILE_COUNT,
-                         scr->seen, scr->stack, &c);
-    out->n_components = c.n_components;
-    out->largest_component = c.largest;
-    out->largest_label = c.largest_label;
+    const int ncomp = rlk_mask_components(&m, scr->labels, scr->stack);
+    out->n_components = ncomp;
+    out->largest_component = 0;
+    out->largest_label = 0;
+    int *cnt = scr->stack;   /* ncomp <= n, buffer holds n ints */
+    for (int l = 0; l < ncomp; l++)
+        cnt[l] = 0;
+    for (int i = 0; i < n; i++)
+        if (scr->labels[i])
+            cnt[scr->labels[i] - 1]++;
+    for (int l = 0; l < ncomp; l++)
+        if (cnt[l] > out->largest_component) {
+            out->largest_component = cnt[l];
+            out->largest_label = l + 1;
+        }
 }
 
 int

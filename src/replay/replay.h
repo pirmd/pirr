@@ -32,6 +32,7 @@ typedef struct {
     long n;                     /* action count */
     uint64_t seed;
     long pos;                   /* state is at step pos (actions applied) */
+    int keep_snaps;             /* 0: no snapshots (linear replay only) */
     pirr_replay_snap_t *snaps;
     long n_snaps;
     long cap_snaps;
@@ -41,6 +42,12 @@ typedef struct {
  * step-0 snapshot. Returns 0, or -1 on snapshot failure. */
 int pirr_replay_open(pirr_replay_t *j, const pirr_action_log_t *log,
                       uint64_t seed);
+
+/* Same, with keep_snaps = 0: no snapshot is ever taken (the fuzz stdin
+ * mode never seeks, and a snapshot costs one save per 64 steps plus an
+ * fd). seek() then always falls back to a full replay from step 0. */
+int pirr_replay_open_ex(pirr_replay_t *j, const pirr_action_log_t *log,
+                        uint64_t seed, int keep_snaps);
 
 /* Close the snapshot files and free the snapshot table. */
 void pirr_replay_close(pirr_replay_t *j);
@@ -98,14 +105,11 @@ int pirr_cond_holds(pirr_replay_t *j, const pirr_cond_t *c);
  * replay is left at the returned step (or at n). */
 long pirr_replay_first(pirr_replay_t *j, const pirr_cond_t *c);
 
-/* Byte-stable run reports, shared by pirr-cli and fuzz_pirr. */
+/* Byte-stable run report, shared by pirr-cli and fuzz_pirr. */
 
-/* Tile spacing between surveyed windows of the CSV report. */
-#define PIRR_SURVEY_STRIDE 512
-
-/* Everything the report writers need from one replayed run. */
+/* Everything the report writer needs from one replayed run. */
 typedef struct {
-    pirr_sim_t *sim;          /* non-const: the csv writer re-syncs windows */
+    pirr_sim_t *sim;
     uint64_t seed;
     long steps;
     uint64_t hash;
@@ -114,18 +118,12 @@ typedef struct {
     int n_cp;
     int invariant_ok, clock_ok, needs_ok;
     int cred_ok, in_largest;
-    pirr_metrics_t *met;          /* non-const: the csv writer recomputes */
-    pirr_metrics_scratch_t *scr; /* csv writer scratch */
+    pirr_metrics_t *met;
+    pirr_metrics_scratch_t *scr;
 } pirr_report_t;
 
 /* Full run report as "pirr-report v5" JSON on o: hash, checkpoints,
  * invariants, credibility, window metrics. Returns 0. */
 int pirr_replay_report_json(const pirr_report_t *rep, FILE *o);
-
-/* Per-window worldgen metrics as CSV on c: one line per surveyed window,
- * a side x side grid around the spawn, PIRR_SURVEY_STRIDE tiles apart.
- * Re-syncs the world window on each probe, then restores the replay-end
- * state (window on the player, *met and in_largest recomputed). */
-int pirr_replay_report_csv(pirr_report_t *rep, FILE *c, int windows);
 
 #endif /* PIRR_REPLAY_H */

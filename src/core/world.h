@@ -116,10 +116,17 @@ typedef struct {
  * Deterministic: same seed, same buffers content. */
 void pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf);
 
+/* Same setup, but the window is NOT loaded yet (win_valid = 0): the first
+ * pirr_world_sync does one full regen. Used by pirr_sim_init, which syncs
+ * on the spawn right away -- one 96x96 fill per init instead of two. */
+void pirr_world_init_lazy(pirr_world_t *w, uint64_t seed,
+                          pirr_world_buffers_t *buf);
+
 /* Ensure the loaded window covers world tile (x, y): recentre the window
- * on the chunk containing (x, y) and regenerate it if that chunk moved.
- * Stamps last_visit = turn (action clock in seconds) on that chunk's
- * record (rlk_world_chunk_visit). */
+ * on the chunk containing (x, y) and regenerate it if that chunk moved
+ * (always on the first call after pirr_world_init_lazy). Stamps
+ * last_visit = turn (action clock in seconds) on that chunk's record
+ * (rlk_world_chunk_visit). */
 void pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn);
 
 /* Action clock (s) of the last visit of the chunk containing (x, y);

@@ -9,6 +9,8 @@
  * back to an older snapshot (or to a full replay from step 0). */
 static int
 snapshot(pirr_replay_t *j) {
+    if (!j->keep_snaps)
+        return 0;
     if (j->n_snaps == j->cap_snaps) {
         const long ncap = j->cap_snaps ? j->cap_snaps * 2 : 8;
         pirr_replay_snap_t *ns = realloc(j->snaps,
@@ -32,16 +34,23 @@ snapshot(pirr_replay_t *j) {
 }
 
 int
-pirr_replay_open(pirr_replay_t *j, const pirr_action_log_t *log,
-                  uint64_t seed) {
+pirr_replay_open_ex(pirr_replay_t *j, const pirr_action_log_t *log,
+                    uint64_t seed, int keep_snaps) {
     assert(j && log && log->actions);
     memset(j, 0, sizeof *j);
     j->acts = log->actions;
     j->n = (long)log->n;
     j->seed = seed;
     j->pos = 0;
+    j->keep_snaps = keep_snaps;
     pirr_sim_init(&j->sim, seed, &j->wbuf);
     return snapshot(j);
+}
+
+int
+pirr_replay_open(pirr_replay_t *j, const pirr_action_log_t *log,
+                  uint64_t seed) {
+    return pirr_replay_open_ex(j, log, seed, 1);
 }
 
 void

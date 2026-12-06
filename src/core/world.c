@@ -101,7 +101,7 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
 }
 
 void
-pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
+pirr_world_init_lazy(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
     assert(w && buf);
 
     *w = (pirr_world_t){0};
@@ -156,6 +156,12 @@ pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
                      (size_t)PIRR_WINDOW_W * PIRR_WINDOW_H * sizeof(rlk_tile_t));
     w->win_cx = 0;
     w->win_cy = 0;
+    w->win_valid = 0;   /* lazy: the first pirr_world_sync fills the window */
+}
+
+void
+pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
+    pirr_world_init_lazy(w, seed, buf);
     pirr_world_sync(w, 0, 0, 0);
 }
 
@@ -284,7 +290,7 @@ pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn) {
     rlk_world_chunk_of(&w->rw, x, y, &cx, &cy);
     const int ncx = cx - PIRR_WINDOW_CX / 2;
     const int ncy = cy - PIRR_WINDOW_CY / 2;
-    if (ncx != w->win_cx || ncy != w->win_cy) {
+    if (!w->win_valid || ncx != w->win_cx || ncy != w->win_cy) {
         const int ocx = w->win_cx, ocy = w->win_cy;
         w->win_cx = ncx;
         w->win_cy = ncy;

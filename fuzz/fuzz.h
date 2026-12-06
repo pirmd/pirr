@@ -13,6 +13,7 @@
 #define PIRR_FUZZ_DEFAULT_STEPS 256L   /* actions per robustness seed */
 #define PIRR_FUZZ_DEFAULT_M     64L    /* credibility seeds 1..M */
 #define PIRR_FUZZ_WINDOWS       9      /* surveyed windows per seed (3x3) */
+#define PIRR_FUZZ_SURVEY_STRIDE 512    /* tile spacing between surveyed windows */
 
 /* Deterministic robustness policy: Park-Miller LCG, walk in 8 directions
  * (10% wait, 2% rest, 1% sleep, 5% place, 1% clean). Byte-identical to the
@@ -38,11 +39,11 @@ typedef struct {
 } pirr_fuzz_run_t;
 
 /* Replay n actions on *sim (already init'd), checking the invariants at
- * every step; fills out (hash + water counted on the spawn window before
- * any action moves it). save_ok is set to 1 here; the robustness batch
- * overwrites it with the round-trip result. Returns 0. */
+ * every step; fills out (hash when want_hash, + water counted on the spawn
+ * window before any action moves it). save_ok is set to 1 here; the
+ * robustness batch overwrites it with the round-trip result. Returns 0. */
 int pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
-                  pirr_fuzz_run_t *out);
+                  pirr_fuzz_run_t *out, int want_hash);
 
 /* stdin mode (AFL/zzuf): replay the v9 action log read from in. The seed
  * is --seed when given, else the log's "# seed" comment, else the FNV-1a
