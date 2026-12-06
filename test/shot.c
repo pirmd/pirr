@@ -1,7 +1,7 @@
 #include <assert.h>
 #include <stdio.h>
 
-#include "replay.h"
+#include "shot.h"
 
 /* Deterministic debug palette, RGB per tile type. */
 static const unsigned char pal[PIRR_TILE_COUNT][3] = {

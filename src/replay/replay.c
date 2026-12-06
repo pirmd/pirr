@@ -108,10 +108,3 @@ pirr_replay_hash(const pirr_replay_t *j) {
     assert(j);
     return pirr_sim_hash(&j->sim);
 }
-
-uint64_t
-pirr_replay_hash_at(pirr_replay_t *j, long k) {
-    if (pirr_replay_seek(j, k))
-        return 0;
-    return pirr_replay_hash(j);
-}

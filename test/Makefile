@@ -2,7 +2,8 @@
 
 PIRR_ROOT = ${.CURDIR:H}
 
-TST_CORE = test_core_world test_core_sim test_core_entity test_core_items test_core_metrics test_replay
+TST_CORE = test_core_world test_core_sim test_core_entity test_core_items test_core_metrics
+TST_REPLAY = test_replay
 TST_APP  = test_app_tiles test_app_render
 TST_FUZZ = test_fuzz
 
@@ -17,7 +18,7 @@ CFLAGS += $(CFLAGS_SAN)
 # OpenBSD malloc(3) hardening for every run under test/ (no-op on glibc)
 MALLOC_OPTIONS ?= SCFGJRU
 
-TST = $(TST_CORE) $(TST_APP) $(TST_FUZZ)
+TST = $(TST_CORE) $(TST_REPLAY) $(TST_APP) $(TST_FUZZ)
 
 all: test golden
 
@@ -31,7 +32,8 @@ $(t): $(t).c $(CORE_LIB)
 	$(CC) $(CFLAGS) $(t).c -o $@ $(LDFLAGS)
 .endfor
 
-test_replay: $(REPLAY_LIB)
+test_replay: test_replay.c shot.c shot.h $(REPLAY_LIB) $(CORE_LIB)
+	$(CC) $(CFLAGS) test_replay.c shot.c -o $@ $(LDFLAGS)
 
 test_fuzz: test_fuzz.c $(PIRR_ROOT)/fuzz/fuzz.c $(PIRR_ROOT)/fuzz/fuzz.h $(REPLAY_LIB)
 	$(CC) $(CFLAGS) test_fuzz.c $(PIRR_ROOT)/fuzz/fuzz.c -o $@ $(LDFLAGS)

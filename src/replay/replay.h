@@ -8,8 +8,8 @@
  * a time and keeps a serialized snapshot every PIRR_REPLAY_CHECKPOINT
  * steps, so seeking to any K replays only from the nearest snapshot below
  * K. Invariant: the state at K never depends on the path taken to reach it
- * -- pirr_replay_hash_at(k) always equals the hash of a direct replay to
- * k (checked by `pirr-cli verify` and test_replay).
+ * -- seek-then-hash at k always equals the hash of a direct replay to k
+ * (checked by `pirr-cli verify` and test_replay).
  *
  * Depends on libpirr-core (and rlk through it) only. */
 
@@ -55,18 +55,9 @@ int pirr_replay_seek(pirr_replay_t *j, long k);
 /* Hash of the state at the current pos. */
 uint64_t pirr_replay_hash(const pirr_replay_t *j);
 
-/* Seek to k and return the hash there (the replay is left at step k).
- * Returns 0 on an out-of-range k. */
-uint64_t pirr_replay_hash_at(pirr_replay_t *j, long k);
-
-/* Debug shot of radius r around the player at the current pos: binary PPM
- * P6, (2r+1)*PIRR_SHOT_SCALE pixels square. Deterministic palette per tile
- * type (this is a debug render, not the game renderer); the player is
- * red, other entities yellow, MARKED tiles get a white corner pixel, so
- * player diffs are visible on the generated background. Tile probes do not
- * change the state hash. */
-#define PIRR_SHOT_SCALE 8
-void pirr_replay_shot(pirr_replay_t *j, int r, FILE *out);
+/* Tile type name, or "?" when out of range (shared with the pirr-cli
+ * summary). */
+const char *pirr_replay_tile_name(uint8_t t);
 
 /* State inspection at the current pos (call pirr_replay_seek first).
  * Byte-stable, versioned output on out. */

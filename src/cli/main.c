@@ -12,8 +12,9 @@
  * window metrics); "-" writes it to stdout.
  *
  * -h/--help: usage on stdout, exit 0; unknown option or second positional:
- * usage on stderr, exit 2. Exit codes: 0 ok, 2 usage, 3 action log,
- * 4 save/load. --hash-only prints only the 16-hex-digit state hash.
+ * usage on stderr, exit 2. Exit codes: 0 ok, 1 verify mismatch / never,
+ * 2 usage, 3 action log, 4 save/load. --hash-only prints only the
+ * 16-hex-digit state hash.
  *
  * Subcommands (pure-log ones never run the sim):
  *   pirr-cli verify [log]    seek-vs-direct hash check over the replay engine
@@ -38,6 +39,7 @@
 
 static pirr_world_buffers_t wbuf;
 static pirr_metrics_scratch_t met_scr;
+static pirr_action_t actions_buf[PIRR_ACTION_LOG_CAP_MAX];
 
 static void
 usage(const char *prog, FILE *out) {
@@ -48,20 +50,18 @@ usage(const char *prog, FILE *out) {
             "       %s dump K [log] | map K R [log]\n"
             "       %s stop COND [log] | bisect COND [log]\n"
             "       %s fork K IN OUT [ACT...]\n"
-            "         COND: dead | hash != H | tile = NAME | NEED < X\n",
+            "         COND: dead | hash != H | tile = NAME | NEED < X\n"
+            "         [log] '-' reads stdin; exit: 0 ok, 1 verify mismatch\n"
+            "         or stop/bisect never, 2 usage, 3 log, 4 save/load\n",
             prog, prog, prog, prog, prog);
-}
-
-static const char *
-type_name(uint8_t t) {
-    const char *n = pirr_tile_name(t);
-    return n ? n : "?";
 }
 
 /* Load the action log (path NULL = stdin); on error print the message and
  * return the exit code, else return 0. */
 static int
 load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
+    if (log_path && strcmp(log_path, "-") == 0)
+        log_path = NULL;            /* "-" = stdin */
     const char *jname = log_path ? log_path : "<stdin>";
     const pirr_alog_err_t lr = pirr_action_log_load_path(log_path, log);
     if (lr == PIRR_ALOG_E_OPEN) {
@@ -85,9 +85,28 @@ load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
     return 0;
 }
 
-static int open_log_replay(const char *prog, const char *log_path,
-                            pirr_action_t *acts, pirr_action_log_t *log,
-                            pirr_replay_t *j);
+/* Load the log (path NULL = stdin) into the shared action buffer and open
+ * a replay on it; returns an exit code or 0. */
+static int
+open_replay(const char *prog, const char *log_path,
+            pirr_action_log_t *log, pirr_replay_t *j) {
+    log->actions = actions_buf;
+    log->cap = PIRR_ACTION_LOG_CAP_MAX;
+    const int lrc = load_log(prog, log_path, log);
+    if (lrc)
+        return lrc;
+    if (!log->have_seed) {
+        fprintf(stderr, "%s: no seed: pass --seed N or use a log with a"
+                " \"# seed N\" line\n", prog);
+        usage(prog, stderr);
+        return 2;
+    }
+    if (pirr_replay_open(j, log, log->seed)) {
+        fprintf(stderr, "%s: cannot snapshot the initial state\n", prog);
+        return 3;
+    }
+    return 0;
+}
 
 /* verify [log]: forward replay recording the hash at every replay
  * checkpoint, then seek back to each checkpoint from the snapshots and
@@ -101,10 +120,9 @@ verify_main(const char *prog, int argc, char **argv) {
     }
     const char *log_path = argc == 2 ? argv[1] : NULL;
 
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log;
     pirr_replay_t j;
-    const int orc = open_log_replay(prog, log_path, actions, &log, &j);
+    const int orc = open_replay(prog, log_path, &log, &j);
     if (orc)
         return orc;
 
@@ -125,14 +143,16 @@ verify_main(const char *prog, int argc, char **argv) {
 
     int ok = 1;
     for (int i = n_chk - 1; i >= 0 && ok; i--) {
-        const uint64_t got = pirr_replay_hash_at(&j, at[i]);
+        pirr_replay_seek(&j, at[i]);
+        const uint64_t got = pirr_replay_hash(&j);
         if (got != want[i]) {
             printf("verify FAIL: step %ld: seek hash %016" PRIx64
                    " != direct %016" PRIx64 "\n", at[i], got, want[i]);
             ok = 0;
         }
     }
-    if (ok && pirr_replay_hash_at(&j, (long)log.n) != want[n_chk - 1]) {
+    pirr_replay_seek(&j, (long)log.n);
+    if (ok && pirr_replay_hash(&j) != want[n_chk - 1]) {
         printf("verify FAIL: forward seek to %ld\n", (long)log.n);
         ok = 0;
     }
@@ -153,26 +173,6 @@ parse_long(const char *s, long lo, long hi, long *out) {
     return 0;
 }
 
-/* Load the log and open a replay on it; returns an exit code or 0. */
-static int
-open_log_replay(const char *prog, const char *log_path,
-                 pirr_action_t *acts, pirr_action_log_t *log,
-                 pirr_replay_t *j) {
-    const int lrc = load_log(prog, log_path, log);
-    if (lrc)
-        return lrc;
-    if (!log->have_seed) {
-        usage(prog, stderr);
-        return 2;
-    }
-    if (pirr_replay_open(j, log, log->seed)) {
-        fprintf(stderr, "%s: cannot snapshot the initial state\n", prog);
-        return 3;
-    }
-    (void)acts;
-    return 0;
-}
-
 /* dump K [log]: state at step K (seeks through the replay snapshots). */
 static int
 cmd_dump(const char *prog, int argc, char **argv) {
@@ -185,11 +185,9 @@ cmd_dump(const char *prog, int argc, char **argv) {
         usage(prog, stderr);
         return 2;
     }
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log;
     pirr_replay_t j;
-    const int orc = open_log_replay(prog, argc == 3 ? argv[2] : NULL,
-                                     actions, &log, &j);
+    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
     if (orc)
         return orc;
     if (pirr_replay_seek(&j, k)) {
@@ -216,11 +214,9 @@ cmd_map(const char *prog, int argc, char **argv) {
         usage(prog, stderr);
         return 2;
     }
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log;
     pirr_replay_t j;
-    const int orc = open_log_replay(prog, argc == 4 ? argv[3] : NULL,
-                                     actions, &log, &j);
+    const int orc = open_replay(prog, argc == 4 ? argv[3] : NULL, &log, &j);
     if (orc)
         return orc;
     if (pirr_replay_seek(&j, k)) {
@@ -286,11 +282,9 @@ cmd_stop(const char *prog, int argc, char **argv) {
         fprintf(stderr, "%s: bad condition: %s\n", prog, argv[1]);
         return 2;
     }
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log;
     pirr_replay_t j;
-    const int orc = open_log_replay(prog, argc == 3 ? argv[2] : NULL,
-                                     actions, &log, &j);
+    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
     if (orc)
         return orc;
     int hit = pirr_cond_holds(&j, &c);
@@ -320,11 +314,9 @@ cmd_bisect(const char *prog, int argc, char **argv) {
         fprintf(stderr, "%s: bad condition: %s\n", prog, argv[1]);
         return 2;
     }
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log;
     pirr_replay_t j;
-    const int orc = open_log_replay(prog, argc == 3 ? argv[2] : NULL,
-                                     actions, &log, &j);
+    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
     if (orc)
         return orc;
     const long k = pirr_replay_first(&j, &c);
@@ -351,8 +343,7 @@ cmd_fork(const char *prog, int argc, char **argv) {
         usage(prog, stderr);
         return 2;
     }
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log = { .actions = actions_buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     const int lrc = load_log(prog, argv[2], &log);
     if (lrc)
         return lrc;
@@ -361,11 +352,17 @@ cmd_fork(const char *prog, int argc, char **argv) {
                 (long)log.n);
         return 2;
     }
-    pirr_action_t extra[PIRR_ACTION_LOG_CAP_MAX];
     const int n_extra = argc - 4;
+    pirr_action_t *extra = malloc((size_t)(n_extra > 0 ? n_extra : 1) *
+                                  sizeof *extra);
+    if (!extra) {
+        fprintf(stderr, "%s: out of memory\n", prog);
+        return 3;
+    }
     for (int i = 0; i < n_extra; i++) {
         if (pirr_action_log_parse(argv[4 + i], &extra[i]) != 1) {
             fprintf(stderr, "%s: bad action: %s\n", prog, argv[4 + i]);
+            free(extra);
             return 2;
         }
     }
@@ -381,6 +378,7 @@ cmd_fork(const char *prog, int argc, char **argv) {
     }
     const int frc = pirr_action_log_fork(&log, k, extra, (size_t)n_extra, out);
     const int cerr = close_out ? fclose(out) : 0;
+    free(extra);
     if (frc || cerr) {
         fprintf(stderr, "%s: write error on %s\n", prog, argv[3]);
         return 3;
@@ -403,7 +401,7 @@ write_summary(const pirr_report_t *rep) {
     printf("steps %ld\n", rep->steps);
     printf("hash %016" PRIx64 "\n", rep->hash);
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        printf("%s %ld\n", type_name((uint8_t)t), counts[t]);
+        printf("%s %ld\n", pirr_replay_tile_name((uint8_t)t), counts[t]);
     printf("invariants entities_inside_window %s\n",
            rep->invariant_ok ? "ok" : "VIOLATED");
     printf("invariants clock_cost_sum %s\n",
@@ -471,7 +469,8 @@ parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
                 return bad_usage(prog);     /* unknown option */
             if (cfg->log_path)
                 return bad_usage(prog);     /* more than one positional */
-            cfg->log_path = a;
+            if (strcmp(a, "-") != 0)
+                cfg->log_path = a;          /* "-" = stdin */
             continue;
         }
         if (o->kind == OPT_FLAG) {
@@ -532,6 +531,11 @@ main(int argc, char **argv) {
         return 0;               /* -h/--help printed on stdout */
     if (prc != 0)
         return 2;
+    if (cfg.hash_only && cfg.report_path) {
+        fprintf(stderr, "%s: --hash-only and --report-json are mutually"
+                " exclusive\n", prog);
+        return 2;
+    }
     uint64_t seed = cfg.seed;   /* non-const: merged with the log's "# seed" */
     const char *log_path = cfg.log_path;
     const char *report_path = cfg.report_path;
@@ -541,8 +545,7 @@ main(int argc, char **argv) {
     const int hash_only = cfg.hash_only;
     int have_seed = cfg.have_seed;
 
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    pirr_action_log_t log = { .actions = actions_buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     const int lrc = load_log(prog, log_path, &log);
     if (lrc)
         return lrc;
@@ -558,6 +561,8 @@ main(int argc, char **argv) {
         have_seed = 1;
     }
     if (!have_seed) {
+        fprintf(stderr, "%s: no seed: pass --seed N or use a log with a"
+                " \"# seed N\" line\n", prog);
         usage(prog, stderr);
         return 2;
     }
@@ -594,10 +599,10 @@ main(int argc, char **argv) {
     int needs_ok = 1;
     for (long i = 0; i < limit; i++) {
         const uint64_t prev = sim.turn;
-        pirr_sim_apply(&sim, actions[i]);
+        pirr_sim_apply(&sim, log.actions[i]);
         const uint64_t d = sim.turn - prev;
-        const uint64_t nominal = pirr_action_cost(&actions[i]);
-        if (d > nominal || (d != nominal && actions[i].kind != PIRR_ACT_SLEEP))
+        const uint64_t nominal = pirr_action_cost(&log.actions[i]);
+        if (d > nominal || (d != nominal && log.actions[i].kind != PIRR_ACT_SLEEP))
             invariant_ok = 0;
         cost_sum += d;
         if (!pirr_sim_entities_inside_window(&sim))

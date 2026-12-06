@@ -4,7 +4,7 @@ PIRR_ROOT = ${.CURDIR:H:H}
 
 LIB = libpirr-replay.a
 
-SRC = replay.c inspect.c cond.c shot.c report.c
+SRC = replay.c inspect.c cond.c report.c
 HDR = replay.h
 
 -include $(PIRR_ROOT)/config.mk

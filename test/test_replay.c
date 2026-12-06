@@ -1,7 +1,7 @@
 /* test_replay - replay-engine invariant: the state at step K never depends
  * on the path taken to reach it. For each log (one synthetic, plus golden
  * replays when run from test/), a forward replay's checkpoint hashes must
- * equal pirr_replay_hash_at(k) for every checkpoint k, and the final hash
+ * equal the seek-then-hash at every checkpoint k, and the final hash
  * must match the reference (direct replay, or the golden "# hash" line). */
 
 #include <assert.h>
@@ -11,6 +11,7 @@
 
 #include "pirr.h"
 #include "replay.h"
+#include "shot.h"
 
 #define MAX_CHK (PIRR_ACTION_LOG_CAP_MAX / PIRR_REPLAY_CHECKPOINT + 2)
 
@@ -36,9 +37,12 @@ check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
     }
     assert(j.n == (long)log->n);
     assert(want[n_chk - 1] == want_final);
-    for (int i = n_chk - 1; i >= 0; i--)
-        assert(pirr_replay_hash_at(&j, at[i]) == want[i]);
-    assert(pirr_replay_hash_at(&j, j.n) == want_final);
+    for (int i = n_chk - 1; i >= 0; i--) {
+        assert(pirr_replay_seek(&j, at[i]) == 0);
+        assert(pirr_replay_hash(&j) == want[i]);
+    }
+    assert(pirr_replay_seek(&j, j.n) == 0);
+    assert(pirr_replay_hash(&j) == want_final);
     assert(pirr_replay_seek(&j, -1) == -1);
     assert(pirr_replay_seek(&j, j.n + 1) == -1);
     pirr_replay_close(&j);

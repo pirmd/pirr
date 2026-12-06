@@ -28,6 +28,8 @@ Single-run CLI and log inspection (full flag list in src/cli/main.c):
 
 COND: dead | hash != 0xH | tile = NAME | NEED < X (thirst/hunger/...)
 --seed may be omitted when the log carries a "# seed N" line.
+A "-" log positional reads stdin. Exit codes: 0 ok, 1 verify mismatch or
+stop/bisect never, 2 usage, 3 action log, 4 save/load.
 
 ## Fuzz
 
