@@ -1,4 +1,5 @@
 #include <assert.h>
+#include <errno.h>
 #include <inttypes.h>
 #include <stdarg.h>
 #include <stdio.h>
@@ -104,6 +105,34 @@ pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap) {
     return fmt(buf, cap, "%s", simple[a->kind]);
 }
 
+/* Read one line into buf (cap bytes incl. NUL). Returns the line length,
+ * -1 on EOF before any byte, -2 when the line does not fit (overlong: the
+ * tail would be re-read as a new line and could parse as a valid action,
+ * so the line is rejected), -3 on an embedded NUL byte (fgets would stop
+ * at it and silently parse the prefix). */
+static long
+read_line(FILE *f, char *buf, size_t cap) {
+    size_t n = 0;
+    int c = EOF;
+    while ((c = fgetc(f)) != EOF) {
+        if (c == '\0') {
+            buf[n] = '\0';
+            return -3;
+        }
+        if (n + 1 >= cap) {
+            buf[cap - 1] = '\0';
+            return -2;
+        }
+        buf[n++] = (char)c;
+        if (c == '\n')
+            break;
+    }
+    if (n == 0 && c == EOF)
+        return -1;
+    buf[n] = '\0';
+    return (long)n;
+}
+
 pirr_alog_err_t
 pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
     assert(f && log && log->actions && log->cap > 0);
@@ -113,38 +142,43 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
     log->err_line[0] = '\0';
 
     char line[256];
-    if (!fgets(line, sizeof(line), f) ||
-        !pirr_action_log_check_header(line))
+    long r = read_line(f, line, sizeof(line));
+    if (r < 0 || !pirr_action_log_check_header(line))
         return PIRR_ALOG_E_HEADER;
 
-    while (fgets(line, sizeof(line), f)) {
-        const size_t len = strlen(line);
-        if (len == sizeof(line) - 1 && line[len - 1] != '\n') {
-            /* Buffer full without a newline: the tail of an overlong line
-             * would be re-read as a new line and could parse as a valid
-             * action ("wait" + padding) -- reject the line instead. */
-            snprintf(log->err_line, sizeof(log->err_line), "%s", line);
+    while ((r = read_line(f, line, sizeof(line))) != -1) {
+        if (r < 0) {   /* -2 overlong, -3 embedded NUL */
+            snprintf(log->err_line, sizeof(log->err_line), "%s%s", line,
+                     r == -3 ? " <embedded NUL>" : " <line too long>");
             return PIRR_ALOG_E_LINE;
         }
         pirr_action_t a;
-        const int r = pirr_action_log_parse(line, &a);
-        if (r < 0) {
+        const int pr = pirr_action_log_parse(line, &a);
+        if (pr < 0) {
             snprintf(log->err_line, sizeof(log->err_line), "%s", line);
             return PIRR_ALOG_E_LINE;
         }
-        if (r == 1) {
+        if (pr == 1) {
             if (log->n >= log->cap)
                 return PIRR_ALOG_E_CAP;
             log->actions[log->n++] = a;
-        } else if (strncmp(line, "# seed ", 7) == 0) {
-            char *end = NULL;
-            const uint64_t v = strtoull(line + 7, &end, 0);
-            if (end == line + 7 || (*end != '\0' && *end != '\n')) {
-                snprintf(log->err_line, sizeof(log->err_line), "%s", line);
-                return PIRR_ALOG_E_LINE;   /* malformed # seed, not a silent 0 */
+        } else {
+            const char *p = line;
+            while (*p == ' ' || *p == '\t')
+                p++;
+            if (strncmp(p, "# seed ", 7) == 0) {
+                errno = 0;
+                char *end = NULL;
+                const uint64_t v = strtoull(p + 7, &end, 0);
+                if (errno == ERANGE || end == p + 7 ||
+                    (*end != '\0' && *end != '\n')) {
+                    /* malformed or overflowing # seed, not a silent max */
+                    snprintf(log->err_line, sizeof(log->err_line), "%s", line);
+                    return PIRR_ALOG_E_LINE;
+                }
+                log->seed = v;
+                log->have_seed = 1;
             }
-            log->seed = v;
-            log->have_seed = 1;
         }
     }
     return PIRR_ALOG_OK;

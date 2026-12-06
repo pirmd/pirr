@@ -46,6 +46,11 @@
  * v9: the file is renamed action log, the header magic becomes
  *     "pirr-action-log v9"; the action lines are textually unchanged.
  * Any new action or changed semantics bumps the version.
+ *
+ * Malformed input is rejected with PIRR_ALOG_E_LINE: an embedded NUL byte,
+ * an overlong line, or a "# seed" value that overflows uint64 (leading
+ * blanks before "# seed" are accepted). Valid v9 logs parse unchanged, so
+ * this tightening does not bump the version.
  */
 
 #include <stddef.h>

@@ -27,14 +27,20 @@ int pirr_fuzz_print_policy_log(uint64_t seed, long steps, FILE *out);
 /* Per-seed outcome of one run. */
 typedef struct {
     uint64_t hash;
-    long water;      /* water tiles in the final loaded window */
-    int entities_ok; /* entities inside the window + per-step cost <= nominal */
-    int clock_ok;    /* sum of effective costs == clock advance */
-    int needs_ok;    /* needs in [0,1] */
+    long water;       /* water tiles in the spawn window (window at init) */
+    int entities_ok;  /* entities inside the loaded window */
+    int cost_ok;      /* per-step clock advance <= nominal action cost */
+    int clock_ok;     /* sum of effective costs == clock advance */
+    int needs_ok;     /* needs in [0,1] */
+    int needs_mono_ok; /* needs only decrease (allowlist: warmth relaxes,
+                          drink/eat/rest/sleep restore their need) */
+    int save_ok;      /* save -> load -> hash round-trip preserved the hash */
 } pirr_fuzz_run_t;
 
 /* Replay n actions on *sim (already init'd), checking the invariants at
- * every step; fills out (hash + water over the final window). Returns 0. */
+ * every step; fills out (hash + water counted on the spawn window before
+ * any action moves it). save_ok is set to 1 here; the robustness batch
+ * overwrites it with the round-trip result. Returns 0. */
 int pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
                   pirr_fuzz_run_t *out);
 
@@ -42,12 +48,22 @@ int pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
  * is --seed when given, else the log's "# seed" comment, else the FNV-1a
  * hash of the raw input. When dump_dir is non-NULL, the raw input is saved
  * as <dump_dir>/in-<fnv1a>.log before the replay (the crash repro). Prints
- * the final hash line on out. Returns 0 ok, 2 usage/IO, 3 log parse error. */
+ * the final hash line on out. Returns 0 ok, 2 usage/IO, 3 log parse error,
+ * 4 invariant violated (AFL_CRASH_EXITCODE=4). */
 int pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
                     FILE *out);
 
+/* save-stdin mode (AFL/zzuf on the deserializer): read a raw pirr save
+ * (pirr_sim_save format) from in, load it with pirr_sim_load (the seed is
+ * peeked from the save header so mutations of it stay consistent), check
+ * the state invariants and print the hash line on out. Returns 0 ok,
+ * 2 IO, 3 load error, 4 invariant violated. */
+int pirr_fuzz_save_stdin(FILE *in, FILE *out);
+
 /* Batch modes: emit the JSON report on out, byte-identical to the tracked
  * oracles fuzz/golden/robustness.json and fuzz/golden/credibility.json.
+ * Robustness sweeps seeds 1..N (the edge seeds 0 and UINT64_MAX are
+ * covered by test_fuzz).
  * Return 0 ok, 1 when the report records crashes (robustness) or hard
  * violations (credibility), 2 usage. Credibility: with_runs=1 emits the
  * exploratory v5 report with per-seed runs[]; with_runs=0 emits the tracked
@@ -56,9 +72,10 @@ int pirr_fuzz_robustness(long n, long steps, FILE *out);
 int pirr_fuzz_credibility(long n, int with_runs, FILE *out);
 
 /* Oracle gate: byte-compare the fresh report rep (rewound before and
- * after) against the tracked report file ref; silently skipped when ref
- * is NULL, unreadable, or recorded with another seed count ("seeds" != n).
- * Returns 1 on any diff (message on stderr), 0 otherwise. */
+ * after) against the tracked report file ref; skipped when ref is NULL or
+ * recorded with another seed count ("seeds" != n), with a stderr warning
+ * when ref is given but unreadable. Returns 1 on any diff (message on
+ * stderr), 0 otherwise. */
 int pirr_fuzz_check_ref(FILE *rep, const char *ref, long n);
 
 #endif /* PIRR_FUZZ_H */

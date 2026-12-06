@@ -20,12 +20,21 @@ libm in the metrics path -- rlk_log2f_det). The oracle gate is
 tracked one (rc=1 on any diff; silently skipped when the oracle's
 "seeds" field != N), and `make fuzz` discards the report (>/dev/null).
 
-Single-case / AFL mode: `fuzz_pirr stdin [--seed N]` reads one v9 action
-log from stdin and replays it (crash = signal, bad log = exit 3); env
-PIRR_FUZZ_DUMP=dir saves the raw input before the run for repro. Seed
-corpus for AFL/zzuf lives in in/ (a policy log + a golden replay):
-    afl-fuzz -i in -o out -- ./fuzz_pirr stdin
+Single-case / AFL modes: `fuzz_pirr stdin [--seed N]` reads one v9 action
+log from stdin and replays it; `fuzz_pirr save-stdin` reads a raw pirr
+save (pirr_sim_save format) and loads it. Both: crash = signal, bad
+input = exit 3, invariant violation = exit 4 (set AFL_CRASH_EXITCODE=4);
+env PIRR_FUZZ_DUMP=dir saves the raw input before the run for repro.
+Seed corpus for AFL/zzuf lives in in/ (a policy log, a golden replay, and
+nm-*.txt near-miss inputs; *.log is gitignored globally, hence .txt):
+    afl-fuzz -i in -o out -x in/pirr.dict -- ./fuzz_pirr stdin
+    afl-fuzz -i saves -o out -- ./fuzz_pirr save-stdin  # saves/ = seeds made
     zzuf -r 0.1 -s 0:200000 ./fuzz_pirr stdin < in/policy-1.txt
+A save seed for save-stdin: ../pirr-cli --seed N --save out.bin in/policy-1.txt
+Note: PIRR_DIFF_CAP (1024 recorded tile diffs) is a recording cap, not a
+sim limit -- past it sim.c asserts (SIGABRT), which AFL records as a
+crash. The 256-step batch policy stays below it; edge seeds 0 and
+UINT64_MAX are covered by test_fuzz (batch sweeps are 1..N).
 
 Commands:
 

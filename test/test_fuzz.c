@@ -3,9 +3,10 @@
  * agreement with per-step invariants, the stdin mode (valid + garbage),
  * and the batch reports on small N over tmpfiles. */
 
-#define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, unlink */
+#define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, mkdtemp, unlink */
 
 #include <assert.h>
+#include <dirent.h>
 #include <inttypes.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -186,6 +187,159 @@ check_ref(void) {
     printf("ok: --ref oracle gate (match / drift / seed-count skip)\n");
 }
 
+/* Feed text to the stdin mode; returns its exit code. */
+static int
+stdin_rc(const char *text, size_t len, uint64_t seed, const char *dump) {
+    FILE *f = tmpfile();
+    assert(f);
+    if (len && fwrite(text, 1, len, f) != len)
+        assert(0);
+    rewind(f);
+    FILE *out = tmpfile();
+    assert(out);
+    const int rc = pirr_fuzz_stdin(f, seed, dump, out);
+    fclose(f);
+    fclose(out);
+    return rc;
+}
+
+static void
+check_edge_seeds(void) {
+    static const uint64_t edge[] = { 0, UINT64_MAX };
+    for (size_t s = 0; s < sizeof edge / sizeof *edge; s++) {
+        pirr_action_log_t log = { .actions = buf,
+                                  .cap = PIRR_ACTION_LOG_CAP_MAX };
+        assert(pirr_fuzz_gen_policy(edge[s], 256, &log) == 0);
+        static pirr_world_buffers_t wbuf;
+        pirr_sim_t sim;
+        pirr_sim_init(&sim, edge[s], &wbuf);
+        pirr_fuzz_run_t run;
+        assert(pirr_fuzz_run(&sim, log.actions, log.n, &run) == 0);
+        assert(run.entities_ok && run.cost_ok && run.clock_ok
+               && run.needs_ok && run.needs_mono_ok && run.save_ok);
+        printf("ok: edge seed %" PRIu64 " (256 actions) hash %016" PRIx64
+               ", invariants ok\n", edge[s], run.hash);
+    }
+}
+
+static void
+check_stdin_cases(void) {
+    const char *crlf = "pirr-action-log v9\r\nwait\n";
+    const char *bad_act = "pirr-action-log v9\nfly\n";
+    const char *ovf =
+        "pirr-action-log v9\n# seed 99999999999999999999999\nwait\n";
+    const char nul[] = "pirr-action-log v9\nwait\0wait\n";
+    const char *padded = "pirr-action-log v9\n  # seed 42\nwait\n";
+    assert(stdin_rc(crlf, strlen(crlf), 0, NULL) == 3);
+    assert(stdin_rc("", 0, 0, NULL) == 3);
+    assert(stdin_rc(bad_act, strlen(bad_act), 0, NULL) == 3);
+    assert(stdin_rc(ovf, strlen(ovf), 0, NULL) == 3);
+    assert(stdin_rc(nul, sizeof nul - 1, 0, NULL) == 3);
+    assert(stdin_rc(padded, strlen(padded), 0, NULL) == 0);
+    /* --seed conflicting with the log's "# seed" -> rc 2; matching -> 0 */
+    FILE *f = tmpfile();
+    assert(f);
+    assert(pirr_fuzz_print_policy_log(7, 8, f) == 0);
+    rewind(f);
+    FILE *out = tmpfile();
+    assert(out);
+    assert(pirr_fuzz_stdin(f, 5, NULL, out) == 2);
+    rewind(f);
+    assert(pirr_fuzz_stdin(f, 7, NULL, out) == 0);
+    fclose(f);
+    fclose(out);
+    /* PIRR_FUZZ_DUMP: the raw input is saved under the dump dir */
+    char dir[] = "/tmp/pirr-fuzz-dump.XXXXXX";
+    assert(mkdtemp(dir));
+    const char *ok = "pirr-action-log v9\nwait\n";
+    assert(stdin_rc(ok, strlen(ok), 0, dir) == 0);
+    DIR *d = opendir(dir);
+    assert(d);
+    struct dirent *de;
+    char path[256];
+    int found = 0;
+    while ((de = readdir(d)))
+        if (strncmp(de->d_name, "in-", 3) == 0) {
+            snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+            found = 1;
+        }
+    closedir(d);
+    assert(found);
+    assert(unlink(path) == 0);
+    assert(rmdir(dir) == 0);
+    printf("ok: stdin edge cases (crlf/empty/bad/overflow/NUL rc 3, padded"
+           " seed rc 0, --seed conflict rc 2, dump written)\n");
+}
+
+static void
+check_determinism(void) {
+    FILE *a = tmpfile(), *b = tmpfile();
+    assert(a && b);
+    assert(pirr_fuzz_robustness(8, 64, a) == 0);
+    assert(pirr_fuzz_robustness(8, 64, b) == 0);
+    rewind(a);
+    rewind(b);
+    int c1, c2;
+    do {
+        c1 = fgetc(a);
+        c2 = fgetc(b);
+        assert(c1 == c2);
+    } while (c1 != EOF);
+    fclose(a);
+    fclose(b);
+    printf("ok: robustness(8,64) report deterministic (byte-compare)\n");
+}
+
+static void
+check_log_cap(void) {
+    pirr_action_t small[2];
+    pirr_action_log_t l2 = { .actions = small, .cap = 2 };
+    FILE *f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\nwait\nwait\nwait\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &l2) == PIRR_ALOG_E_CAP);
+    fclose(f);
+    printf("ok: action log E_CAP on caller-buffer overflow\n");
+}
+
+static void
+check_save_stdin(void) {
+    pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    assert(pirr_fuzz_gen_policy(5, 32, &log) == 0);
+    static pirr_world_buffers_t wbuf;
+    pirr_sim_t sim;
+    pirr_sim_init(&sim, 5, &wbuf);
+    pirr_fuzz_run_t run;
+    assert(pirr_fuzz_run(&sim, log.actions, log.n, &run) == 0);
+    FILE *sf = tmpfile();
+    assert(sf);
+    assert(pirr_sim_save(&sim, sf) == RLK_OK);
+    rewind(sf);
+    FILE *out = tmpfile();
+    assert(out);
+    assert(pirr_fuzz_save_stdin(sf, out) == 0);
+    rewind(out);
+    char line[64];
+    assert(fgets(line, sizeof line, out));
+    uint64_t h = 0;
+    assert(sscanf(line, "hash %" SCNx64, &h) == 1);
+    assert(h == run.hash);
+    fclose(sf);
+    fclose(out);
+    /* garbage save -> rc 3 */
+    FILE *bad = tmpfile();
+    assert(bad);
+    fputs("not a save", bad);
+    rewind(bad);
+    FILE *out2 = tmpfile();
+    assert(out2);
+    assert(pirr_fuzz_save_stdin(bad, out2) == 3);
+    fclose(bad);
+    fclose(out2);
+    printf("ok: save-stdin mode (valid rc 0 + hash match, garbage rc 3)\n");
+}
+
 int
 main(void) {
     check_policy();
@@ -193,6 +347,11 @@ main(void) {
     check_stdin();
     check_batch();
     check_ref();
+    check_edge_seeds();
+    check_stdin_cases();
+    check_determinism();
+    check_log_cap();
+    check_save_stdin();
     printf("test_fuzz: all ok\n");
     return 0;
 }

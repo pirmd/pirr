@@ -16,6 +16,10 @@
 #define PIRR_WINDOW_CY 3
 #define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_CX)  /* window size, tiles */
 #define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_CY)
+/* Recording cap of the tile-diff list, not a sim limit: past it
+ * rlk_world_set fails and sim.c asserts (SIGABRT). The 256-step fuzz
+ * policy stays below it; a longer AFL input may cross it, and AFL records
+ * the abort as a crash -- intended signal, decision 2026-12-06. */
 #define PIRR_DIFF_CAP  1024                           /* max recorded tile diffs */
 #define PIRR_SUM_CAP   1024                           /* chunk summary slots (pow2) */
 
