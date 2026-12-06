@@ -1,33 +1,40 @@
-# pirr fuzz drivers
+# pirr fuzz oracle gate
 
-Seed-sweep oracles over the pirr-cli binary (no display needed). Two axes,
-kept separate on purpose:
+Seed-sweep oracles over the fuzz_pirr harness (no display needed; one
+language here: C + make). Two axes, kept separate on purpose:
 
-- fuzz-robustness.sh N: seeds 1..N under a deterministic action policy
-  (Park-Miller LCG walk in 8 directions + wait/rest/sleep/place/clean,
-  action log v9, FUZZ_STEPS=256 steps per seed). Gates on crashes, the
-  invariant lines of the pirr-cli summary, and spawn-window playability
-  (water reachable).
-- fuzz-credibility.sh M: seeds 1..M at init state. Per-seed window metrics
-  hard-gated by pirr_metrics_plausible (credibility_ok=false -> exit 1),
+- `fuzz_pirr robustness N [STEPS]`: seeds 1..N under a deterministic action
+  policy (Park-Miller LCG walk in 8 directions + wait/rest/sleep/place/
+  clean, action log v9, 256 steps per seed; each seed runs in a forked
+  child so a crash is recorded, not fatal). Gates on crashes, invariant
+  violations, and spawn-window playability (water reachable).
+- `fuzz_pirr credibility N [--runs]`: seeds 1..N at init state.
+  Hard-gated by pirr_metrics_plausible (credibility_ok=false -> exit 1),
   plus a quantiles survey over a 9-window grid around each spawn.
+  The tracked report is v6 (quantiles + hard_violations); --runs prints
+  the exploratory v5 with the per-seed runs[].
 
 Both print a bit-deterministic JSON report on stdout (no transcendental
-libm in the metrics path -- rlk_log2f_det). `make fuzz` byte-compares the
-fresh report against the tracked one (REF=, rc=1 on any diff) and writes
-nothing.
+libm in the metrics path -- rlk_log2f_det). The oracle gate is
+`--ref ORACLE.json`: the fresh report is byte-compared against the
+tracked one (rc=1 on any diff; silently skipped when the oracle's
+"seeds" field != N), and `make fuzz` discards the report (>/dev/null).
+
+Single-case / AFL mode: `fuzz_pirr stdin [--seed N]` reads one v9 action
+log from stdin and replays it (crash = signal, bad log = exit 3); env
+PIRR_FUZZ_DUMP=dir saves the raw input before the run for repro. Seed
+corpus for AFL/zzuf lives in in/ (a policy log + a golden replay):
+    afl-fuzz -i in -o out -- ./fuzz_pirr stdin
+    zzuf -r 0.1 -s 0:200000 ./fuzz_pirr stdin < in/policy-1.txt
 
 Commands:
 
-- `make fuzz` (or `bmake fuzz` from the repo root): oracle gate,
-  defaults N=1000 M=64; override with `make fuzz N=500 M=32`.
-- Record a new oracle after an intentional change, review the git diff,
-  commit it together with the change, and refresh the DEPS stamp
-  (`bmake deps` from the repo root):
-      sh fuzz-robustness.sh 1000 > robustness.json
-      sh fuzz-credibility.sh 64   > credibility.json
+- `bmake fuzz` (or `bmake fuzz` from the repo root): oracle gate,
+  defaults FUZZ_ROB_N=1000 FUZZ_CRED_N=64; override with
+  `bmake fuzz FUZZ_ROB_N=500 FUZZ_CRED_N=32`.
+- Record a new oracle after an intentional change:
+      bmake -C fuzz record
+  review the git diff, commit it together with the change, and refresh
+  the DEPS stamp (`bmake deps` from the repo root).
 - Repro one seed's action log (replays standalone):
-      sh fuzz-robustness.sh log SEED > j.log && ../pirr-cli j.log
-- `make lint` shellchecks the drivers.
-
-env: FUZZ_STEPS=256  PIRR_CLI=<repo>/pirr-cli  REF=<previous report.json>
+      ./fuzz_pirr log SEED > /tmp/j.log && ../pirr-cli /tmp/j.log

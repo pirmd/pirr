@@ -510,3 +510,25 @@ pirr_sim_hash(const pirr_sim_t *sim) {
     }
     return h;
 }
+
+int
+pirr_sim_entities_inside_window(const pirr_sim_t *sim) {
+    for (int i = 0; i < sim->ents.n; i++) {
+        const pirr_entity_t *e = &sim->ents.ents[i];
+        if (!rlk_tilemap_get(&sim->world.tm, e->base.x, e->base.y))
+            return 0;
+    }
+    return 1;
+}
+
+int
+pirr_sim_needs_in_bounds(const pirr_sim_t *sim) {
+    int ok = 1;
+    for (int i = 0; i < sim->ents.n; i++) {
+        const pirr_needs_t *nd = &sim->ents.ents[i].needs;
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            if (!(nd->v[k] >= 0.0f && nd->v[k] <= 1.0f))
+                ok = 0;
+    }
+    return ok;
+}

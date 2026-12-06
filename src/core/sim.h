@@ -104,4 +104,11 @@ uint64_t pirr_sim_hash(const pirr_sim_t *sim);
 rlk_err_t pirr_sim_save(const pirr_sim_t *sim, FILE *f);
 rlk_err_t pirr_sim_load(pirr_sim_t *sim, FILE *f);
 
+/* Debug invariants over the sim state, checked per applied action by the
+ * binaries and the fuzz harness: every entity stands on a tile inside the
+ * loaded window, and every need stays in [0,1] (needs may rise: drink/eat
+ * restore thirst/hunger). */
+int pirr_sim_entities_inside_window(const pirr_sim_t *sim);
+int pirr_sim_needs_in_bounds(const pirr_sim_t *sim);
+
 #endif /* PIRR_SIM_H */

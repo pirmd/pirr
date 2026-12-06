@@ -1,40 +1,30 @@
-# pirr user config - copy this file to config.mk and edit as needed.
+# pirr user config - cp config.mk.example config.mk and edit.
 #
-#   cp config.mk.example config.mk
-#
-# Every Makefile does `-include config.mk` before Makefile.inc: paths set
-# here must be absolute (or pass RLK_DIR=/abs/rlk on the make command line).
+# Every module Makefile does `-include config.mk` before Makefile.inc.
+# Paths set here must be absolute (relative breaks in sub-makes), or pass
+# them on the make command line.
 
 # External deps (defaults: sibling checkouts)
 #RLK_DIR = /home/lechat/devel/rlk
 #PXL_DIR = /home/lechat/devel/pxl
 
-# The pxl backend (x11 default, sdl) is pxl's own config: pxl/config.mk.
-# pirr follows it automatically via pxl/pxl.mk; env override works:
-#   PXL_BACKEND=sdl make
+# The pxl backend (x11 default, sdl) is pxl's own config: pxl/config.mk;
+# env override: PXL_BACKEND=sdl make
 
-# Release build: optimizations + assertions disabled. These flags REPLACE
-# the default CFLAGS base (-O0 -g, set in each Makefile); the mandatory flags
-# are appended with += (-std=c99 -Wall -Wextra, plus -ffp-contract=off in
-# src/core: determinism contract).
-# -DNDEBUG is safe only because no assert in src/ wraps a function call
-# (the lint grep on src/ enforces it): a call inside assert silently
-# disappears under -DNDEBUG -- 2026-11-20 that made PLACE a no-op and broke
-# a golden replay.
+# These flags REPLACE the default CFLAGS base. Mandatory flags are still
+# appended with += (-std=c99 -Wall -Wextra, plus -ffp-contract=off in src/core:
+# determinism contract).
 #CFLAGS = -O2 -DNDEBUG
 
-# Lint flags: replace the default set (Makefile.inc) wholesale, same as
-# CFLAGS above. Keep it conservative and portable: lint runs with -Werror,
-# and the same -W flag can emit different diagnostics across compilers.
-#   CFLAGS_LINT = -Wall -Wextra -Wpedantic -Wno-unused-function
+# Lint flags replace the default set (Makefile.inc).
+# lint runs with -Werror
+#CFLAGS_LINT = -Wall -Wextra -Wpedantic -Wno-unused-function
 
 # Sanitizers: empty by default, the normal build is never instrumented.
-# One-shot sanitized gate (clean first: make does not rebuild on flag
-# changes):
-#   bmake clean clean-deps check CFLAGS_SAN='-fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer'
-# Or set here per host without a sanitizer runtime:
-#   CFLAGS_SAN =            (Debian clang without libclang-rt)
-#   CFLAGS_SAN = -fsanitize=undefined -fno-sanitize-recover=all  (OpenBSD)
-#   CFLAGS_SAN = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer (Debian)
+# A block here instruments the pirr modules only; the full gate passes
+# CFLAGS_SAN on the command line, which reaches the rlk/pxl sub-makes
+# via MAKEFLAGS: bmake clean clean-deps check CFLAGS_SAN='...'
+#CFLAGS_SAN = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+#CFLAGS_SAN = -fsanitize=undefined -fno-sanitize-recover=all
 
 #CC = clang

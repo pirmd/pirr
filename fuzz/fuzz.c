@@ -1,0 +1,664 @@
+/* pirr-fuzz engine: the mass frontend over the pirr core.
+ *
+ * Two batch modes emit the tracked oracle reports byte-for-byte (robustness:
+ * deterministic policy logs over seeds 1..N, one forked child per seed so a
+ * crashing seed is recorded instead of aborting the run; credibility:
+ * worldgen metrics over seeds 1..M with the 3x3 window survey), and one
+ * stdin mode replays a single v9 action log read from stdin, for AFL/zzuf
+ * (crash = signal, log parse error = exit 3, raw input optionally dumped
+ * under PIRR_FUZZ_DUMP for repro).
+ *
+ * Batch replays apply the actions directly on a pirr_sim_t (no snapshot
+ * tmpfiles per seed); the single-case stdin mode goes through the
+ * libpirr-replay engine. The report writers come from libpirr-replay, so
+ * pirr-fuzz and pirr-cli emit the same bytes. */
+
+#include <inttypes.h>
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#include "fuzz.h"
+
+/* awk gen_log uses doubles throughout; every intermediate here is exact
+ * in a double (16807 * s < 2^45), so the C sequence is bit-identical. */
+int
+pirr_fuzz_gen_policy(uint64_t seed, long steps, pirr_action_log_t *log) {
+    if (steps < 0 || (size_t)steps > log->cap)
+        return -1;
+    static const int8_t ddx[8] = { 0, 1, 0, -1, 1, -1, 1, -1 };
+    static const int8_t ddy[8] = { -1, 0, 1, 0, -1, -1, 1, 1 };
+    double s = fmod((double)seed * 2654435761.0, 2147483647.0);
+    if (s <= 0)
+        s += 2147483646.0;
+    log->n = 0;
+    for (long i = 0; i < steps; i++) {
+        s = fmod(16807.0 * s, 2147483647.0);
+        const double r = s / 2147483647.0;
+        pirr_action_t a = PIRR_ACTION_NONE;
+        if (r < 0.10)
+            a = PIRR_ACTION_WAIT;
+        else if (r < 0.12)
+            a = PIRR_ACTION_REST;
+        else if (r < 0.13)
+            a = PIRR_ACTION_SLEEP;
+        else if (r < 0.18)
+            a = PIRR_ACTION_PLACE;
+        else if (r < 0.19)
+            a = PIRR_ACTION_CLEAN;
+        else {
+            s = fmod(16807.0 * s, 2147483647.0);
+            const int d = (int)((s / 2147483647.0) * 8.0);
+            a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .arg = 0,
+                                 .dx = ddx[d], .dy = ddy[d] };
+        }
+        log->actions[log->n++] = a;
+    }
+    log->have_seed = 1;
+    log->seed = seed;
+    return 0;
+}
+
+int
+pirr_fuzz_print_policy_log(uint64_t seed, long steps, FILE *out) {
+    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
+    pirr_action_log_t log = { .actions = actions,
+                              .cap = PIRR_ACTION_LOG_CAP_MAX };
+    if (pirr_fuzz_gen_policy(seed, steps, &log))
+        return -1;
+    fprintf(out, "%s\n", PIRR_ACTION_LOG_MAGIC);
+    fprintf(out, "# seed %" PRIu64 "\n", seed);
+    char line[64];
+    for (size_t i = 0; i < log.n; i++) {
+        if (pirr_action_log_format(&log.actions[i], line, sizeof line) < 0)
+            return -1;
+        fprintf(out, "%s\n", line);
+    }
+    return 0;
+}
+
+/* Fold one applied step into the invariants of out. Mirrors the per-step
+ * checks of the pirr-cli run loop (and the summary lines the robustness
+ * driver greps: entities_inside_window also covers the per-step cost bound,
+ * clock_cost_sum the total). a must already be applied to sim. */
+static void
+check_applied(pirr_sim_t *sim, const pirr_action_t *a, uint64_t prev,
+              pirr_fuzz_run_t *out, uint64_t *cost_sum) {
+    const uint64_t d = sim->turn - prev;
+    const uint64_t nominal = pirr_action_cost(a);
+    if (d > nominal || (d != nominal && a->kind != PIRR_ACT_SLEEP))
+        out->entities_ok = 0;
+    *cost_sum += d;
+    if (!pirr_sim_entities_inside_window(sim))
+        out->entities_ok = 0;
+    if (!pirr_sim_needs_in_bounds(sim))
+        out->needs_ok = 0;
+}
+
+int
+pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
+              pirr_fuzz_run_t *out) {
+    const uint64_t clock0 = sim->turn;
+    uint64_t cost_sum = 0;
+    out->entities_ok = 1;
+    out->clock_ok = 1;
+    out->needs_ok = 1;
+    for (size_t i = 0; i < n; i++) {
+        const uint64_t prev = sim->turn;
+        pirr_sim_apply(sim, acts[i]);
+        check_applied(sim, &acts[i], prev, out, &cost_sum);
+    }
+    out->clock_ok = sim->turn == clock0 + cost_sum;
+    out->hash = pirr_sim_hash(sim);
+    out->water = 0;
+    const int nw = sim->world.tm.w * sim->world.tm.h;
+    for (int i = 0; i < nw; i++)
+        if (sim->world.tm.tiles[i].type == PIRR_TILE_WATER)
+            out->water++;
+    return 0;
+}
+
+static uint64_t
+fnv1a(const char *buf, size_t len) {
+    uint64_t h = 1469598103934665603ull;
+    for (size_t i = 0; i < len; i++) {
+        h ^= (uint8_t)buf[i];
+        h *= 1099511628211ull;
+    }
+    return h;
+}
+
+int
+pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
+                FILE *out) {
+    size_t cap = 1u << 16, len = 0;
+    char *buf = malloc(cap);
+    if (!buf)
+        return 2;
+    for (;;) {
+        if (len == cap) {
+            if (cap >= (64u << 20))   /* input cap: 64 MiB */
+                break;
+            cap *= 2;
+            char *nb = realloc(buf, cap);
+            if (!nb) {
+                free(buf);
+                return 2;
+            }
+            buf = nb;
+        }
+        const size_t r = fread(buf + len, 1, cap - len, in);
+        if (r == 0)
+            break;
+        len += r;
+    }
+
+    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
+    pirr_action_log_t log = { .actions = actions,
+                              .cap = PIRR_ACTION_LOG_CAP_MAX };
+    FILE *tf = tmpfile();
+    if (!tf) {
+        free(buf);
+        return 2;
+    }
+    if (len && fwrite(buf, 1, len, tf) != len) {
+        fclose(tf);
+        free(buf);
+        return 2;
+    }
+    rewind(tf);
+    const pirr_alog_err_t e = pirr_action_log_load(tf, &log);
+    fclose(tf);
+    if (e != PIRR_ALOG_OK) {
+        fprintf(stderr, "pirr-fuzz: stdin: action log error %d%s%s\n", e,
+                e == PIRR_ALOG_E_LINE ? ": " : "",
+                e == PIRR_ALOG_E_LINE ? log.err_line : "");
+        free(buf);
+        return 3;
+    }
+
+    uint64_t seed = seed_arg;
+    if (log.have_seed) {
+        if (seed_arg && seed_arg != log.seed) {
+            fprintf(stderr, "pirr-fuzz: --seed %" PRIu64 " conflicts with the"
+                    " log \"# seed %" PRIu64 "\"\n", seed_arg, log.seed);
+            free(buf);
+            return 2;
+        }
+        seed = log.seed;
+    } else if (!seed) {
+        seed = fnv1a(buf, len);   /* distinct world per distinct input */
+    }
+
+    if (dump_dir) {
+        char path[1024];
+        snprintf(path, sizeof path, "%s/in-%016" PRIx64 ".log", dump_dir,
+                 fnv1a(buf, len));
+        FILE *d = fopen(path, "w");
+        if (d) {
+            if (len)
+                (void)fwrite(buf, 1, len, d);
+            fclose(d);
+        } else {
+            fprintf(stderr, "pirr-fuzz: cannot dump input to %s\n", path);
+        }
+    }
+    free(buf);
+
+    pirr_replay_t j;
+    if (pirr_replay_open(&j, &log, seed)) {
+        fprintf(stderr, "pirr-fuzz: snapshot failure\n");
+        return 2;
+    }
+    pirr_fuzz_run_t run = { .entities_ok = 1, .clock_ok = 1, .needs_ok = 1 };
+    uint64_t cost_sum = 0;
+    const uint64_t clock0 = j.sim.turn;
+    while (j.pos < (long)j.n) {
+        const uint64_t prev = j.sim.turn;
+        const pirr_action_t *a = &j.acts[j.pos];
+        pirr_replay_step(&j);
+        check_applied(&j.sim, a, prev, &run, &cost_sum);
+    }
+    run.clock_ok = j.sim.turn == clock0 + cost_sum;
+    run.hash = pirr_replay_hash(&j);
+    pirr_replay_close(&j);
+    fprintf(out, "hash %016" PRIx64 "\n", run.hash);
+    if (!run.entities_ok || !run.clock_ok || !run.needs_ok)
+        fprintf(stderr, "pirr-fuzz: invariant violated (entities %d clock %d"
+                " needs %d)\n", run.entities_ok, run.clock_ok, run.needs_ok);
+    return 0;
+}
+
+/* --- robustness batch --------------------------------------------------- */
+
+typedef struct {
+    long seed;
+    int kind;        /* 0 crash, 1 unplayable, 2 invariant */
+    int rc;          /* crash: exit code / 128+signal */
+    int inv;         /* invariant: 0 entities, 1 clock, 2 needs */
+} fz_hit_t;
+
+/* Print the hits of one kind as a JSON array body on out (streamed, no
+ * intermediate buffer). */
+static void
+print_hits(FILE *out, const fz_hit_t *hits, long n, int kind) {
+    int first = 1;
+    for (long i = 0; i < n; i++) {
+        if (hits[i].kind != kind)
+            continue;
+        const char *detail;
+        char dbuf[64];
+        if (kind == 0) {
+            snprintf(dbuf, sizeof dbuf, "pirr-fuzz rc=%d", hits[i].rc);
+            detail = dbuf;
+        } else if (kind == 1) {
+            detail = "no water in spawn window";
+        } else {
+            detail = hits[i].inv == 0 ? "entities_inside_window false"
+                   : hits[i].inv == 1 ? "clock_cost_sum false"
+                   : "needs_in_bounds false";
+        }
+        fprintf(out, "%s{\"seed\": %ld, \"detail\": \"%s\"}",
+                first ? "" : ", ", hits[i].seed, detail);
+        first = 0;
+    }
+}
+
+int
+pirr_fuzz_robustness(long n, long steps, FILE *out) {
+    if (n < 1 || steps < 1)
+        return 2;
+    /* max 4 hits per seed: 3 invariant violations + 1 unplayable (a crash
+     * records 1 hit and skips the rest) */
+    fz_hit_t *hits = malloc((size_t)n * 4 * sizeof *hits);
+    const size_t seed_cap = (size_t)n * 12 + 16;
+    char *seeds_mem = malloc(3 * seed_cap);
+    if (!hits || !seeds_mem) {
+        free(hits);
+        free(seeds_mem);
+        return 2;
+    }
+    char *seeds_c = seeds_mem;
+    char *seeds_u = seeds_mem + seed_cap;
+    char *seeds_v = seeds_mem + 2 * seed_cap;
+    seeds_c[0] = seeds_u[0] = seeds_v[0] = '\0';
+    long nh = 0, nc = 0, nu = 0, nv = 0;
+
+    for (long i = 1; i <= n; i++) {
+        int fd[2];
+        if (pipe(fd)) {
+            free(hits);
+            free(seeds_mem);
+            return 2;
+        }
+        const pid_t pid = fork();
+        if (pid == 0) {
+            /* child: one seed, direct replay (no snapshot tmpfiles) */
+            close(fd[0]);
+            static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
+            static pirr_world_buffers_t wbuf;
+            pirr_action_log_t log = { .actions = actions,
+                                      .cap = PIRR_ACTION_LOG_CAP_MAX };
+            pirr_fuzz_gen_policy((uint64_t)i, steps, &log);
+            pirr_sim_t sim;
+            pirr_sim_init(&sim, (uint64_t)i, &wbuf);
+            pirr_fuzz_run_t run;
+            pirr_fuzz_run(&sim, log.actions, log.n, &run);
+            ssize_t w = write(fd[1], &run, sizeof run);
+            (void)w;
+            close(fd[1]);
+            _exit(0);
+        }
+        close(fd[1]);
+        pirr_fuzz_run_t run;
+        size_t got = 0;
+        while (got < sizeof run) {
+            const ssize_t r = read(fd[0], (char *)&run + got,
+                                   sizeof run - got);
+            if (r <= 0)
+                break;
+            got += (size_t)r;
+        }
+        close(fd[0]);
+        int status = 0;
+        waitpid(pid, &status, 0);
+        const int crashed = got != sizeof run || !WIFEXITED(status)
+                            || WEXITSTATUS(status) != 0;
+        const int rc = WIFEXITED(status) ? WEXITSTATUS(status)
+                                         : 128 + WTERMSIG(status);
+        if (crashed) {
+            hits[nh++] = (fz_hit_t){ .seed = i, .kind = 0, .rc = rc };
+            nc++;
+            size_t l = strlen(seeds_c);
+            snprintf(seeds_c + l, seed_cap - l, " %ld", i);
+        } else {
+            if (!run.entities_ok) {
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 0 };
+                nv++;
+                size_t l = strlen(seeds_v);
+                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
+            }
+            if (!run.clock_ok) {
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 1 };
+                nv++;
+                size_t l = strlen(seeds_v);
+                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
+            }
+            if (!run.needs_ok) {
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 2 };
+                nv++;
+                size_t l = strlen(seeds_v);
+                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
+            }
+            if (run.water == 0) {
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 1 };
+                nu++;
+                size_t l = strlen(seeds_u);
+                snprintf(seeds_u + l, seed_cap - l, " %ld", i);
+            }
+        }
+    }
+
+    fprintf(out, "{\n  \"format\": \"pirr-fuzz-robustness v1\",\n");
+    fprintf(out, "  \"seeds\": %ld, \"steps_per_seed\": %ld,\n", n, steps);
+    fprintf(out, "  \"policy\": \"park-miller lcg walk 8 directions (10%%"
+            " wait, 2%% rest, 1%% sleep, 5%% place, 1%% clean), action log v9"
+            " (repro: fuzz/fuzz_pirr log SEED)\",\n");
+    fprintf(out, "  \"summary\": {\"crashes\": %ld, \"unplayable\": %ld,"
+            " \"invariant_violations\": %ld, \"balance_anomalies\": 0},\n",
+            nc, nu, nv);
+    fprintf(out, "  \"crashes\": [");
+    print_hits(out, hits, nh, 0);
+    fprintf(out, "],\n  \"unplayable\": [");
+    print_hits(out, hits, nh, 1);
+    fprintf(out, "],\n  \"invariant_violations\": [");
+    print_hits(out, hits, nh, 2);
+    fprintf(out, "],\n  \"balance_anomalies\": []\n}\n");
+
+    if (nc)
+        fprintf(stderr, "pirr-fuzz robustness: crashes on seeds:%s\n", seeds_c);
+    if (nu)
+        fprintf(stderr, "pirr-fuzz robustness: unplayable (no water in spawn"
+                " window) on seeds:%s\n", seeds_u);
+    if (nv)
+        fprintf(stderr, "pirr-fuzz robustness: invariant_violations on"
+                " seeds:%s\n", seeds_v);
+    free(hits);
+    free(seeds_mem);
+    return nc ? 1 : 0;
+}
+
+/* --- oracle gate --------------------------------------------------------- */
+
+/* The first "\"seeds\": <num>" field of a report file, -1 when the file is
+ * unreadable or has none. */
+static long
+report_seeds(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f)
+        return -1;
+    char buf[512];
+    const size_t r = fread(buf, 1, sizeof buf - 1, f);
+    fclose(f);
+    buf[r] = '\0';
+    const char *p = strstr(buf, "\"seeds\": ");
+    return p ? strtol(p + 9, NULL, 10) : -1;
+}
+
+int
+pirr_fuzz_check_ref(FILE *rep, const char *ref, long n) {
+    if (!ref || report_seeds(ref) != n)
+        return 0;
+    FILE *rf = fopen(ref, "rb");
+    if (!rf)
+        return 0;
+    fflush(rep);
+    rewind(rep);
+    int c1, c2, diff = 0;
+    do {
+        c1 = fgetc(rep);
+        c2 = fgetc(rf);
+        if (c1 != c2) {
+            diff = 1;
+            break;
+        }
+    } while (c1 != EOF);
+    fclose(rf);
+    rewind(rep);
+    if (diff) {
+        fprintf(stderr, "pirr-fuzz: report differs from %s\n", ref);
+        return 1;
+    }
+    return 0;
+}
+
+/* --- credibility batch -------------------------------------------------- */
+
+/* Strip the hash + checkpoints fields of a pirr-report v5 (the tracked
+ * credibility report keeps no 16-hex hashes) and indent the rest by 4,
+ * exactly like the original sed pipeline of the credibility driver. */
+static void
+embed_report(FILE *rj, FILE *out) {
+    char line[512];
+    int in_cp = 0;
+    while (fgets(line, sizeof line, rj)) {
+        if (in_cp) {
+            if (strcmp(line, "  ],\n") == 0)
+                in_cp = 0;
+            continue;
+        }
+        if (strncmp(line, "  \"hash\":", 9) == 0)
+            continue;
+        if (strstr(line, "\"checkpoints\": [")) {
+            in_cp = 1;
+            continue;
+        }
+        fprintf(out, "    %s", line);
+    }
+}
+
+enum { FZ_NCOL = 26 };   /* csv metric columns (col 3..28 of the header) */
+
+static int
+cmp_dbl(const void *pa, const void *pb) {
+    const double a = *(const double *)pa, b = *(const double *)pb;
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+int
+pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
+    if (n < 1)
+        return 2;
+    const int W = PIRR_FUZZ_WINDOWS;
+
+    FILE *csv = tmpfile();
+    if (!csv)
+        return 2;
+
+    long *hv = malloc((size_t)n * sizeof *hv);
+    double *sum = calloc(FZ_NCOL, sizeof *sum);
+    double **vals = calloc(FZ_NCOL, sizeof *vals);
+    long *nval = calloc(FZ_NCOL, sizeof *nval);
+    long *capv = calloc(FZ_NCOL, sizeof *capv);
+    if (!hv || !sum || !vals || !nval || !capv)
+        return 2;
+    long nhv = 0;
+    char hv_seeds[8192] = "";
+
+    fprintf(out, "{\n  \"format\": \"%s\",\n  \"seeds\": %ld,\n"
+            "  \"windows\": %d,\n",
+            with_runs ? "pirr-fuzz-credibility v5" : "pirr-fuzz-credibility v6",
+            n, W);
+    if (with_runs)
+        fprintf(out, "  \"runs\": [\n");
+
+    for (long i = 1; i <= n; i++) {
+        static pirr_world_buffers_t wbuf;
+        static pirr_metrics_scratch_t scr;
+        pirr_sim_t sim;
+        pirr_sim_init(&sim, (uint64_t)i, &wbuf);
+        pirr_metrics_t met;
+        pirr_world_metrics(&sim.world, &met, &scr);
+        static uint64_t cp_h[2];
+        static long cp_s[2];
+        cp_s[0] = 0;
+        cp_h[0] = pirr_sim_hash(&sim);
+        cp_s[1] = 0;
+        cp_h[1] = cp_h[0];
+        pirr_report_t rep = { .sim = &sim, .seed = (uint64_t)i, .steps = 0,
+                              .hash = cp_h[0], .cp_hash = cp_h,
+                              .cp_step = cp_s, .n_cp = 2,
+                              .invariant_ok = 1, .clock_ok = 1, .needs_ok = 1,
+                              .met = &met, .scr = &scr };
+        rep.cred_ok = pirr_metrics_plausible(&sim.world, &met);
+        const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
+        const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
+        rep.in_largest = pi >= 0 && scr.labels[pi] == met.largest_label;
+
+        if (with_runs) {
+            FILE *rj = tmpfile();
+            if (!rj)
+                return 2;
+            pirr_replay_report_json(&rep, rj);
+            rewind(rj);
+            embed_report(rj, out);
+            fclose(rj);
+            if (i < n)
+                fprintf(out, ",\n");
+        }
+        if (!rep.cred_ok) {
+            hv[nhv++] = i;
+            size_t l = strlen(hv_seeds);
+            snprintf(hv_seeds + l, sizeof hv_seeds - l, " %ld", i);
+        }
+        /* one CSV block per seed into the shared survey file (the parser
+         * skips the repeated header lines, like the awk $1 == "seed") */
+        pirr_replay_report_csv(&rep, csv, W);
+    }
+    if (with_runs)
+        fprintf(out, "  ],\n");
+    fprintf(out, "  \"quantiles\": {\n");
+
+    /* quantiles over the CSV survey, same order statistics as the awk:
+     * sort each column, p5 = int(0.05*m)+1, med = int((m+1)/2),
+     * p95 = int(0.95*m)+1 (1-based), no libm */
+    rewind(csv);
+    char line[1024];
+    char names[FZ_NCOL][32];
+    long ns = 0;
+    int header_done = 0;
+    while (fgets(line, sizeof line, csv)) {
+        if (strncmp(line, "seed,", 5) == 0) {
+            if (!header_done) {
+                /* header: names of columns 3..28 */
+                char *p = line;
+                int col = 1;
+                while (*p) {
+                    char *comma = strchr(p, ',');
+                    if (!comma)
+                        comma = p + strlen(p);
+                    if (col >= 3 && col - 3 < FZ_NCOL) {
+                        size_t l = (size_t)(comma - p);
+                        if (l >= sizeof names[0])
+                            l = sizeof names[0] - 1;
+                        memcpy(names[col - 3], p, l);
+                        names[col - 3][l] = '\0';
+                        /* strip trailing \n on the last field */
+                        char *nl = strchr(names[col - 3], '\n');
+                        if (nl)
+                            *nl = '\0';
+                    }
+                    col++;
+                    if (*comma == '\0')
+                        break;
+                    p = comma + 1;
+                }
+                header_done = 1;
+            }
+            continue;
+        }
+        /* data line: seed,win,m1..m26 */
+        char *p = line;
+        int col = 1;
+        while (*p) {
+            char *comma = strchr(p, ',');
+            if (!comma)
+                comma = p + strlen(p);
+            if (col >= 3 && col - 3 < FZ_NCOL) {
+                const int c = col - 3;
+                char field[64];
+                size_t l = (size_t)(comma - p);
+                if (l >= sizeof field)
+                    l = sizeof field - 1;
+                memcpy(field, p, l);
+                field[l] = '\0';
+                const double v = strtod(field, NULL);
+                if (nval[c] == capv[c]) {
+                    capv[c] = capv[c] ? capv[c] * 2 : 1024;
+                    double *nv = realloc(vals[c], (size_t)capv[c] * sizeof *nv);
+                    if (!nv)
+                        return 2;
+                    vals[c] = nv;
+                }
+                vals[c][nval[c]++] = v;
+                sum[c] += v;
+            }
+            col++;
+            if (*comma == '\0')
+                break;
+            p = comma + 1;
+        }
+        ns++;
+    }
+    fclose(csv);
+
+    for (int c = 0; c < FZ_NCOL; c++) {
+        const long m = nval[c];
+        qsort(vals[c], (size_t)m, sizeof **vals, cmp_dbl);
+        const long p5 = (long)(0.05 * (double)m) + 1;
+        const long med = (long)(((double)m + 1.0) / 2.0);
+        const long p95 = (long)(0.95 * (double)m) + 1;
+        const int isint = strcmp(names[c], "n_patches") == 0
+                       || strcmp(names[c], "speckle_tiles") == 0
+                       || strcmp(names[c], "n_comp") == 0
+                       || strcmp(names[c], "largest") == 0;
+        if (strcmp(names[c], "center_in_largest") == 0)
+            fprintf(out, "    \"%s_rate\": %.6f", names[c], sum[c] / (double)ns);
+        else if (isint)
+            fprintf(out, "    \"%s\": {\"min\": %d, \"p5\": %d, \"med\": %d,"
+                    " \"p95\": %d, \"max\": %d}", names[c],
+                    (int)vals[c][0], (int)vals[c][p5 - 1], (int)vals[c][med - 1],
+                    (int)vals[c][p95 - 1], (int)vals[c][m - 1]);
+        else
+            fprintf(out, "    \"%s\": {\"min\": %.6f, \"p5\": %.6f, \"med\":"
+                    " %.6f, \"p95\": %.6f, \"max\": %.6f}", names[c],
+                    vals[c][0], vals[c][p5 - 1], vals[c][med - 1],
+                    vals[c][p95 - 1], vals[c][m - 1]);
+        if (c < FZ_NCOL - 1)
+            fprintf(out, ",");
+        fprintf(out, "\n");
+    }
+    char hvj[8192];
+    size_t l = 0;
+    hvj[0] = '\0';
+    for (long i = 0; i < nhv; i++)
+        l += (size_t)snprintf(hvj + l, sizeof hvj - l, "%s{\"seed\": %ld}",
+                              i ? ", " : "", hv[i]);
+    fprintf(out, "  },\n  \"hard_violations\": [%s]\n}\n", hvj);
+
+    if (nhv)
+        fprintf(stderr, "pirr-fuzz credibility: credibility_ok=false on"
+                " seeds:%s\n", hv_seeds);
+    for (int c = 0; c < FZ_NCOL; c++)
+        free(vals[c]);
+    free(vals);
+    free(nval);
+    free(capv);
+    free(sum);
+    free(hv);
+    return nhv ? 1 : 0;
+}

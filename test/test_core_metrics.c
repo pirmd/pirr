@@ -1,11 +1,133 @@
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pirr.h"
 
 #define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
+
+/* Distribution oracle over the spawn-window metrics of seeds 1..64,
+ * captured 2026-12-05 (mode record). Float columns compare within
+ * SURVEY_TOL, count columns exactly; center_in_largest is a rate over the
+ * seeds (float). Re-record with `test_core_metrics record` on an
+ * intentional worldgen change, paste the printed table, review the diff.
+ * Pattern after rlk test_tilemap_gen.c SURVEY_Q. */
+#define SURVEY_SEEDS 64
+#define SURVEY_TOL   1e-3
+enum { SURVEY_NCOLS = 13 };   /* per-window metric columns + cil rate */
+typedef struct { float q[5]; } quant_t;   /* min p5 med p95 max */
+
+static const char *const SURVEY_NAME[SURVEY_NCOLS] = {
+    "water_frac", "land_frac", "entropy", "edge_frac", "pair_entropy",
+    "n_patches", "speckle_tiles", "moran_alt", "moran_hum", "moran_tmp",
+    "moran_fert", "n_comp", "largest",
+};
+static const int SURVEY_IS_INT[SURVEY_NCOLS] = {
+    0, 0, 0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 1,
+};
+
+static const quant_t SURVEY_Q[SURVEY_NCOLS] = {
+    /*       min       p5       med       p95       max     metric */
+    { 0.145725f, 0.175456f, 0.230252f, 0.310438f, 0.353733f },  /* water_frac */
+    { 0.646267f, 0.689562f, 0.765191f, 0.824544f, 0.854275f },  /* land_frac */
+    { 1.780876f, 1.851167f, 1.920967f, 1.987163f, 2.027709f },  /* entropy */
+    { 0.155592f, 0.164912f, 0.180482f, 0.195450f, 0.206250f },  /* edge_frac */
+    { 2.561397f, 2.632236f, 2.755110f, 2.869185f, 2.912908f },  /* pair_entropy */
+    { 238.000000f, 260.000000f, 292.000000f, 336.000000f, 340.000000f },  /* n_patches */
+    { 410.000000f, 449.000000f, 514.000000f, 613.000000f, 652.000000f },  /* speckle_tiles */
+    { 0.959896f, 0.962655f, 0.969988f, 0.974852f, 0.980510f },  /* moran_alt */
+    { 0.931442f, 0.942223f, 0.949195f, 0.955031f, 0.957832f },  /* moran_hum */
+    { 0.954077f, 0.954722f, 0.959063f, 0.962302f, 0.963802f },  /* moran_tmp */
+    { 0.934414f, 0.941205f, 0.951065f, 0.959255f, 0.961853f },  /* moran_fert */
+    { 2.000000f, 3.000000f, 7.000000f, 15.000000f, 17.000000f },  /* n_comp */
+    { 4547.000000f, 5791.000000f, 6977.000000f, 7573.000000f, 7872.000000f },  /* largest */
+};
+static const float SURVEY_CIL = 0.968750f;   /* center_in_largest rate */
+
+static int
+cmp_flt(const void *pa, const void *pb) {
+    const float a = *(const float *)pa, b = *(const float *)pb;
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/* Fills q[c] with the quantiles of column c over seeds 1..nseeds (spawn
+ * window) and cil with the center_in_largest rate. Same order statistics
+ * as the fuzz survey: p5 = int(0.05*m)+1, med = int((m+1)/2),
+ * p95 = int(0.95*m)+1 (1-based). */
+static void
+survey_compute(int nseeds, quant_t *q, float *cil) {
+    static pirr_world_buffers_t buf;
+    static pirr_metrics_scratch_t scr;
+    static float v[SURVEY_NCOLS][SURVEY_SEEDS];
+    int cil_n = 0;
+    for (int s = 1; s <= nseeds; s++) {
+        pirr_world_t w;
+        pirr_world_init(&w, (uint64_t)s, &buf);
+        int sx, sy;
+        assert(pirr_world_spawn(&w, &sx, &sy) == 1);
+        pirr_world_sync(&w, sx, sy, 0);
+        pirr_metrics_t m;
+        pirr_world_metrics(&w, &m, &scr);
+        const float col[SURVEY_NCOLS] = {
+            m.water_frac, m.land_frac, m.entropy, m.edge_frac,
+            m.pair_entropy, (float)m.n_patches, (float)m.speckle_tiles,
+            m.alt.moran, m.hum.moran, m.temp.moran, m.fert.moran,
+            (float)m.n_components, (float)m.largest_component,
+        };
+        for (int c = 0; c < SURVEY_NCOLS; c++)
+            v[c][s - 1] = col[c];
+        const int pi = rlk_tilemap_index(&w.tm, sx, sy);
+        assert(pi >= 0);
+        if (scr.labels[pi] == m.largest_label)
+            cil_n++;
+    }
+    for (int c = 0; c < SURVEY_NCOLS; c++) {
+        qsort(v[c], (size_t)nseeds, sizeof **v, cmp_flt);
+        const int mm = nseeds;
+        const int p5 = (int)(0.05 * mm) + 1;
+        const int med = (int)(((double)mm + 1.0) / 2.0);
+        const int p95 = (int)(0.95 * mm) + 1;
+        q[c].q[0] = v[c][0];
+        q[c].q[1] = v[c][p5 - 1];
+        q[c].q[2] = v[c][med - 1];
+        q[c].q[3] = v[c][p95 - 1];
+        q[c].q[4] = v[c][mm - 1];
+    }
+    /* cil rate quantiles are degenerate (the rate is one number); store
+     * the rate in every slot like rlk's hamming, compared as one float */
+    const float rate = (float)cil_n / (float)nseeds;
+    *cil = rate;
+}
+
+static void
+survey_print(const quant_t *q, float cil) {
+    printf("static const quant_t SURVEY_Q[SURVEY_NCOLS] = {\n");
+    printf("    /*       min       p5       med       p95       max     metric */\n");
+    for (int c = 0; c < SURVEY_NCOLS; c++)
+        printf("    { %.6ff, %.6ff, %.6ff, %.6ff, %.6ff },  /* %s */\n",
+               (double)q[c].q[0], (double)q[c].q[1], (double)q[c].q[2],
+               (double)q[c].q[3], (double)q[c].q[4], SURVEY_NAME[c]);
+    printf("};\n");
+    printf("static const float SURVEY_CIL = %.6ff;\n", (double)cil);
+}
+
+static void
+check_survey(void) {
+    quant_t q[SURVEY_NCOLS];
+    float cil;
+    survey_compute(SURVEY_SEEDS, q, &cil);
+    for (int c = 0; c < SURVEY_NCOLS; c++)
+        for (int k = 0; k < 5; k++)
+            if (SURVEY_IS_INT[c])
+                assert((int)q[c].q[k] == (int)SURVEY_Q[c].q[k]);
+            else
+                assert(fabsf(q[c].q[k] - SURVEY_Q[c].q[k]) <= SURVEY_TOL);
+    assert(fabsf(cil - SURVEY_CIL) <= SURVEY_TOL);
+    printf("ok: survey quantiles over seeds 1..%d (cil rate %.6f)\n",
+           SURVEY_SEEDS, (double)cil);
+}
 
 /* Same seed -> identical metrics (field-wise: bit-identical floats). */
 static void
@@ -40,10 +162,9 @@ test_metrics_deterministic(void) {
     }
 }
 
-/* Structural invariants over the spawn window of seeds 1..64. Observed
- * there: entropy [1.78,2.03], water_frac [0.15,0.35], moran [0.93,0.98],
- * components [2,17], largest [4547,7872]; not checked here -- the
- * distribution gate is the quantiles section of fuzz/credibility.json. */
+/* Structural invariants over the spawn window of seeds 1..64. The observed
+ * distribution ranges (entropy, water_frac, moran, components, largest)
+ * are gated by the survey table below (SURVEY_Q), not here. */
 static void
 test_metrics_sane_ranges(void) {
     static pirr_world_buffers_t buf;
@@ -170,10 +291,19 @@ test_metrics_plausible_gate(void) {
 }
 
 int
-main(void) {
+main(int argc, char **argv) {
+    if (argc > 1 && strcmp(argv[1], "record") == 0) {
+        /* print the oracle tables to paste (make test never writes them) */
+        quant_t q[SURVEY_NCOLS];
+        float cil;
+        survey_compute(SURVEY_SEEDS, q, &cil);
+        survey_print(q, cil);
+        return 0;
+    }
     test_metrics_deterministic();
     test_metrics_sane_ranges();
     test_metrics_three_ambiances();
     test_metrics_plausible_gate();
+    check_survey();
     return 0;
 }

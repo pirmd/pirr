@@ -1,0 +1,130 @@
+pirr-action-log v9
+# seed 1
+move SE
+move SW
+move W
+move S
+move NE
+move SE
+move NE
+move SE
+wait
+move NW
+move S
+move E
+move SW
+move SE
+move W
+place
+move NE
+move NE
+move SE
+move SW
+move W
+move NW
+move E
+move N
+move N
+place
+move N
+move SE
+move NW
+move SE
+rest
+move SW
+move N
+move SW
+move NW
+move SE
+wait
+move E
+wait
+move N
+rest
+move SE
+move N
+clean
+move E
+move S
+move NE
+move E
+move E
+move SE
+wait
+move S
+move SE
+move NE
+move S
+place
+move W
+move SE
+move NW
+move E
+move S
+move E
+place
+move S
+move N
+place
+move SW
+wait
+move W
+place
+move NW
+move S
+move S
+move W
+move S
+move SW
+move N
+move S
+move NW
+move W
+move S
+move NE
+move S
+move NE
+wait
+sleep
+move N
+move SW
+move NW
+move SE
+clean
+move E
+move E
+move S
+wait
+move SE
+move SW
+move SW
+move E
+wait
+move NE
+move E
+move W
+move NW
+move NW
+move SW
+wait
+move W
+place
+move NW
+move W
+wait
+move NE
+move SE
+move NE
+move SE
+move S
+move E
+move W
+move S
+move W
+move SW
+move NW
+move S
+move N
+move N
+move E
+rest

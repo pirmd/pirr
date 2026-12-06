@@ -3,27 +3,27 @@
 
 PIRR_ROOT ?= ${.CURDIR}
 
-# Component locations, relative to the repo root. External deps are
-# overridable (?=); the core lib path is derived (=), fixed by the layout.
+# External deps overridable
 RLK_DIR ?= $(PIRR_ROOT)/../rlk
 PXL_DIR ?= $(PIRR_ROOT)/../pxl
+
+# Core/replay paths fixed by the repo layout
 CORE_DIR = $(PIRR_ROOT)/src/core
 CORE_LIB = $(CORE_DIR)/libpirr-core.a
 REPLAY_DIR = $(PIRR_ROOT)/src/replay
 REPLAY_LIB = $(REPLAY_DIR)/libpirr-replay.a
 
-# Lint flags for every module
 CFLAGS_LINT ?= -Wall -Wextra -Wpedantic -Wshadow -Wvla -Wwrite-strings \
 	-Wold-style-definition -Wconversion
-# Developer-local extras lint flags
 CFLAGS_LINT += $(CFLAGS_LINT_LOCAL)
 
-# Sanitizer flags, appended to CFLAGS.
+# Appended to CFLAGS in each module.
 CFLAGS_SAN ?=
 
-# Compiler and default flags
-CC     ?= cc
-CFLAGS ?= -O0 -g
+CC ?= cc
 
-# Mandatory flags
+# DBG is bmake's sys.mk convention (CFLAGS?= ${DBG}); a command-line DBG/CFLAGS
+# still wins. No -DNDEBUG: asserts stay live.
+DBG = -O2 -g
+
 CFLAGS += -std=c99 -Wall -Wextra

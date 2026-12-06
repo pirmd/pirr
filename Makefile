@@ -17,12 +17,14 @@ lint:
 	$(MAKE) -C src/replay lint
 	$(MAKE) -C src/cli lint
 	$(MAKE) -C src/app lint
-	$(MAKE) -C test lint
 	$(MAKE) -C fuzz lint
+	$(MAKE) -C test lint
 
 test: all
 	$(MAKE) -C test
 
+# Oracle gate. Smoke without the byte-compare: bmake -C fuzz fuzz
+# FUZZ_ROB_N=100 FUZZ_CRED_N=16
 fuzz: all
 	$(MAKE) -C fuzz fuzz
 

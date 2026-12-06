@@ -44,11 +44,12 @@ Play:
   repeated on the message line
 
 Binaries (built at the repo root):
-  pirr      the game (pxl window, keyboard input, turn-by-turn)
-  pirr-cli  CLI over the core simulation (log replay, report + state hash)
+  pirr       the game (pxl window, keyboard input, turn-by-turn)
+  pirr-cli   CLI over the core simulation (log replay, report + state hash)
+  pirr-fuzz  mass fuzz frontend (batch JSON reports, stdin mode for AFL)
 
 Build & dev:
-  make              # pirr + pirr-cli binaries at the repo root
+  make              # pirr + pirr-cli + pirr-fuzz binaries at the repo root
   make test         # unit tests + golden replays (test/golden/ hashes
                     # must reproduce)
   make check        # full gate, slow: lint + test + fuzz + deps stamp
