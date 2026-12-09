@@ -5,7 +5,6 @@
 #include <string.h>
 
 #include "rlk.h"
-#include "io_util.h"
 #include "world.h"
 
 enum { F_ALT = 0, F_HUM = 1, F_TMP = 2, PIRR_N_FIELDS };
@@ -334,7 +333,7 @@ pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile) {
 /* pirr save section, appended after the rlk section: magic, version,
  * record count, then per stored record (cx, cy, summary field by field,
  * last_visit from the rlk record header). Little-endian via rlk
- * serialize.h (io_util.h), portable across machines. */
+ * serialize.h, portable across machines. */
 #define PSAVE_MAGIC   0x5053554Du   /* "PSUM" */
 #define PSAVE_VERSION 4u
 
@@ -348,9 +347,9 @@ pirr_world_save(const pirr_world_t *w, FILE *f) {
     for (int i = 0; i < w->chunks.cap; i++)
         if (rlk_world_chunks_rec_at(&w->chunks, i)->used)
             n++;
-    if (!pirr_write_u32(f, PSAVE_MAGIC) ||
-        !pirr_write_u32(f, PSAVE_VERSION) ||
-        !pirr_write_u32(f, n))
+    if (!rlk_serialize_write_u32(f, PSAVE_MAGIC) ||
+        !rlk_serialize_write_u32(f, PSAVE_VERSION) ||
+        !rlk_serialize_write_u32(f, n))
         return RLK_E_INVALID;
     for (int i = 0; i < w->chunks.cap; i++) {
         const rlk_world_rec_t *r = rlk_world_chunks_rec_at(&w->chunks, i);
@@ -358,18 +357,18 @@ pirr_world_save(const pirr_world_t *w, FILE *f) {
             continue;
         const pirr_chunk_summary_t *s = (const pirr_chunk_summary_t *)
             rlk_world_chunks_payload_at(&w->chunks, i);
-        if (!pirr_write_i32(f, r->cx) || !pirr_write_i32(f, r->cy))
+        if (!rlk_serialize_write_i32(f, r->cx) || !rlk_serialize_write_i32(f, r->cy))
             return RLK_E_INVALID;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            if (!pirr_write_u16(f, s->tiles[t]))
+            if (!rlk_serialize_write_u16(f, s->tiles[t]))
                 return RLK_E_INVALID;
-        if (!pirr_write_float(f, s->alt_min) ||
-            !pirr_write_float(f, s->alt_max) ||
-            !pirr_write_float(f, s->alt_mean) ||
-            !pirr_write_float(f, s->hum_min) ||
-            !pirr_write_float(f, s->hum_max) ||
-            !pirr_write_float(f, s->hum_mean) ||
-            !pirr_write_u64(f, r->last_visit))
+        if (!rlk_serialize_write_float(f, s->alt_min) ||
+            !rlk_serialize_write_float(f, s->alt_max) ||
+            !rlk_serialize_write_float(f, s->alt_mean) ||
+            !rlk_serialize_write_float(f, s->hum_min) ||
+            !rlk_serialize_write_float(f, s->hum_max) ||
+            !rlk_serialize_write_float(f, s->hum_mean) ||
+            !rlk_serialize_write_u64(f, r->last_visit))
             return RLK_E_INVALID;
     }
     return RLK_OK;
@@ -394,26 +393,26 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
         }
     }
     uint32_t magic, version, n;
-    if (!pirr_read_u32(f, &magic) || magic != PSAVE_MAGIC ||
-        !pirr_read_u32(f, &version) || version != PSAVE_VERSION ||
-        !pirr_read_u32(f, &n) || n > (uint32_t)w->chunks.cap)
+    if (!rlk_serialize_read_u32(f, &magic) || magic != PSAVE_MAGIC ||
+        !rlk_serialize_read_u32(f, &version) || version != PSAVE_VERSION ||
+        !rlk_serialize_read_u32(f, &n) || n > (uint32_t)w->chunks.cap)
         return RLK_E_INVALID;
     for (uint32_t i = 0; i < n; i++) {
         int32_t cx, cy;
         pirr_chunk_summary_t s;
         uint64_t lv;
-        if (!pirr_read_i32(f, &cx) || !pirr_read_i32(f, &cy))
+        if (!rlk_serialize_read_i32(f, &cx) || !rlk_serialize_read_i32(f, &cy))
             return RLK_E_INVALID;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            if (!pirr_read_u16(f, &s.tiles[t]))
+            if (!rlk_serialize_read_u16(f, &s.tiles[t]))
                 return RLK_E_INVALID;
-        if (!pirr_read_float(f, &s.alt_min) ||
-            !pirr_read_float(f, &s.alt_max) ||
-            !pirr_read_float(f, &s.alt_mean) ||
-            !pirr_read_float(f, &s.hum_min) ||
-            !pirr_read_float(f, &s.hum_max) ||
-            !pirr_read_float(f, &s.hum_mean) ||
-            !pirr_read_u64(f, &lv))
+        if (!rlk_serialize_read_float(f, &s.alt_min) ||
+            !rlk_serialize_read_float(f, &s.alt_max) ||
+            !rlk_serialize_read_float(f, &s.alt_mean) ||
+            !rlk_serialize_read_float(f, &s.hum_min) ||
+            !rlk_serialize_read_float(f, &s.hum_max) ||
+            !rlk_serialize_read_float(f, &s.hum_mean) ||
+            !rlk_serialize_read_u64(f, &lv))
             return RLK_E_INVALID;
         /* visit with the stored clock, then overwrite the payload */
         pirr_chunk_summary_t *p =

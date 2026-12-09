@@ -6,7 +6,6 @@ LIB = libpirr-core.a
 
 SRC = action.c action_log.c world.c metrics.c sim.c entity.c
 HDR = pirr.h action.h action_log.h world.h metrics.h sim.h entity.h
-IHDR = io_util.h
 
 -include $(PIRR_ROOT)/config.mk
 .include "$(PIRR_ROOT)/Makefile.inc"
@@ -20,14 +19,14 @@ all: $(LIB)
 
 OBJ = ${SRC:.c=.o}
 
-$(OBJ): $(HDR) $(IHDR) $(RLK_DIR)/librlk.a
+$(OBJ): $(HDR) $(RLK_DIR)/librlk.a
 
 $(LIB): $(OBJ)
 	rm -f $@
 	ar rcs $@ $(OBJ)
 
 lint:
-	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR) $(IHDR)
+	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR)
 
 .PHONY: FORCE
 FORCE:
