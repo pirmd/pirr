@@ -9,15 +9,16 @@ static void
 usage(const char *prog, FILE *out) {
     fprintf(out,
             "usage: %s stdin [--seed N]\n"
+            "       %s stdin-raw\n"
             "       %s save-stdin\n"
             "       %s log SEED [STEPS]\n"
             "       %s robustness [N] [STEPS] [--ref ORACLE.json]\n"
             "       %s credibility [N] [--runs] [--ref ORACLE.json]\n"
-            "env:   PIRR_FUZZ_DUMP=dir (stdin: dump the raw input first)\n"
+            "env:   PIRR_FUZZ_DUMP=dir (stdin modes: dump the input first)\n"
             "exit:  0 ok, 1 crashes/hard violations/--ref drift, 2 usage,\n"
             "       3 log/save error, 4 invariant violated (stdin modes;\n"
             "       set AFL_CRASH_EXITCODE=4 for afl-fuzz)\n",
-            prog, prog, prog, prog, prog);
+            prog, prog, prog, prog, prog, prog);
 }
 
 static int
@@ -80,6 +81,13 @@ main(int argc, char **argv) {
             }
         }
         return pirr_fuzz_stdin(stdin, seed, getenv("PIRR_FUZZ_DUMP"), stdout);
+    }
+    if (strcmp(cmd, "stdin-raw") == 0) {
+        if (argc != 2) {
+            usage(prog, stderr);
+            return 2;
+        }
+        return pirr_fuzz_stdin_raw(stdin, getenv("PIRR_FUZZ_DUMP"), stdout);
     }
     if (strcmp(cmd, "save-stdin") == 0) {
         if (argc != 2) {

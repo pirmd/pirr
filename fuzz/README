@@ -21,12 +21,30 @@ tracked one (rc=1 on any diff; silently skipped when the oracle's
 "seeds" field != N), and `make fuzz` discards the report (>/dev/null).
 
 Single-case / AFL modes: `fuzz_pirr stdin [--seed N]` reads one v9 action
-log from stdin and replays it; `fuzz_pirr save-stdin` reads a raw pirr
-save (pirr_sim_save format) and loads it. Both: crash = signal, bad
-input = exit 3, invariant violation = exit 4 (set AFL_CRASH_EXITCODE=4);
-env PIRR_FUZZ_DUMP=dir saves the raw input before the run for repro.
-Seed corpus for AFL/zzuf lives in in/ (a policy log, a golden replay, and
-nm-*.txt near-miss inputs; *.log is gitignored globally, hence .txt):
+log from stdin and replays it; `fuzz_pirr stdin-raw` feeds raw words
+straight to the sim; `fuzz_pirr save-stdin` reads a raw pirr save
+(pirr_sim_save format) and loads it. Common contract: crash = signal,
+bad input = exit 3 (never returned by stdin-raw: every input decodes),
+invariant violation = exit 4 (set AFL_CRASH_EXITCODE=4); env
+PIRR_FUZZ_DUMP=dir saves the raw input before the run for repro
+(.log for stdin, .bin for the two raw modes).
+
+stdin-raw byte layout (little-endian u32 words): word 0 is the seed,
+every later word is one action -- kind = 1 + word % PIRR_ACT_CLEAN (the
+last kind of the enum, so NONE is excluded), MOVE takes bytes 1-2 as
+signed dx/dy, EAT byte 1 as the inventory index; a trailing partial
+word is zero-padded and the action stream ends with the input. No
+parser on the path, so every mutation cycle explores sim_apply, and
+every mutation cycle explores sim_apply, and dx/dy/arg reach values
+the v9 text format cannot encode (it only has the 8 compass moves).
+Any input is valid, even empty (it replays the initial state), so the
+seed corpus below works as-is:
+    afl-fuzz -i in -o out -- ./fuzz_pirr stdin-raw
+    zzuf -r 0.1 -s 0:200000 ./fuzz_pirr stdin-raw < in/policy-1.txt
+
+Seed corpus for AFL/zzuf lives in in/ (a policy log, a golden replay,
+and nm-*.txt near-miss inputs; *.log is gitignored globally, hence
+.txt):
     afl-fuzz -i in -o out -x in/pirr.dict -- ./fuzz_pirr stdin
     afl-fuzz -i saves -o out -- ./fuzz_pirr save-stdin  # saves/ = seeds made
     zzuf -r 0.1 -s 0:200000 ./fuzz_pirr stdin < in/policy-1.txt

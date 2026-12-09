@@ -3,9 +3,11 @@
  * The robustness batch emits the tracked oracle report byte-for-byte
  * (deterministic policy logs over seeds 1..N, one forked child per seed so a
  * crashing seed is recorded instead of aborting the run; the credibility
- * batch lives in credibility.c), and one stdin mode replays a single v9
- * action log read from stdin, and save-stdin mode loads a raw pirr save
- * from stdin, both for AFL/zzuf
+ * batch lives in credibility.c), and three single-case stdin modes for
+ * AFL/zzuf: stdin replays a v9 action log (parser on the path), stdin-raw
+ * feeds raw u32 words straight to the sim (no parser, so mutation cycles
+ * explore sim_apply, not the parser), and save-stdin loads a raw pirr
+ * save
  * (crash = signal, parse/load error = exit 3, invariant violation =
  * exit 4 so AFL records it with AFL_CRASH_EXITCODE=4; the raw input is
  * optionally dumped under PIRR_FUZZ_DUMP for repro).
@@ -157,6 +159,65 @@ read_all(FILE *in, size_t *len_out) {
     return buf;
 }
 
+/* Save the raw input as <dump_dir>/in-<fnv1a>.<ext> (the crash repro). */
+static void
+dump_input(const char *buf, size_t len, const char *dump_dir,
+           const char *ext) {
+    if (!dump_dir)
+        return;
+    char path[1024];
+    snprintf(path, sizeof path, "%s/in-%016" PRIx64 ".%s", dump_dir,
+             fnv1a(buf, len), ext);
+    FILE *d = fopen(path, "w");
+    if (d) {
+        if (len)
+            (void)fwrite(buf, 1, len, d);
+        fclose(d);
+    } else {
+        fprintf(stderr, "pirr-fuzz: cannot dump input to %s\n", path);
+    }
+}
+
+/* Shared by the stdin modes: linear replay of log on the replay engine
+ * (no snapshots: neither mode seeks), checking the invariants at every
+ * step; prints the final hash line on out. Returns 0 ok, 2 replay init
+ * failure, 4 invariant violated (AFL_CRASH_EXITCODE: a violation is a
+ * finding). */
+static int
+replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
+    pirr_replay_t j;
+    if (pirr_replay_open(&j, log, seed, 0)) {
+        fprintf(stderr, "pirr-fuzz: replay init failure\n");
+        return 2;
+    }
+    pirr_sim_step_check_t step = { 1, 1, 1, 1 };
+    uint64_t cost_sum = 0;
+    const uint64_t clock0 = j.sim.turn;
+    while (j.pos < (long)j.n) {
+        const uint64_t prev = j.sim.turn;
+        const pirr_action_t *a = &j.acts[j.pos];
+        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
+        for (int ei = 0; ei < j.sim.ents.n; ei++)
+            memcpy(prev_needs[ei], j.sim.ents.ents[ei].needs.v,
+                   sizeof prev_needs[ei]);
+        pirr_replay_step(&j);
+        pirr_sim_check_step(&j.sim, a, prev, &prev_needs[0][0], &cost_sum,
+                            &step);
+    }
+    const int clock_ok = j.sim.turn == clock0 + cost_sum;
+    const uint64_t hash = pirr_replay_hash(&j);
+    pirr_replay_close(&j);
+    fprintf(out, "hash %016" PRIx64 "\n", hash);
+    if (!step.entities_ok || !step.cost_ok || !clock_ok || !step.needs_ok
+        || !step.needs_mono_ok) {
+        fprintf(stderr, "pirr-fuzz: invariant violated (entities %d cost %d"
+                " clock %d needs %d mono %d)\n", step.entities_ok,
+                step.cost_ok, clock_ok, step.needs_ok, step.needs_mono_ok);
+        return 4;
+    }
+    return 0;
+}
+
 int
 pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
                 FILE *out) {
@@ -197,54 +258,69 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
         seed = fnv1a(buf, len);   /* distinct world per distinct input */
     }
 
-    if (dump_dir) {
-        char path[1024];
-        snprintf(path, sizeof path, "%s/in-%016" PRIx64 ".log", dump_dir,
-                 fnv1a(buf, len));
-        FILE *d = fopen(path, "w");
-        if (d) {
-            if (len)
-                (void)fwrite(buf, 1, len, d);
-            fclose(d);
-        } else {
-            fprintf(stderr, "pirr-fuzz: cannot dump input to %s\n", path);
-        }
-    }
+    dump_input(buf, len, dump_dir, "log");
     free(buf);
+    return replay_check(&log, seed, out);
+}
 
-    pirr_replay_t j;
-    /* stdin mode never seeks: skip the snapshots (one save + fd per 64
-     * steps) -- pure linear replay */
-    if (pirr_replay_open(&j, &log, seed, 0)) {
-        fprintf(stderr, "pirr-fuzz: replay init failure\n");
+/* Low byte of v as int8: narrowing an out-of-range value to a signed type
+ * is implementation-defined in C99, so fold the upper half through
+ * int16 first. */
+static int8_t
+u8_to_i8(uint32_t v) {
+    int16_t s = (int16_t)(v & 0xffu);
+    return (int8_t)(s < 0x80 ? s : s - 0x100);
+}
+
+/* u32 at byte pos of buf, little-endian, zero-padded past the end of
+ * len (a trailing partial word reads as its bytes plus zeros). */
+static uint32_t
+word_at(const char *buf, size_t len, size_t pos) {
+    uint32_t w = 0;
+    for (size_t i = 0; i < 4; i++)
+        if (pos + i < len)
+            w |= (uint32_t)(uint8_t)buf[pos + i] << (8 * i);
+    return w;
+}
+
+/* One word = one action: kind 1..PIRR_ACT_CLEAN (NONE excluded, so every
+ * word decodes to a playable kind, the zero-padded tail included). MOVE
+ * takes bytes 1-2 as signed dx/dy, EAT byte 1 as the inventory index;
+ * the other kinds ignore the high bytes. */
+static pirr_action_t
+raw_action(uint32_t w) {
+    pirr_action_t a = PIRR_ACTION_NONE;
+    a.kind = (uint8_t)(1u + w % (uint32_t)PIRR_ACT_CLEAN);
+    if (a.kind == PIRR_ACT_MOVE) {
+        a.dx = u8_to_i8(w >> 8);
+        a.dy = u8_to_i8(w >> 16);
+    } else if (a.kind == PIRR_ACT_EAT) {
+        a.arg = (uint8_t)(w >> 8);
+    }
+    return a;
+}
+
+int
+pirr_fuzz_stdin_raw(FILE *in, const char *dump_dir, FILE *out) {
+    size_t len = 0;
+    char *buf = read_all(in, &len);
+    if (!buf)
         return 2;
-    }
-    pirr_sim_step_check_t step = { 1, 1, 1, 1 };
-    uint64_t cost_sum = 0;
-    const uint64_t clock0 = j.sim.turn;
-    while (j.pos < (long)j.n) {
-        const uint64_t prev = j.sim.turn;
-        const pirr_action_t *a = &j.acts[j.pos];
-        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
-        for (int ei = 0; ei < j.sim.ents.n; ei++)
-            memcpy(prev_needs[ei], j.sim.ents.ents[ei].needs.v,
-                   sizeof prev_needs[ei]);
-        pirr_replay_step(&j);
-        pirr_sim_check_step(&j.sim, a, prev, &prev_needs[0][0], &cost_sum,
-                            &step);
-    }
-    const int clock_ok = j.sim.turn == clock0 + cost_sum;
-    const uint64_t hash = pirr_replay_hash(&j);
-    pirr_replay_close(&j);
-    fprintf(out, "hash %016" PRIx64 "\n", hash);
-    if (!step.entities_ok || !step.cost_ok || !clock_ok || !step.needs_ok
-        || !step.needs_mono_ok) {
-        fprintf(stderr, "pirr-fuzz: invariant violated (entities %d cost %d"
-                " clock %d needs %d mono %d)\n", step.entities_ok,
-                step.cost_ok, clock_ok, step.needs_ok, step.needs_mono_ok);
-        return 4;   /* AFL_CRASH_EXITCODE: a violation is a finding */
-    }
-    return 0;
+    const uint64_t seed = word_at(buf, len, 0);
+    size_t n = 0;
+    if (len > 4)
+        n = (len - 4 + 3) / 4;
+    if (n > PIRR_ACTION_LOG_CAP_MAX)
+        n = PIRR_ACTION_LOG_CAP_MAX;   /* longer inputs replay the head */
+    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
+    for (size_t i = 0; i < n; i++)
+        actions[i] = raw_action(word_at(buf, len, 4 + 4 * i));
+    dump_input(buf, len, dump_dir, "bin");
+    free(buf);
+    pirr_action_log_t log = { .actions = actions,
+                              .cap = PIRR_ACTION_LOG_CAP_MAX,
+                              .n = n, .have_seed = 1, .seed = seed };
+    return replay_check(&log, seed, out);
 }
 
 int

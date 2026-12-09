@@ -1,7 +1,8 @@
 /* test_fuzz - pirr-fuzz engine: the deterministic policy log (recorded
  * byte-vector + print/load round-trip), the direct-vs-replay-engine hash
  * agreement with per-step invariants, the stdin mode (valid + garbage),
- * and the batch reports on small N over tmpfiles. */
+ * the stdin-raw mode (all kinds, zero-padded tail, dump), and the batch
+ * reports on small N over tmpfiles. */
 
 #define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, mkdtemp, unlink */
 
@@ -272,6 +273,96 @@ check_stdin_cases(void) {
            " seed rc 0, --seed conflict rc 2, dump written)\n");
 }
 
+/* Feed bytes to the stdin-raw mode; returns its exit code, and stores
+ * the printed hash line (when any) in hash_out. */
+static int
+stdin_raw_rc(const void *bytes, size_t len, const char *dump,
+             char *hash_out) {
+    FILE *f = tmpfile();
+    assert(f);
+    if (len && fwrite(bytes, 1, len, f) != len)
+        assert(0);
+    rewind(f);
+    FILE *out = tmpfile();
+    assert(out);
+    const int rc = pirr_fuzz_stdin_raw(f, dump, out);
+    fclose(f);
+    if (hash_out) {
+        rewind(out);
+        if (!fgets(hash_out, 32, out))
+            hash_out[0] = '\0';
+    }
+    fclose(out);
+    return rc;
+}
+
+static void
+put32(uint8_t *p, uint32_t w) {
+    for (int i = 0; i < 4; i++)
+        p[i] = (uint8_t)(w >> (8 * i));
+}
+
+static void
+check_stdin_raw(void) {
+    /* seed word + one word per action kind 1..PIRR_ACT_CLEAN, high bytes
+     * set: MOVE gets dx = dy = -1, EAT gets arg 255 (failed eat on an
+     * empty inventory) */
+    uint8_t in[4 + PIRR_ACT_CLEAN * 4];
+    put32(in, 42);
+    for (uint32_t k = 0; k < (uint32_t)PIRR_ACT_CLEAN; k++)
+        put32(in + 4 + 4 * k, k | 0xff00u | 0xff0000u | 0x37000000u);
+    char h1[32], h2[32];
+    assert(stdin_raw_rc(in, sizeof in, NULL, h1) == 0);
+    assert(stdin_raw_rc(in, sizeof in, NULL, h2) == 0);
+    assert(strcmp(h1, h2) == 0 && strncmp(h1, "hash ", 5) == 0);
+
+    /* a trailing partial word is zero-padded: 5 bytes after the seed
+     * word replay the same stream as those bytes padded to a full word */
+    static const uint8_t tail[] = { 1, 2, 3, 4, 5 };
+    static const uint8_t padded[] = { 1, 2, 3, 4, 5, 0, 0, 0 };
+    uint8_t a[4 + sizeof tail], b[4 + sizeof padded];
+    put32(a, 7);
+    put32(b, 7);
+    memcpy(a + 4, tail, sizeof tail);
+    memcpy(b + 4, padded, sizeof padded);
+    assert(stdin_raw_rc(a, sizeof a, NULL, h1) == 0);
+    assert(stdin_raw_rc(b, sizeof b, NULL, h2) == 0);
+    assert(strcmp(h1, h2) == 0);
+
+    /* a partial seed word zero-pads the same way: 1 byte = seed 42 */
+    static const uint8_t one[] = { 42 };
+    static const uint8_t four[] = { 42, 0, 0, 0 };
+    assert(stdin_raw_rc(one, sizeof one, NULL, h1) == 0);
+    assert(stdin_raw_rc(four, sizeof four, NULL, h2) == 0);
+    assert(strcmp(h1, h2) == 0);
+
+    /* empty input: seed 0, zero actions, hash of the initial state */
+    assert(stdin_raw_rc("", 0, NULL, h1) == 0);
+    assert(strncmp(h1, "hash ", 5) == 0);
+
+    /* PIRR_FUZZ_DUMP: the raw input is saved as <dump_dir>/in-*.bin */
+    char dir[] = "/tmp/pirr-fuzz-dump.XXXXXX";
+    assert(mkdtemp(dir));
+    assert(stdin_raw_rc(in, sizeof in, dir, NULL) == 0);
+    DIR *d = opendir(dir);
+    assert(d);
+    struct dirent *de;
+    char path[256];
+    int found = 0;
+    while ((de = readdir(d)))
+        if (strncmp(de->d_name, "in-", 3) == 0
+            && strstr(de->d_name, ".bin")) {
+            snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+            found = 1;
+        }
+    closedir(d);
+    assert(found);
+    assert(unlink(path) == 0);
+    assert(rmdir(dir) == 0);
+    printf("ok: stdin-raw (kinds 1..%d deterministic, zero-padded tail and"
+           " seed word, empty input, dump written)\n", PIRR_ACT_CLEAN);
+}
+
 static void
 check_determinism(void) {
     FILE *a = tmpfile(), *b = tmpfile();
@@ -350,6 +441,7 @@ main(void) {
     check_ref();
     check_edge_seeds();
     check_stdin_cases();
+    check_stdin_raw();
     check_determinism();
     check_log_cap();
     check_save_stdin();

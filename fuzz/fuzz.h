@@ -54,6 +54,18 @@ int pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
 int pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
                     FILE *out);
 
+/* stdin-raw mode (AFL/zzuf on the sim alone, no log parser): read raw
+ * little-endian u32 words from in -- word 0 is the seed, every later
+ * word is one action (kind = 1 + word % PIRR_ACT_CLEAN, so every word
+ * decodes to a playable kind; MOVE takes bytes 1-2 as signed dx/dy, EAT
+ * byte 1 as the inventory index; a trailing partial word, seed word
+ * included, is zero-padded, the action stream ends with the input, and
+ * inputs longer than the action cap replay their head). When dump_dir is
+ * non-NULL the raw input is saved as <dump_dir>/in-<fnv1a>.bin before
+ * the replay. Prints the final hash line on out. Returns 0 ok, 2 IO,
+ * 4 invariant violated (AFL_CRASH_EXITCODE=4). */
+int pirr_fuzz_stdin_raw(FILE *in, const char *dump_dir, FILE *out);
+
 /* save-stdin mode (AFL/zzuf on the deserializer): read a raw pirr save
  * (pirr_sim_save format) from in, load it with pirr_sim_load (the seed is
  * peeked from the save header so mutations of it stay consistent), check
