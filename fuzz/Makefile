@@ -4,7 +4,7 @@ PIRR_ROOT = ${.CURDIR:H}
 
 BIN = fuzz_pirr
 
-SRC = main.c fuzz.c
+SRC = main.c fuzz.c credibility.c
 HDR = fuzz.h
 
 -include $(PIRR_ROOT)/config.mk

@@ -35,8 +35,8 @@ $(t): $(t).c $(CORE_LIB)
 test_replay: test_replay.c shot.c shot.h $(REPLAY_LIB) $(CORE_LIB)
 	$(CC) $(CFLAGS) test_replay.c shot.c -o $@ $(LDFLAGS)
 
-test_fuzz: test_fuzz.c $(PIRR_ROOT)/fuzz/fuzz.c $(PIRR_ROOT)/fuzz/fuzz.h $(REPLAY_LIB)
-	$(CC) $(CFLAGS) test_fuzz.c $(PIRR_ROOT)/fuzz/fuzz.c -o $@ $(LDFLAGS)
+test_fuzz: test_fuzz.c $(PIRR_ROOT)/fuzz/fuzz.c $(PIRR_ROOT)/fuzz/credibility.c $(PIRR_ROOT)/fuzz/fuzz.h $(REPLAY_LIB)
+	$(CC) $(CFLAGS) test_fuzz.c $(PIRR_ROOT)/fuzz/fuzz.c $(PIRR_ROOT)/fuzz/credibility.c -o $@ $(LDFLAGS)
 
 $(REPLAY_LIB): FORCE
 	$(MAKE) -C $(REPLAY_DIR)

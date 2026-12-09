@@ -73,6 +73,31 @@ test_sim_clock(void) {
     }
 }
 
+/* Per-step invariant check: over the scripted walk all flags stay set and
+ * the accumulated advances equal the clock advance. */
+static void
+test_sim_check_step(void) {
+    static pirr_world_buffers_t b1;
+    pirr_sim_t s;
+    pirr_sim_init(&s, 7, &b1);
+    pirr_sim_step_check_t step = { 1, 1, 1, 1 };
+    uint64_t cost_sum = 0;
+    const uint64_t clock0 = s.turn;
+    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++) {
+        const uint64_t prev = s.turn;
+        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
+        for (int e = 0; e < s.ents.n; e++)
+            memcpy(prev_needs[e], s.ents.ents[e].needs.v,
+                   sizeof prev_needs[e]);
+        pirr_sim_apply(&s, script[i]);
+        pirr_sim_check_step(&s, &script[i], prev, &prev_needs[0][0], &cost_sum,
+                            &step);
+    }
+    assert(step.cost_ok && step.entities_ok && step.needs_ok
+           && step.needs_mono_ok);
+    assert(s.turn == clock0 + cost_sum);
+}
+
 /* PIRR_ACT_NONE is the zero value and a no-op: no move, no clock advance,
  * hash unchanged. */
 static void
@@ -933,6 +958,7 @@ main(void) {
     test_sim_determinism();
     test_action_costs();
     test_sim_clock();
+    test_sim_check_step();
     test_sim_none_noop();
     test_sim_move_enterable_only();
     test_sim_long_walk_seams();

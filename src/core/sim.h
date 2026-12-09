@@ -111,4 +111,23 @@ rlk_err_t pirr_sim_load(pirr_sim_t *sim, FILE *f);
 int pirr_sim_entities_inside_window(const pirr_sim_t *sim);
 int pirr_sim_needs_in_bounds(const pirr_sim_t *sim);
 
+/* Per-step debug invariants over one applied action. */
+typedef struct {
+    int cost_ok;       /* advance <= action cost (SLEEP may fall short) */
+    int entities_ok;   /* pirr_sim_entities_inside_window */
+    int needs_ok;      /* pirr_sim_needs_in_bounds */
+    int needs_mono_ok; /* needs only decrease, except warmth relaxes toward its
+                          equilibrium and DRINK/EAT/REST/SLEEP restore theirs */
+} pirr_sim_step_check_t;
+
+/* Fold one applied action into the invariant flags of out: flags are
+ * cleared on violation, init them all to 1 before the first step. a must
+ * already be applied to sim; prev is the clock before the apply; prev_needs
+ * holds every entity's needs before the apply (flat PIRR_MAX_ENTITIES *
+ * PIRR_NEED_COUNT array); *cost_sum accumulates the effective advances, so
+ * the clock invariant is turn == start + *cost_sum. */
+void pirr_sim_check_step(const pirr_sim_t *sim, const pirr_action_t *a,
+                         uint64_t prev, const float *prev_needs,
+                         uint64_t *cost_sum, pirr_sim_step_check_t *out);
+
 #endif /* PIRR_SIM_H */

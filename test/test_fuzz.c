@@ -138,20 +138,22 @@ check_batch(void) {
     fclose(out);
     assert(saw_cfmt && saw_hv && saw_no_runs);
 
-    /* exploratory mode: v5 with the per-seed runs[] */
+    /* exploratory mode: v7 with the full per-seed report in runs[] */
     out = tmpfile();
     assert(out);
     assert(pirr_fuzz_credibility(2, 1, out) == 0);
     rewind(out);
-    int saw_v5 = 0, saw_runs = 0;
+    int saw_v7 = 0, saw_runs = 0, saw_hash = 0;
     while (fgets(line, sizeof line, out)) {
-        if (strstr(line, "\"format\": \"pirr-fuzz-credibility v5\""))
-            saw_v5 = 1;
+        if (strstr(line, "\"format\": \"pirr-fuzz-credibility v7\""))
+            saw_v7 = 1;
         if (strstr(line, "\"runs\": ["))
             saw_runs = 1;
+        if (strstr(line, "\"hash\": \""))
+            saw_hash = 1;
     }
     fclose(out);
-    assert(saw_v5 && saw_runs);
+    assert(saw_v7 && saw_runs && saw_hash);
     printf("ok: batch reports robustness(4,64) credibility(3) + runs mode\n");
 }
 

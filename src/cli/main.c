@@ -590,31 +590,28 @@ main(int argc, char **argv) {
     cp_hash[n_cp] = pirr_sim_hash(&sim);
     n_cp++;
 
-    /* Debug invariant: the clock advances by exactly the applied action's
-     * cost -- except `sleep`, cut short at a P3 need, which may advance less
-     * (never more). Sum of the effective advances = clock advance. */
+    /* Debug invariants folded per step by the core (pirr_sim_check_step);
+     * sum of the effective advances = clock advance. */
     const uint64_t clock0 = sim.turn;   /* after init or --load */
     uint64_t cost_sum = 0;
-    int invariant_ok = 1;
-    int needs_ok = 1;
+    pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     for (long i = 0; i < limit; i++) {
         const uint64_t prev = sim.turn;
+        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
+        for (int e = 0; e < sim.ents.n; e++)
+            memcpy(prev_needs[e], sim.ents.ents[e].needs.v,
+                   sizeof prev_needs[e]);
         pirr_sim_apply(&sim, log.actions[i]);
-        const uint64_t d = sim.turn - prev;
-        const uint64_t nominal = pirr_action_cost(&log.actions[i]);
-        if (d > nominal || (d != nominal && log.actions[i].kind != PIRR_ACT_SLEEP))
-            invariant_ok = 0;
-        cost_sum += d;
-        if (!pirr_sim_entities_inside_window(&sim))
-            invariant_ok = 0;
-        if (!pirr_sim_needs_in_bounds(&sim))
-            needs_ok = 0;
+        pirr_sim_check_step(&sim, &log.actions[i], prev, &prev_needs[0][0],
+                            &cost_sum, &step);
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
             cp_step[n_cp] = (long)(i + 1);
             cp_hash[n_cp] = pirr_sim_hash(&sim);
             n_cp++;
         }
     }
+    const int invariant_ok = step.cost_ok && step.entities_ok;
+    const int needs_ok = step.needs_ok;
     uint64_t hash = pirr_sim_hash(&sim);
     cp_step[n_cp] = limit;
     cp_hash[n_cp] = hash;

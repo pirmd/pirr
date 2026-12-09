@@ -534,3 +534,35 @@ pirr_sim_needs_in_bounds(const pirr_sim_t *sim) {
     }
     return ok;
 }
+
+void
+pirr_sim_check_step(const pirr_sim_t *sim, const pirr_action_t *a,
+                    uint64_t prev, const float *prev_needs,
+                    uint64_t *cost_sum, pirr_sim_step_check_t *out) {
+    assert(sim && a && prev_needs && cost_sum && out);
+
+    const uint64_t d = sim->turn - prev;
+    const uint64_t nominal = pirr_action_cost(a);
+    if (d > nominal || (d != nominal && a->kind != PIRR_ACT_SLEEP))
+        out->cost_ok = 0;
+    *cost_sum += d;
+    if (!pirr_sim_entities_inside_window(sim))
+        out->entities_ok = 0;
+    if (!pirr_sim_needs_in_bounds(sim))
+        out->needs_ok = 0;
+    for (int e = 0; e < sim->ents.n; e++) {
+        const float *pn = prev_needs + (size_t)e * PIRR_NEED_COUNT;
+        const pirr_needs_t *nn = &sim->ents.ents[e].needs;
+        for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+            if (nn->v[k] <= pn[k] + 1e-6f)
+                continue;
+            const int allowed = k == PIRR_NEED_WARMTH
+                || (k == PIRR_NEED_THIRST && a->kind == PIRR_ACT_DRINK)
+                || (k == PIRR_NEED_HUNGER && a->kind == PIRR_ACT_EAT)
+                || (k == PIRR_NEED_FATIGUE && (a->kind == PIRR_ACT_REST
+                                                || a->kind == PIRR_ACT_SLEEP));
+            if (!allowed)
+                out->needs_mono_ok = 0;
+        }
+    }
+}

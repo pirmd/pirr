@@ -12,7 +12,7 @@ language here: C + make). Two axes, kept separate on purpose:
   Hard-gated by pirr_metrics_plausible (credibility_ok=false -> exit 1),
   plus a quantiles survey over a 9-window grid around each spawn.
   The tracked report is v6 (quantiles + hard_violations); --runs prints
-  the exploratory v5 with the per-seed runs[].
+  the exploratory v7 with the full pirr-report v5 per seed in runs[].
 
 Both print a bit-deterministic JSON report on stdout (no transcendental
 libm in the metrics path -- rlk_log2f_det). The oracle gate is

@@ -67,8 +67,9 @@ int pirr_fuzz_save_stdin(FILE *in, FILE *out);
  * covered by test_fuzz).
  * Return 0 ok, 1 when the report records crashes (robustness) or hard
  * violations (credibility), 2 usage. Credibility: with_runs=1 emits the
- * exploratory v5 report with per-seed runs[]; with_runs=0 emits the tracked
- * v6 report (quantiles + hard_violations only). */
+ * exploratory v7 report with the full per-seed pirr-report v5 in runs[];
+ * with_runs=0 emits the tracked v6 report (quantiles + hard_violations
+ * only). */
 int pirr_fuzz_robustness(long n, long steps, FILE *out);
 int pirr_fuzz_credibility(long n, int with_runs, FILE *out);
 

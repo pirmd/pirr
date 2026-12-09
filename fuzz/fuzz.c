@@ -1,11 +1,11 @@
 /* pirr-fuzz engine: the mass frontend over the pirr core.
  *
- * Two batch modes emit the tracked oracle reports byte-for-byte (robustness:
- * deterministic policy logs over seeds 1..N, one forked child per seed so a
- * crashing seed is recorded instead of aborting the run; credibility:
- * worldgen metrics over seeds 1..M with the 3x3 window survey), and one
- * stdin mode replays a single v9 action log read from stdin, and
- * save-stdin mode loads a raw pirr save from stdin, both for AFL/zzuf
+ * The robustness batch emits the tracked oracle report byte-for-byte
+ * (deterministic policy logs over seeds 1..N, one forked child per seed so a
+ * crashing seed is recorded instead of aborting the run; the credibility
+ * batch lives in credibility.c), and one stdin mode replays a single v9
+ * action log read from stdin, and save-stdin mode loads a raw pirr save
+ * from stdin, both for AFL/zzuf
  * (crash = signal, parse/load error = exit 3, invariant violation =
  * exit 4 so AFL records it with AFL_CRASH_EXITCODE=4; the raw input is
  * optionally dumped under PIRR_FUZZ_DUMP for repro).
@@ -85,52 +85,12 @@ pirr_fuzz_print_policy_log(uint64_t seed, long steps, FILE *out) {
     return 0;
 }
 
-/* Fold one applied step into the invariants of out. Mirrors the per-step
- * checks of the pirr-cli run loop. a must already be applied to sim;
- * prev_needs holds the needs of every entity before the apply (flat array,
- * PIRR_MAX_ENTITIES * PIRR_NEED_COUNT). */
-static void
-check_applied(pirr_sim_t *sim, const pirr_action_t *a, uint64_t prev,
-              const float *prev_needs, pirr_fuzz_run_t *out,
-              uint64_t *cost_sum) {
-    const uint64_t d = sim->turn - prev;
-    const uint64_t nominal = pirr_action_cost(a);
-    if (d > nominal || (d != nominal && a->kind != PIRR_ACT_SLEEP))
-        out->cost_ok = 0;
-    *cost_sum += d;
-    if (!pirr_sim_entities_inside_window(sim))
-        out->entities_ok = 0;
-    if (!pirr_sim_needs_in_bounds(sim))
-        out->needs_ok = 0;
-    /* needs only decrease, except: warmth relaxes toward its equilibrium,
-     * drink/eat restore thirst/hunger, rest/sleep recover fatigue */
-    for (int e = 0; e < sim->ents.n; e++) {
-        const float *pn = prev_needs + (size_t)e * PIRR_NEED_COUNT;
-        const pirr_needs_t *nn = &sim->ents.ents[e].needs;
-        for (int k = 0; k < PIRR_NEED_COUNT; k++) {
-            if (nn->v[k] <= pn[k] + 1e-6f)
-                continue;
-            const int allowed = k == PIRR_NEED_WARMTH
-                || (k == PIRR_NEED_THIRST && a->kind == PIRR_ACT_DRINK)
-                || (k == PIRR_NEED_HUNGER && a->kind == PIRR_ACT_EAT)
-                || (k == PIRR_NEED_FATIGUE && (a->kind == PIRR_ACT_REST
-                                                || a->kind == PIRR_ACT_SLEEP));
-            if (!allowed)
-                out->needs_mono_ok = 0;
-        }
-    }
-}
-
 int
 pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
               pirr_fuzz_run_t *out, int want_hash) {
     const uint64_t clock0 = sim->turn;
     uint64_t cost_sum = 0;
-    out->entities_ok = 1;
-    out->cost_ok = 1;
-    out->clock_ok = 1;
-    out->needs_ok = 1;
-    out->needs_mono_ok = 1;
+    pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     out->save_ok = 1;
     /* playability is judged on the spawn window (loaded by pirr_sim_init),
      * not on wherever the walk ended up */
@@ -146,8 +106,13 @@ pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
             memcpy(prev_needs[e], sim->ents.ents[e].needs.v,
                    sizeof prev_needs[e]);
         pirr_sim_apply(sim, acts[i]);
-        check_applied(sim, &acts[i], prev, &prev_needs[0][0], out, &cost_sum);
+        pirr_sim_check_step(sim, &acts[i], prev, &prev_needs[0][0], &cost_sum,
+                            &step);
     }
+    out->entities_ok = step.entities_ok;
+    out->cost_ok = step.cost_ok;
+    out->needs_ok = step.needs_ok;
+    out->needs_mono_ok = step.needs_mono_ok;
     out->clock_ok = sim->turn == clock0 + cost_sum;
     out->hash = want_hash ? pirr_sim_hash(sim) : 0;
     return 0;
@@ -254,8 +219,7 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
         fprintf(stderr, "pirr-fuzz: replay init failure\n");
         return 2;
     }
-    pirr_fuzz_run_t run = { .entities_ok = 1, .cost_ok = 1, .clock_ok = 1,
-                            .needs_ok = 1, .needs_mono_ok = 1 };
+    pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     uint64_t cost_sum = 0;
     const uint64_t clock0 = j.sim.turn;
     while (j.pos < (long)j.n) {
@@ -266,17 +230,18 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
             memcpy(prev_needs[ei], j.sim.ents.ents[ei].needs.v,
                    sizeof prev_needs[ei]);
         pirr_replay_step(&j);
-        check_applied(&j.sim, a, prev, &prev_needs[0][0], &run, &cost_sum);
+        pirr_sim_check_step(&j.sim, a, prev, &prev_needs[0][0], &cost_sum,
+                            &step);
     }
-    run.clock_ok = j.sim.turn == clock0 + cost_sum;
-    run.hash = pirr_replay_hash(&j);
+    const int clock_ok = j.sim.turn == clock0 + cost_sum;
+    const uint64_t hash = pirr_replay_hash(&j);
     pirr_replay_close(&j);
-    fprintf(out, "hash %016" PRIx64 "\n", run.hash);
-    if (!run.entities_ok || !run.cost_ok || !run.clock_ok || !run.needs_ok
-        || !run.needs_mono_ok) {
+    fprintf(out, "hash %016" PRIx64 "\n", hash);
+    if (!step.entities_ok || !step.cost_ok || !clock_ok || !step.needs_ok
+        || !step.needs_mono_ok) {
         fprintf(stderr, "pirr-fuzz: invariant violated (entities %d cost %d"
-                " clock %d needs %d mono %d)\n", run.entities_ok, run.cost_ok,
-                run.clock_ok, run.needs_ok, run.needs_mono_ok);
+                " clock %d needs %d mono %d)\n", step.entities_ok,
+                step.cost_ok, clock_ok, step.needs_ok, step.needs_mono_ok);
         return 4;   /* AFL_CRASH_EXITCODE: a violation is a finding */
     }
     return 0;
@@ -568,235 +533,4 @@ pirr_fuzz_check_ref(FILE *rep, const char *ref, long n) {
         return 1;
     }
     return 0;
-}
-
-/* --- credibility batch -------------------------------------------------- */
-
-/* Strip the hash + checkpoints fields of a pirr-report v5 (the tracked
- * credibility report keeps no 16-hex hashes) and indent the rest by 4,
- * exactly like the original sed pipeline of the credibility driver. */
-static void
-embed_report(FILE *rj, FILE *out) {
-    char line[512];
-    int in_cp = 0;
-    while (fgets(line, sizeof line, rj)) {
-        if (in_cp) {
-            if (strcmp(line, "  ],\n") == 0)
-                in_cp = 0;
-            continue;
-        }
-        if (strncmp(line, "  \"hash\":", 9) == 0)
-            continue;
-        if (strstr(line, "\"checkpoints\": [")) {
-            in_cp = 1;
-            continue;
-        }
-        fprintf(out, "    %s", line);
-    }
-}
-
-enum { FZ_NCOL = 26 };   /* survey metric columns, in report order */
-
-/* Survey column names, exactly as the report prints them. */
-static const char *const COLNAMES[FZ_NCOL] = {
-    "water_frac", "land_frac", "entropy", "edge_frac", "pair_entropy",
-    "n_patches", "speckle_tiles",
-    "moran_alt", "moran_hum", "moran_tmp", "moran_fert",
-    "alt_min", "alt_max", "alt_mean",
-    "hum_min", "hum_max", "hum_mean",
-    "tmp_min", "tmp_max", "tmp_mean",
-    "fert_min", "fert_max", "fert_mean",
-    "n_comp", "largest", "center_in_largest"
-};
-
-static int
-col_isint(int c) {
-    return c == 5 || c == 6 || c == 23 || c == 24;
-}
-
-/* One survey row straight from the window metrics (no text round-trip:
- * the report prints %.6f, and %.6f -> parse -> %.6f is a fixpoint, so the
- * in-memory values print byte-identically). */
-static void
-survey_row(const pirr_metrics_t *met, int cin, double row[FZ_NCOL]) {
-    row[0] = met->water_frac;
-    row[1] = met->land_frac;
-    row[2] = met->entropy;
-    row[3] = met->edge_frac;
-    row[4] = met->pair_entropy;
-    row[5] = met->n_patches;
-    row[6] = met->speckle_tiles;
-    row[7] = met->alt.moran;
-    row[8] = met->hum.moran;
-    row[9] = met->temp.moran;
-    row[10] = met->fert.moran;
-    row[11] = met->alt.min;
-    row[12] = met->alt.max;
-    row[13] = met->alt.mean;
-    row[14] = met->hum.min;
-    row[15] = met->hum.max;
-    row[16] = met->hum.mean;
-    row[17] = met->temp.min;
-    row[18] = met->temp.max;
-    row[19] = met->temp.mean;
-    row[20] = met->fert.min;
-    row[21] = met->fert.max;
-    row[22] = met->fert.mean;
-    row[23] = met->n_components;
-    row[24] = met->largest_component;
-    row[25] = cin;
-}
-
-static int
-cmp_dbl(const void *pa, const void *pb) {
-    const double a = *(const double *)pa, b = *(const double *)pb;
-    return a < b ? -1 : a > b ? 1 : 0;
-}
-
-int
-pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
-    if (n < 1)
-        return 2;
-    const int W = PIRR_FUZZ_WINDOWS;
-
-    long *hv = malloc((size_t)n * sizeof *hv);
-    double *sum = calloc(FZ_NCOL, sizeof *sum);
-    double **vals = calloc(FZ_NCOL, sizeof *vals);
-    long *nval = calloc(FZ_NCOL, sizeof *nval);
-    long *capv = calloc(FZ_NCOL, sizeof *capv);
-    if (!hv || !sum || !vals || !nval || !capv)
-        return 2;
-    long nhv = 0;
-    char hv_seeds[8192] = "";
-
-    fprintf(out, "{\n  \"format\": \"%s\",\n  \"seeds\": %ld,\n"
-            "  \"windows\": %d,\n",
-            with_runs ? "pirr-fuzz-credibility v5" : "pirr-fuzz-credibility v6",
-            n, W);
-    if (with_runs)
-        fprintf(out, "  \"runs\": [\n");
-
-    for (long i = 1; i <= n; i++) {
-        static pirr_world_buffers_t wbuf;
-        static pirr_metrics_scratch_t scr;
-        pirr_sim_t sim;
-        pirr_sim_init(&sim, (uint64_t)i, &wbuf);
-        pirr_metrics_t met;
-        pirr_world_metrics(&sim.world, &met, &scr);
-        static uint64_t cp_h[2];
-        static long cp_s[2];
-        cp_s[0] = 0;
-        cp_h[0] = pirr_sim_hash(&sim);
-        cp_s[1] = 0;
-        cp_h[1] = cp_h[0];
-        pirr_report_t rep = { .sim = &sim, .seed = (uint64_t)i, .steps = 0,
-                              .hash = cp_h[0], .cp_hash = cp_h,
-                              .cp_step = cp_s, .n_cp = 2,
-                              .invariant_ok = 1, .clock_ok = 1, .needs_ok = 1,
-                              .met = &met, .scr = &scr };
-        rep.cred_ok = pirr_metrics_plausible(&sim.world, &met);
-        const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
-        const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
-        rep.in_largest = pi >= 0 && scr.labels[pi] == met.largest_label;
-
-        if (with_runs) {
-            FILE *rj = tmpfile();
-            if (!rj)
-                return 2;
-            pirr_replay_report_json(&rep, rj);
-            rewind(rj);
-            embed_report(rj, out);
-            fclose(rj);
-            if (i < n)
-                fprintf(out, ",\n");
-        }
-        if (!rep.cred_ok) {
-            hv[nhv++] = i;
-            size_t l = strlen(hv_seeds);
-            snprintf(hv_seeds + l, sizeof hv_seeds - l, " %ld", i);
-        }
-        /* in-memory survey: W windows on a side x side grid around the
-         * spawn, values accumulated straight from the metrics (the CSV
-         * tmpfile round-trip is gone; see survey_row) */
-        int sx = 0, sy = 0;
-        (void)pirr_world_spawn(&sim.world, &sx, &sy);
-        int side = 1;
-        while (side * side < W)
-            side++;
-        for (int k = 0; k < W; k++) {
-            const int dx = (k % side - side / 2) * PIRR_FUZZ_SURVEY_STRIDE;
-            const int dy = (k / side - side / 2) * PIRR_FUZZ_SURVEY_STRIDE;
-            pirr_world_sync(&sim.world, sx + dx, sy + dy, 0);
-            pirr_world_metrics(&sim.world, &met, &scr);
-            const int ci = rlk_tilemap_index(&sim.world.tm, sx + dx, sy + dy);
-            const int cin = ci >= 0 && scr.labels[ci] == met.largest_label;
-            double row[FZ_NCOL];
-            survey_row(&met, cin, row);
-            for (int c = 0; c < FZ_NCOL; c++) {
-                if (nval[c] == capv[c]) {
-                    capv[c] = capv[c] ? capv[c] * 2 : 1024;
-                    double *nv = realloc(vals[c], (size_t)capv[c] * sizeof *nv);
-                    if (!nv)
-                        return 2;
-                    vals[c] = nv;
-                }
-                vals[c][nval[c]++] = row[c];
-                sum[c] += row[c];
-            }
-        }
-    }
-    if (with_runs)
-        fprintf(out, "  ],\n");
-    fprintf(out, "  \"quantiles\": {\n");
-
-    /* quantiles over the in-memory survey, same order statistics as the
-     * awk: sort each column, p5 = int(0.05*m)+1, med = int((m+1)/2),
-     * p95 = int(0.95*m)+1 (1-based), no libm */
-    const long ns = nval[0];
-    for (int c = 0; c < FZ_NCOL; c++) {
-        const long m = nval[c];
-        qsort(vals[c], (size_t)m, sizeof **vals, cmp_dbl);
-        const long p5 = (long)(0.05 * (double)m) + 1;
-        const long med = (long)(((double)m + 1.0) / 2.0);
-        const long p95 = (long)(0.95 * (double)m) + 1;
-        if (c == 25)
-            fprintf(out, "    \"%s_rate\": %.6f", COLNAMES[c],
-                    sum[c] / (double)ns);
-        else if (col_isint(c))
-            fprintf(out, "    \"%s\": {\"min\": %d, \"p5\": %d, \"med\": %d,"
-                    " \"p95\": %d, \"max\": %d}", COLNAMES[c],
-                    (int)vals[c][0], (int)vals[c][p5 - 1], (int)vals[c][med - 1],
-                    (int)vals[c][p95 - 1], (int)vals[c][m - 1]);
-        else
-            fprintf(out, "    \"%s\": {\"min\": %.6f, \"p5\": %.6f, \"med\":"
-                    " %.6f, \"p95\": %.6f, \"max\": %.6f}", COLNAMES[c],
-                    vals[c][0], vals[c][p5 - 1], vals[c][med - 1],
-                    vals[c][p95 - 1], vals[c][m - 1]);
-        if (c < FZ_NCOL - 1)
-            fprintf(out, ",");
-        fprintf(out, "\n");
-    }
-    char hvj[8192];
-    size_t l = 0;
-    hvj[0] = '\0';
-    for (long i = 0; i < nhv; i++) {
-        if (l + 32 >= sizeof hvj)
-            break;   /* entries are short; l must never pass sizeof hvj,
-                        else sizeof hvj - l would underflow */
-        l += (size_t)snprintf(hvj + l, sizeof hvj - l, "%s{\"seed\": %ld}",
-                              i ? ", " : "", hv[i]);
-    }
-    fprintf(out, "  },\n  \"hard_violations\": [%s]\n}\n", hvj);
-
-    if (nhv)
-        fprintf(stderr, "pirr-fuzz credibility: credibility_ok=false on"
-                " seeds:%s\n", hv_seeds);
-    for (int c = 0; c < FZ_NCOL; c++)
-        free(vals[c]);
-    free(vals);
-    free(nval);
-    free(capv);
-    free(sum);
-    free(hv);
-    return nhv ? 1 : 0;
 }
