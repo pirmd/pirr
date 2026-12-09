@@ -61,8 +61,8 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
                       pirr_chunk_summary_t *out) {
     const int ox = cx * PIRR_CHUNK, oy = cy * PIRR_CHUNK;
     const int in_win =
-        cx >= w->win_cx && cx < w->win_cx + PIRR_WINDOW_CX &&
-        cy >= w->win_cy && cy < w->win_cy + PIRR_WINDOW_CY;
+        cx >= w->win_cx && cx < w->win_cx + PIRR_WINDOW_C &&
+        cy >= w->win_cy && cy < w->win_cy + PIRR_WINDOW_C;
     pirr_chunk_summary_t s;
     memset(&s, 0, sizeof s);
     s.alt_min = s.hum_min = FLT_MAX;
@@ -176,8 +176,8 @@ regen_window_finish(pirr_world_t *w) {
         const rlk_world_diff_t *d = &w->rw.diffs[i];
         rlk_tilemap_set(&w->tm, d->wx, d->wy, d->tile);
     }
-    for (int cy = w->win_cy; cy < w->win_cy + PIRR_WINDOW_CY; cy++)
-        for (int cx = w->win_cx; cx < w->win_cx + PIRR_WINDOW_CX; cx++) {
+    for (int cy = w->win_cy; cy < w->win_cy + PIRR_WINDOW_C; cy++)
+        for (int cx = w->win_cx; cx < w->win_cx + PIRR_WINDOW_C; cx++) {
             if (rlk_world_chunk_find(&w->chunks, cx, cy, NULL))
                 continue;
             pirr_chunk_summary_t *s =
@@ -288,8 +288,8 @@ pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn) {
     assert(w);
     int cx, cy;
     rlk_world_chunk_of(&w->rw, x, y, &cx, &cy);
-    const int ncx = cx - PIRR_WINDOW_CX / 2;
-    const int ncy = cy - PIRR_WINDOW_CY / 2;
+    const int ncx = cx - PIRR_WINDOW_C / 2;
+    const int ncy = cy - PIRR_WINDOW_C / 2;
     if (!w->win_valid || ncx != w->win_cx || ncy != w->win_cy) {
         const int ocx = w->win_cx, ocy = w->win_cy;
         w->win_cx = ncx;
@@ -336,7 +336,7 @@ pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile) {
  * last_visit from the rlk record header). Little-endian via rlk
  * serialize.h (io_util.h), portable across machines. */
 #define PSAVE_MAGIC   0x5053554Du   /* "PSUM" */
-#define PSAVE_VERSION 3u
+#define PSAVE_VERSION 4u
 
 rlk_err_t
 pirr_world_save(const pirr_world_t *w, FILE *f) {
@@ -369,8 +369,6 @@ pirr_world_save(const pirr_world_t *w, FILE *f) {
             !pirr_write_float(f, s->hum_min) ||
             !pirr_write_float(f, s->hum_max) ||
             !pirr_write_float(f, s->hum_mean) ||
-            !pirr_write_u32(f, s->flags) ||
-            !pirr_write_u32(f, s->poi) ||
             !pirr_write_u64(f, r->last_visit))
             return RLK_E_INVALID;
     }
@@ -415,8 +413,6 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
             !pirr_read_float(f, &s.hum_min) ||
             !pirr_read_float(f, &s.hum_max) ||
             !pirr_read_float(f, &s.hum_mean) ||
-            !pirr_read_u32(f, &s.flags) ||
-            !pirr_read_u32(f, &s.poi) ||
             !pirr_read_u64(f, &lv))
             return RLK_E_INVALID;
         /* visit with the stored clock, then overwrite the payload */

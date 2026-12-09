@@ -39,15 +39,12 @@ typedef struct {
 } pirr_replay_t;
 
 /* Init the replay on an already-loaded log (actions borrowed). Takes the
- * step-0 snapshot. Returns 0, or -1 on snapshot failure. */
+ * step-0 snapshot, unless keep_snaps is 0: then no snapshot is ever taken
+ * (a snapshot costs one save per 64 steps plus an fd) and seek() always
+ * falls back to a full replay from step 0. Returns 0, or -1 on snapshot
+ * failure. */
 int pirr_replay_open(pirr_replay_t *j, const pirr_action_log_t *log,
-                      uint64_t seed);
-
-/* Same, with keep_snaps = 0: no snapshot is ever taken (the fuzz stdin
- * mode never seeks, and a snapshot costs one save per 64 steps plus an
- * fd). seek() then always falls back to a full replay from step 0. */
-int pirr_replay_open_ex(pirr_replay_t *j, const pirr_action_log_t *log,
-                        uint64_t seed, int keep_snaps);
+                      uint64_t seed, int keep_snaps);
 
 /* Close the snapshot files and free the snapshot table. */
 void pirr_replay_close(pirr_replay_t *j);
@@ -61,10 +58,6 @@ int pirr_replay_seek(pirr_replay_t *j, long k);
 
 /* Hash of the state at the current pos. */
 uint64_t pirr_replay_hash(const pirr_replay_t *j);
-
-/* Tile type name, or "?" when out of range (shared with the pirr-cli
- * summary). */
-const char *pirr_replay_tile_name(uint8_t t);
 
 /* State inspection at the current pos (call pirr_replay_seek first).
  * Byte-stable, versioned output on out. */

@@ -215,7 +215,7 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
     pirr_replay_t j;
     /* stdin mode never seeks: skip the snapshots (one save + fd per 64
      * steps) -- pure linear replay */
-    if (pirr_replay_open_ex(&j, &log, seed, 0)) {
+    if (pirr_replay_open(&j, &log, seed, 0)) {
         fprintf(stderr, "pirr-fuzz: replay init failure\n");
         return 2;
     }

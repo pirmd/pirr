@@ -101,7 +101,7 @@ open_replay(const char *prog, const char *log_path,
         usage(prog, stderr);
         return 2;
     }
-    if (pirr_replay_open(j, log, log->seed)) {
+    if (pirr_replay_open(j, log, log->seed, 1)) {
         fprintf(stderr, "%s: cannot snapshot the initial state\n", prog);
         return 3;
     }
@@ -401,7 +401,7 @@ write_summary(const pirr_report_t *rep) {
     printf("steps %ld\n", rep->steps);
     printf("hash %016" PRIx64 "\n", rep->hash);
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        printf("%s %ld\n", pirr_replay_tile_name((uint8_t)t), counts[t]);
+        printf("%s %ld\n", pirr_tile_name((uint8_t)t), counts[t]);
     printf("invariants entities_inside_window %s\n",
            rep->invariant_ok ? "ok" : "VIOLATED");
     printf("invariants clock_cost_sum %s\n",

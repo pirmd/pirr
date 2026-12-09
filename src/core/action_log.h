@@ -98,22 +98,6 @@ int pirr_action_log_parse(const char *line, pirr_action_t *out);
  * buf is too small. Round-trip: parse(format(a)) == a for valid actions. */
 int pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap);
 
-/* Pure-log analytics (pass over the log, no sim run): histogram per kind,
- * move directions, nominal time budget (sum of pirr_action_cost). */
-typedef struct {
-    long n;                           /* action count */
-    long by_kind[PIRR_ACT_CLEAN + 1]; /* histogram per kind */
-    long moves[9];                    /* (dy+1)*3+(dx+1); cell 4 = no move */
-    uint64_t nominal;                 /* sum of pirr_action_cost, seconds */
-} pirr_action_log_stats_t;
-
-void pirr_action_log_stats(const pirr_action_log_t *log,
-                           pirr_action_log_stats_t *st);
-
-/* Length of the longest common action prefix of two logs. */
-long pirr_action_log_common_prefix(const pirr_action_log_t *a,
-                                   const pirr_action_log_t *b);
-
 /* Fork a log: write header + "# seed" (when present) + the first k actions
  * of src + n_extra extra actions to out, as an ordinary v9 log (readable
  * by any consumer). src is never mutated. Returns 0, -1 on bad k or

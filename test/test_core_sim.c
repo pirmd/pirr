@@ -266,9 +266,9 @@ test_action_log_format_roundtrip(void) {
     assert(pirr_action_log_format(&bad, buf, sizeof buf) == -1);
 }
 
-/* Log stats, common prefix and fork: pure-log operations on action_log. */
+/* Log fork: header + seed comment + k actions + extra, readable back. */
 static void
-test_action_log_stats_prefix_fork(void) {
+test_action_log_fork(void) {
     static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     log.n = 200;
@@ -290,30 +290,6 @@ test_action_log_stats_prefix_fork(void) {
             break;
         }
     }
-    pirr_action_log_stats_t st;
-    pirr_action_log_stats(&log, &st);
-    assert(st.n == 200);
-    assert(st.by_kind[PIRR_ACT_MOVE] == 125);  /* i%8 in {0,1,3,5,7} */
-    assert(st.by_kind[PIRR_ACT_WAIT] == 25);
-    assert(st.by_kind[PIRR_ACT_REST] == 25);
-    assert(st.by_kind[PIRR_ACT_DRINK] == 25);
-    assert(st.moves[(0 + 1) * 3 + (1 + 1)] == 75);  /* E: dx=1 */
-    assert(st.moves[(1 + 1) * 3 + (0 + 1)] == 25);  /* S: dy=1 */
-    assert(st.moves[(0 + 1) * 3 + (-1 + 1)] == 25); /* W: dx=-1 */
-    uint64_t want_nominal = 0;
-    for (long i = 0; i < (long)log.n; i++)
-        want_nominal += pirr_action_cost(&buf[i]);
-    assert(st.nominal == want_nominal);
-
-    static pirr_action_t buf2[PIRR_ACTION_LOG_CAP_MAX];
-    memcpy(buf2, buf, sizeof buf2);
-    pirr_action_log_t log2 = { .actions = buf2, .cap = PIRR_ACTION_LOG_CAP_MAX,
-                               .n = log.n, .have_seed = 1, .seed = 7 };
-    assert(pirr_action_log_common_prefix(&log, &log2) == 200);
-    buf2[100] = PIRR_ACTION_WAIT;
-    assert(pirr_action_log_common_prefix(&log, &log2) == 100);
-    log2.n = 50;
-    assert(pirr_action_log_common_prefix(&log, &log2) == 50);
 
     pirr_action_t extra[2] = {
         { .kind = PIRR_ACT_MOVE, .dx = 0, .dy = -1 },
@@ -325,6 +301,7 @@ test_action_log_stats_prefix_fork(void) {
     assert(pirr_action_log_fork(&log, -1, NULL, 0, f) == -1);
     assert(pirr_action_log_fork(&log, (long)log.n + 1, NULL, 0, f) == -1);
     rewind(f);
+    static pirr_action_t buf2[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t fl = { .actions = buf2, .cap = PIRR_ACTION_LOG_CAP_MAX };
     assert(pirr_action_log_load(f, &fl) == PIRR_ALOG_OK);
     fclose(f);
@@ -966,7 +943,7 @@ main(void) {
     test_sim_spawn_enterable();
     test_action_log_parse();
     test_action_log_format_roundtrip();
-    test_action_log_stats_prefix_fork();
+    test_action_log_fork();
     test_action_log_load();
     test_action_log_load_path();
     test_sim_place_marks_tile();

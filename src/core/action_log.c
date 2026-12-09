@@ -195,34 +195,6 @@ pirr_action_log_load_path(const char *path, pirr_action_log_t *log) {
     return lr;
 }
 
-void
-pirr_action_log_stats(const pirr_action_log_t *log,
-                      pirr_action_log_stats_t *st) {
-    assert(log && st);
-    memset(st, 0, sizeof *st);
-    st->n = (long)log->n;
-    for (size_t i = 0; i < log->n; i++) {
-        const pirr_action_t *a = &log->actions[i];
-        assert(a->kind <= PIRR_ACT_CLEAN);
-        st->by_kind[a->kind]++;
-        st->nominal += pirr_action_cost(a);
-        if (a->kind == PIRR_ACT_MOVE)
-            st->moves[(a->dy + 1) * 3 + (a->dx + 1)]++;
-    }
-}
-
-long
-pirr_action_log_common_prefix(const pirr_action_log_t *a,
-                              const pirr_action_log_t *b) {
-    assert(a && b);
-    const long n = (long)(a->n < b->n ? a->n : b->n);
-    long i = 0;
-    while (i < n &&
-           memcmp(&a->actions[i], &b->actions[i], sizeof(pirr_action_t)) == 0)
-        i++;
-    return i;
-}
-
 int
 pirr_action_log_fork(const pirr_action_log_t *src, long k,
                      const pirr_action_t *extra, size_t n_extra, FILE *out) {

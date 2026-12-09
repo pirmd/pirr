@@ -339,8 +339,8 @@ test_world_summary_matches_recompute(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
     pirr_world_init(&a, 42, &b1);
-    for (int cy = a.win_cy; cy < a.win_cy + PIRR_WINDOW_CY; cy++)
-        for (int cx = a.win_cx; cx < a.win_cx + PIRR_WINDOW_CX; cx++) {
+    for (int cy = a.win_cy; cy < a.win_cy + PIRR_WINDOW_C; cy++)
+        for (int cx = a.win_cx; cx < a.win_cx + PIRR_WINDOW_C; cx++) {
             pirr_chunk_summary_t s;
             assert(pirr_world_summary(&a, cx * PIRR_CHUNK, cy * PIRR_CHUNK, &s) == 1);
             /* brute force over the chunk; field slots: alt = 0, hum = 1 */
@@ -372,7 +372,6 @@ test_world_summary_matches_recompute(void) {
                    s.alt_mean == b.alt_mean);
             assert(s.hum_min == b.hum_min && s.hum_max == b.hum_max &&
                    s.hum_mean == b.hum_mean);
-            assert(s.flags == 0 && s.poi == 0);
             int total = 0;
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
                 total += s.tiles[t];
@@ -455,8 +454,8 @@ test_world_summary_visit_save_load(void) {
            after.hum_mean == before.hum_mean);
 
     /* window chunks of the reloaded world are stored and complete */
-    for (int cy = b.win_cy; cy < b.win_cy + PIRR_WINDOW_CY; cy++)
-        for (int cx = b.win_cx; cx < b.win_cx + PIRR_WINDOW_CX; cx++) {
+    for (int cy = b.win_cy; cy < b.win_cy + PIRR_WINDOW_C; cy++)
+        for (int cx = b.win_cx; cx < b.win_cx + PIRR_WINDOW_C; cx++) {
             pirr_chunk_summary_t s;
             assert(pirr_world_summary(&b, cx * PIRR_CHUNK, cy * PIRR_CHUNK, &s) == 1);
             int total = 0;

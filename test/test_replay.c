@@ -20,7 +20,7 @@ static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 static void
 check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
     pirr_replay_t j;
-    assert(pirr_replay_open(&j, log, seed) == 0);
+    assert(pirr_replay_open(&j, log, seed, 1) == 0);
     static uint64_t want[MAX_CHK];
     static long at[MAX_CHK];
     int n_chk = 0;
@@ -90,7 +90,7 @@ main(void) {
      * out-of-window probes of map must not change the state hash. */
     {
         pirr_replay_t j;
-        assert(pirr_replay_open(&j, &log, 7) == 0);
+        assert(pirr_replay_open(&j, &log, 7, 1) == 0);
         assert(pirr_replay_seek(&j, 128) == 0);
         const uint64_t h = pirr_replay_hash(&j);
         FILE *f = tmpfile();
@@ -135,7 +135,7 @@ main(void) {
         for (long i = 0; i < (long)wl.n; i++)
             buf[i] = PIRR_ACTION_WAIT;
         pirr_replay_t j;
-        assert(pirr_replay_open(&j, &wl, 5) == 0);
+        assert(pirr_replay_open(&j, &wl, 5, 1) == 0);
         pirr_cond_t dead = { .kind = PIRR_COND_DEAD };
         assert(!pirr_cond_holds(&j, &dead));
         long scan = -1;
@@ -166,7 +166,7 @@ main(void) {
      * image center. */
     {
         pirr_replay_t j;
-        assert(pirr_replay_open(&j, &log, 7) == 0);
+        assert(pirr_replay_open(&j, &log, 7, 1) == 0);
         assert(pirr_replay_seek(&j, 64) == 0);
         FILE *f = tmpfile();
         assert(f);

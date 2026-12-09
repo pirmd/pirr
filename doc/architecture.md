@@ -13,7 +13,7 @@ Four modules, with a single direction of dependencies:
   the heap (snapshot tmpfiles), so it stays out of core. The invariant
   "the state at K never depends on the path taken" is checked by
   `pirr-cli verify` and test/test_replay.c. Pure log-text operations
-  (stats, common prefix, fork) live in core's action_log.c instead.
+  (fork) live in core's action_log.c instead.
 - src/app is the glue between core and the screen: pxl, input, rendering.
   It builds the pirr binary.
 - src/cli is a CLI over core and replay: action log replay, report,

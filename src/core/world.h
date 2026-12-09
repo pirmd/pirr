@@ -12,10 +12,9 @@
 #include "rlk.h"
 
 #define PIRR_CHUNK     32                               /* chunk edge, tiles */
-#define PIRR_WINDOW_CX 3                                /* window, chunks */
-#define PIRR_WINDOW_CY 3
-#define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_CX)    /* window size, tiles */
-#define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_CY)
+#define PIRR_WINDOW_C  3                               /* window edge, chunks */
+#define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_C)     /* window size, tiles */
+#define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_C)
 /* Recording cap of the tile-diff list, not a sim limit: past it
  * rlk_world_set fails and sim.c asserts (SIGABRT). The 256-step fuzz
  * policy stays below it; a longer AFL input may cross it, and AFL records
@@ -75,15 +74,12 @@ typedef struct {
  * rlk_world_chunks_t record table (see world.c). Computed at window
  * (re)generation from the pure world plus the recorded diffs (single-tile
  * evaluation + macro fields), so a stored summary is bit-identical to a
- * recomputation. The flags/poi fields are future consumers' slots, present
- * and zero for now. The visit clock (last_visit) lives in the rlk record
+ * recomputation. The visit clock (last_visit) lives in the rlk record
  * header, not here. Not folded into the state hash. */
 typedef struct {
     uint16_t tiles[PIRR_TILE_COUNT];  /* per-type tile counts */
     float alt_min, alt_max, alt_mean; /* m */
     float hum_min, hum_max, hum_mean; /* 0..1 */
-    uint32_t flags;                   /* future: present, 0 */
-    uint32_t poi;                     /* future: present, 0 */
 } pirr_chunk_summary_t;
 
 /* Caller-provided world buffers, borrowed (not copied) by pirr_world_t:

@@ -10,13 +10,6 @@
 
 #include "replay.h"
 
-/* Single tile-name helper shared with the pirr-cli summary. */
-const char *
-pirr_replay_tile_name(uint8_t t) {
-    const char *n = pirr_tile_name(t);
-    return n ? n : "?";
-}
-
 /* Full run report as "pirr-report v5" JSON: hash, checkpoints, invariants,
  * credibility, window metrics. */
 int
@@ -39,7 +32,7 @@ pirr_replay_report_json(const pirr_report_t *rep, FILE *o) {
     fprintf(o, "  \"metrics\": {\n");
     fprintf(o, "    \"tiles\": {");
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        fprintf(o, "%s\"%s\": %ld", t ? ", " : "", pirr_replay_tile_name((uint8_t)t),
+        fprintf(o, "%s\"%s\": %ld", t ? ", " : "", pirr_tile_name((uint8_t)t),
                 met->tiles[t]);
     fprintf(o, "},\n");
     fprintf(o, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
