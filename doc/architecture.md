@@ -31,13 +31,11 @@ Macro layer: continuous fields (rlk_world_field), queried at any
 coordinate without generating fine tiles. Outside the loaded window,
 this is all that exists.
 
-Fine layer: classified tiles in PIRR_CHUNK-sized chunks. Each tile is a
-pure function of (seed, wx, wy), so a tile carries the same type and
-values in any chunk or window containing it.
-
-Each fine tile has two faces: the rlk tile (classified type, flags) and
-the continuous values of the parallel side grid declared in world.h.
-Both are pure functions of (seed, wx, wy).
+Fine layer: classified tiles in PIRR_CHUNK-sized chunks. A fine tile has
+two faces: the rlk tile (classified type, flags) and the continuous
+values of the parallel side grid declared in world.h. Both are pure
+functions of (seed, wx, wy), so a tile carries the same type and values
+in any chunk or window containing it.
 
 The sim keeps a sliding window of 3x3 chunks around the player. It
 regenerates the window when the player crosses a chunk boundary.
@@ -68,17 +66,14 @@ An entity is a position plus its own state:
 - an inventory.
 
 Every applied action ages all entities by its cost in seconds
-(pirr_needs_update). Thirst, hunger and fatigue drain at rates modulated
-by the tile under the entity (temperature, humidity, cover) and by the
-other needs: cold, hunger or thirst tire faster, and a wound bleeds,
-worse when infected. Warmth relaxes toward a tile- and
-activity-dependent equilibrium.
+(pirr_needs_update). Drains are modulated by the tile under the entity,
+by the other needs and by the wound; warmth relaxes toward an
+equilibrium. The full cascade is the contract in entity.h.
 
-Wounds progress on their own clock (pirr_wound_update). Dirty turns
-infected, infected worsens and is mortal at severity 3, and a clean
-wound on a resting entity heals. A successful move under fatigue on wet
-or rough ground, or felling wood with no stone in the pack, can wound
-the mover. The roll is deterministic, from seed, clock and id.
+Wounds progress on their own clock (pirr_wound_update), on deterministic
+rolls hashed from seed, clock and id; the progression contract is in
+entity.h. A risky move under fatigue, or felling wood with no stone in
+the pack, can wound the mover.
 
 An entity dies when a reservoir reaches 0 (cold, thirst, hunger,
 exhaustion) or an infected severity-3 wound worsens. The cause is
@@ -105,10 +100,8 @@ harvested (another flag diff). `drink` restores thirst next to water,
 to water.
 
 These are action log lines with their own time cost (action_log.h, log
-v9). Moves are cardinal (2 s) or diagonal `move NE/NW/SE/SW` (3 s). A
-blocked action still costs its time, so the sum of the action costs
-always equals the clock advance. The inventory is folded into
-pirr_sim_hash and stored in saves.
+v9). A blocked action still costs its time, so the sum of the action
+costs always equals the clock advance.
 
 ## Rest, sleep and cold
 
@@ -122,22 +115,17 @@ condition on the action, not a recipe. A sleep is cut short when a need
 reaches tier P3, so its effective clock cost can be below the nominal
 one. Every other action is atomic.
 
-After death the app shows the death screen: survival time, cause, seed,
-then replay the same seed (r) or take the next seed (n).
-
 ## Scales
 
 Time, distance and mass each have one unit, chosen so the survival loop
 reads in days, tiles and kilos:
 
-- Time is the action clock in seconds (sim.h): one day is 86400 s and a
-  game starts at J1 08:00. Every applied action advances the clock by its
-  cost (action.h): move 2 s (diagonal 3 s), wait/place/take 10 s,
-  drink/clean 1 min, cut 4 min, eat 5 min, rest 10 min, sleep up to 8 h.
-  The app is turn-based: it blocks on input and one key press is one
-  action, so real play time grows with the number of actions, not with
-  the wall clock. Three simulated days (259200 s) are nine sleeps (nine
-  key presses) or 129600 moves.
+- Time is the action clock in seconds (sim.h): one day is 86400 s, a game
+  starts at J1 08:00, and every applied action advances the clock by its
+  cost (action.h). The app is turn-based: one key press is one action,
+  so play time grows with the number of actions, not with the wall
+  clock. Three simulated days (259200 s) are nine sleeps (nine key
+  presses) or 129600 moves.
 - Distance is the tile. There is no meters-per-tile constant: meters exist
   only for altitude (PIRR_ALT_SCALE_M maps the altitude field to
   0..1200 m, sea level at 480 m, lapse 0.0065 C/m). The 2 s move cost is a
@@ -157,11 +145,10 @@ reads in days, tiles and kilos:
 
 ## Determinism
 
-The final state is a pure function of the seed and the action log.
-pirr_sim_hash folds the seed, the clock, the entities (position, needs,
-wound, dead flag and cause, inventory), the tiles and their values into
-a single number. Reference hashes live in test/golden/. A hash that
-changes means a mechanics change, and it is never silent.
+The final state is a pure function of the seed and the action log; the
+fold is pirr_sim_hash (concepts.md, "State hash"). Reference hashes
+live in test/golden/, replayed by make test; the never-silent rule for a
+moved hash is in doc/devel.md, "Oracles".
 
 Worldgen is IEEE-exact, with no transcendental libm and no FMA
 contraction, so hashes reproduce on any conforming machine.

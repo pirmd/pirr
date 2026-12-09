@@ -35,9 +35,9 @@ typedef struct {
     uint32_t prev_seq;                   /* sim result_seq already posted */
     char     msg[96];                    /* bottom message line */
     int      show_inv;                   /* pack panel toggle (i) */
-    int      show_dev;                   /* dev HUD toggle (F2), off by default */
-    int      show_help;                  /* help overlay toggle (?), off */
-    int      zoom;                       /* zoom factor 1..4 (+/-), 2 by default */
+    int      show_dev;                   /* dev HUD toggle (F2) */
+    int      show_help;                  /* help overlay toggle (?) */
+    int      zoom;                       /* zoom factor 1..4, default 2 */
     int      facing;                     /* +1 right / -1 left: app-side only,
                                             set from the last move key in main,
                                             never folded into sim or hash */

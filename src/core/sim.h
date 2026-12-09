@@ -49,7 +49,7 @@ typedef enum {
 
 typedef struct {
     uint64_t  seed;
-    uint64_t  turn;   /* action clock in seconds, starts at PIRR_CLOCK_START_S */
+    uint64_t  turn;   /* action clock in seconds */
     pirr_world_t       world;
     pirr_entity_t      ents_buf[PIRR_MAX_ENTITIES];
     pirr_entity_list_t ents;

@@ -8,12 +8,12 @@
 
 #define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
 
-/* Distribution oracle over the spawn-window metrics of seeds 1..64,
- * captured 2026-12-05 (mode record). Float columns compare within
- * SURVEY_TOL, count columns exactly; center_in_largest is a rate over the
- * seeds (float). Re-record with `test_core_metrics record` on an
- * intentional worldgen change, paste the printed table, review the diff.
- * Pattern after rlk test_tilemap_gen.c SURVEY_Q. */
+/* Distribution oracle over the spawn-window metrics of seeds 1..64
+ * (mode record). Float columns compare within SURVEY_TOL, count columns
+ * exactly; center_in_largest is a rate over the seeds (float).
+ * Re-record with `test_core_metrics record` on an intentional worldgen
+ * change, paste the printed table, review the diff. Pattern after rlk
+ * test_tilemap_gen.c SURVEY_Q. */
 #define SURVEY_SEEDS 64
 #define SURVEY_TOL   1e-3
 enum { SURVEY_NCOLS = 13 };   /* per-window metric columns + cil rate */
@@ -29,20 +29,32 @@ static const int SURVEY_IS_INT[SURVEY_NCOLS] = {
 };
 
 static const quant_t SURVEY_Q[SURVEY_NCOLS] = {
-    /*       min       p5       med       p95       max     metric */
-    { 0.145725f, 0.175456f, 0.230252f, 0.310438f, 0.353733f },  /* water_frac */
-    { 0.646267f, 0.689562f, 0.765191f, 0.824544f, 0.854275f },  /* land_frac */
-    { 1.780876f, 1.851167f, 1.920967f, 1.987163f, 2.027709f },  /* entropy */
-    { 0.155592f, 0.164912f, 0.180482f, 0.195450f, 0.206250f },  /* edge_frac */
-    { 2.561397f, 2.632236f, 2.755110f, 2.869185f, 2.912908f },  /* pair_entropy */
-    { 238.000000f, 260.000000f, 292.000000f, 336.000000f, 340.000000f },  /* n_patches */
-    { 410.000000f, 449.000000f, 514.000000f, 613.000000f, 652.000000f },  /* speckle_tiles */
-    { 0.959896f, 0.962655f, 0.969988f, 0.974852f, 0.980510f },  /* moran_alt */
-    { 0.931442f, 0.942223f, 0.949195f, 0.955031f, 0.957832f },  /* moran_hum */
-    { 0.954077f, 0.954722f, 0.959063f, 0.962302f, 0.963802f },  /* moran_tmp */
-    { 0.934414f, 0.941205f, 0.951065f, 0.959255f, 0.961853f },  /* moran_fert */
-    { 2.000000f, 3.000000f, 7.000000f, 15.000000f, 17.000000f },  /* n_comp */
-    { 4547.000000f, 5791.000000f, 6977.000000f, 7573.000000f, 7872.000000f },  /* largest */
+    /* water_frac */
+    { 0.145725f, 0.175456f, 0.230252f, 0.310438f, 0.353733f },
+    /* land_frac */
+    { 0.646267f, 0.689562f, 0.765191f, 0.824544f, 0.854275f },
+    /* entropy */
+    { 1.780876f, 1.851167f, 1.920967f, 1.987163f, 2.027709f },
+    /* edge_frac */
+    { 0.155592f, 0.164912f, 0.180482f, 0.195450f, 0.206250f },
+    /* pair_entropy */
+    { 2.561397f, 2.632236f, 2.755110f, 2.869185f, 2.912908f },
+    /* n_patches */
+    { 238.000000f, 260.000000f, 292.000000f, 336.000000f, 340.000000f },
+    /* speckle_tiles */
+    { 410.000000f, 449.000000f, 514.000000f, 613.000000f, 652.000000f },
+    /* moran_alt */
+    { 0.959896f, 0.962655f, 0.969988f, 0.974852f, 0.980510f },
+    /* moran_hum */
+    { 0.931442f, 0.942223f, 0.949195f, 0.955031f, 0.957832f },
+    /* moran_tmp */
+    { 0.954077f, 0.954722f, 0.959063f, 0.962302f, 0.963802f },
+    /* moran_fert */
+    { 0.934414f, 0.941205f, 0.951065f, 0.959255f, 0.961853f },
+    /* n_comp */
+    { 2.000000f, 3.000000f, 7.000000f, 15.000000f, 17.000000f },
+    /* largest */
+    { 4547.000000f, 5791.000000f, 6977.000000f, 7573.000000f, 7872.000000f },
 };
 static const float SURVEY_CIL = 0.968750f;   /* center_in_largest rate */
 
@@ -104,11 +116,11 @@ survey_compute(int nseeds, quant_t *q, float *cil) {
 static void
 survey_print(const quant_t *q, float cil) {
     printf("static const quant_t SURVEY_Q[SURVEY_NCOLS] = {\n");
-    printf("    /*       min       p5       med       p95       max     metric */\n");
     for (int c = 0; c < SURVEY_NCOLS; c++)
-        printf("    { %.6ff, %.6ff, %.6ff, %.6ff, %.6ff },  /* %s */\n",
+        printf("    /* %s */\n    { %.6ff, %.6ff, %.6ff, %.6ff, %.6ff },\n",
+               SURVEY_NAME[c],
                (double)q[c].q[0], (double)q[c].q[1], (double)q[c].q[2],
-               (double)q[c].q[3], (double)q[c].q[4], SURVEY_NAME[c]);
+               (double)q[c].q[3], (double)q[c].q[4]);
     printf("};\n");
     printf("static const float SURVEY_CIL = %.6ff;\n", (double)cil);
 }

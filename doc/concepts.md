@@ -31,7 +31,5 @@ World state, save and the clock:
 - Chunk summary: an aggregated per-chunk record that lazy consumers read
   instead of re-evaluating every tile of a chunk.
 - Action clock: the simulation time in seconds (sim.turn). Only applied
-  actions advance it, each by its cost (src/core/action.h); the app is
-  turn-based, so one key press is one action and real play time scales
-  with the number of actions. A day is 86400 s. See doc/architecture.md
-  "Scales" for the full unit choices.
+  actions advance it, each by its cost (src/core/action.h). A day is
+  86400 s; the unit choices are in doc/architecture.md "Scales".

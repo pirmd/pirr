@@ -39,8 +39,8 @@ UINT64_MAX are covered by test_fuzz in this directory (batch sweeps are
 
 Commands:
 
-- `bmake fuzz` (or `bmake fuzz` from the repo root): run test_fuzz, then
-  the oracle gate, defaults FUZZ_ROB_N=1000 FUZZ_CRED_N=64; override with
+- `bmake fuzz` (here, or from the repo root): run test_fuzz, then the
+  oracle gate. Defaults FUZZ_ROB_N=1000 FUZZ_CRED_N=64; override:
   `bmake fuzz FUZZ_ROB_N=500 FUZZ_CRED_N=32`.
 - `bmake -C fuzz test`: only the engine unit tests (test_fuzz), no gate.
 - Record a new oracle after an intentional change:

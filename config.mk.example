@@ -24,7 +24,8 @@
 # A block here instruments the pirr modules only; the full gate passes
 # CFLAGS_SAN on the command line, which reaches the rlk/pxl sub-makes
 # via MAKEFLAGS: bmake clean clean-deps check CFLAGS_SAN='...'
-#CFLAGS_SAN = -fsanitize=address,undefined -fno-sanitize-recover=all -fno-omit-frame-pointer
+#CFLAGS_SAN = -fsanitize=address,undefined -fno-sanitize-recover=all \
+#  -fno-omit-frame-pointer
 #CFLAGS_SAN = -fsanitize=undefined -fno-sanitize-recover=all
 
 #CC = clang

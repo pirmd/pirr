@@ -337,9 +337,9 @@ main(int argc, char **argv) {
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_S))
                     a = PIRR_ACTION_SLEEP;
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_I))
-                    view.show_inv = !view.show_inv;   /* HUD toggle, no sim action */
+                    view.show_inv = !view.show_inv;   /* panel toggle, no sim */
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_SLASH))
-                    view.show_help = !view.show_help; /* ? help overlay, no sim action */
+                    view.show_help = !view.show_help; /* help toggle, no sim */
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_EQUAL) ||
                          pxl_app_was_triggered(&app, PXL_KEYB_KP_ADD)) {
                     if (view.zoom < PIRR_ZOOM_MAX)

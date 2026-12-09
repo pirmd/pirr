@@ -129,7 +129,7 @@ main(void) {
      * the first step where "dead" holds must agree with a linear scan. */
     {
         pirr_action_log_t wl = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
-        wl.n = 100000;   /* wait = 10s: thirst death needs ~2.5+ days of clock */
+        wl.n = 100000;   /* thirst death needs ~2.5 days of 10 s waits */
         wl.have_seed = 1;
         wl.seed = 5;
         for (long i = 0; i < (long)wl.n; i++)

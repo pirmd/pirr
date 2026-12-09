@@ -19,8 +19,7 @@
 
 static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 
-/* The first actions of the seed-7 policy log, recorded 2026-12-05
- * (byte-identical to the original awk gen_log driver). */
+/* The first actions of the seed-7 policy log. */
 static const char *const POLICY7[] = {
     "place", "move N", "move SW", "move W", "move SE", "move S",
     "wait", "rest", "move S", "move W",

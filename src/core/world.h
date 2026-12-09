@@ -11,20 +11,20 @@
 
 #include "rlk.h"
 
-#define PIRR_CHUNK     32                             /* chunk edge, tiles */
-#define PIRR_WINDOW_CX 3                              /* loaded window, chunks */
+#define PIRR_CHUNK     32                               /* chunk edge, tiles */
+#define PIRR_WINDOW_CX 3                                /* window, chunks */
 #define PIRR_WINDOW_CY 3
-#define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_CX)  /* window size, tiles */
+#define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_CX)    /* window size, tiles */
 #define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_CY)
 /* Recording cap of the tile-diff list, not a sim limit: past it
  * rlk_world_set fails and sim.c asserts (SIGABRT). The 256-step fuzz
  * policy stays below it; a longer AFL input may cross it, and AFL records
- * the abort as a crash -- intended signal, decision 2026-12-06. */
-#define PIRR_DIFF_CAP  1024                           /* max recorded tile diffs */
-#define PIRR_SUM_CAP   1024                           /* chunk summary slots (pow2) */
+ * the abort as a crash -- intended signal. */
+#define PIRR_DIFF_CAP  1024
+#define PIRR_SUM_CAP   1024                             /* slots, pow2 */
 
-#define PIRR_ALT_SCALE_M  1200.0f                     /* altitude field [0,1) -> m */
-#define PIRR_SEA_LEVEL_M  (0.40f * PIRR_ALT_SCALE_M)  /* altitude below: water */
+#define PIRR_ALT_SCALE_M  1200.0f                       /* field [0,1) -> m */
+#define PIRR_SEA_LEVEL_M  (0.40f * PIRR_ALT_SCALE_M)    /* below: water */
 
 /* Game-defined values of rlk_tile_t.type. Zone order in the wg config must
  * match this enum (the zone index is stored as the tile type). */

@@ -101,7 +101,7 @@ typedef struct {
     const pirr_tile_vals_t *tile;  /* NULL = neutral: 15 deg C, hum 0.5,
                                       alt 0, no cover */
     int      active;       /* moved this action: metabolic heat, effort */
-    int      resting;      /* rest/sleep: fatigue recovers, other drains halve */
+    int      resting;      /* resting: fatigue recovers, drains halve */
     float    load01;       /* carried mass over PIRR_CARRY_LIMIT_KG */
     float    cover_bonus;  /* branch-bed insulation (a `sleep` with branches) */
 } pirr_needs_ctx_t;

@@ -13,7 +13,7 @@
 #define PIRR_FUZZ_DEFAULT_STEPS 256L   /* actions per robustness seed */
 #define PIRR_FUZZ_DEFAULT_M     64L    /* credibility seeds 1..M */
 #define PIRR_FUZZ_WINDOWS       9      /* surveyed windows per seed (3x3) */
-#define PIRR_FUZZ_SURVEY_STRIDE 512    /* tile spacing between surveyed windows */
+#define PIRR_FUZZ_SURVEY_STRIDE 512    /* spacing between surveyed windows */
 
 /* Deterministic robustness policy: Park-Miller LCG, walk in 8 directions
  * (10% wait, 2% rest, 1% sleep, 5% place, 1% clean). Byte-identical to the

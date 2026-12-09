@@ -5,9 +5,7 @@
 - make            build pirr + pirr-cli at the repo root
 - make test       run the unit tests and replay the golden action logs
 - make lint       shellcheck the scripts and lint the C code
-- make fuzz       seed-sweep oracle gate over the tracked reports in
-                  fuzz/golden/ (FUZZ_ROB_N=1000 FUZZ_CRED_N=64 by default;
-                  override on the command line)
+- make fuzz       seed-sweep oracle gate (commands and knobs: fuzz/README)
 - make check      full gate: lint + test + fuzz, then the DEPS stamp
 - make deps       re-stamp DEPS with the rlk/pxl commits
 - make clean      remove the pirr objects; make clean-deps also cleans
@@ -15,41 +13,22 @@
 
 ## pirr-cli
 
-Single-run CLI and log inspection (full flag list in src/cli/main.c):
-
-    ./pirr-cli [--seed N] [--steps K] [--report-json out|-] [--hash-only]
-               [--save f] [--load f] [log]     (no log = stdin)
-    ./pirr-cli verify [log]           seek-vs-direct hash check
-    ./pirr-cli dump K [log]           state at step K
-    ./pirr-cli map K R [log]          ASCII map radius R at step K
-    ./pirr-cli stop COND [log]        replay until COND holds (rc 1 if never)
-    ./pirr-cli bisect COND [log]      first step where COND holds, O(log n)
-    ./pirr-cli fork K IN OUT [ACT...] OUT = "-" writes the fork on stdout
-
-COND: dead | hash != 0xH | tile = NAME | NEED < X (thirst/hunger/...)
---seed may be omitted when the log carries a "# seed N" line.
-A "-" log positional reads stdin. Exit codes: 0 ok, 1 verify mismatch or
-stop/bisect never, 2 usage, 3 action log, 4 save/load.
+Single-run CLI and log inspection over core and replay: plain replay
+with report and state hash, verify (seek vs direct), dump and map at a
+step, stop and bisect on a condition, fork a log. Full usage and exit
+codes: `pirr-cli -h` (source of truth: src/cli/main.c).
 
 ## Fuzz
 
-fuzz/ owns the mass harness fuzz_pirr: sources, Makefile, AFL corpus and
-the tracked oracle reports in fuzz/golden/. The command contract
-(subcommands, report formats, exit codes) is in fuzz/README and the
-usage() banner of fuzz/main.c.
+fuzz/ owns the mass harness fuzz_pirr: engine sources, Makefile, unit
+tests, AFL corpus and the tracked oracle reports in fuzz/golden/.
+Commands, report contract and exit codes are in fuzz/README; the usage
+banner is in fuzz/main.c. The root gate reaches fuzz/ through make fuzz.
 
-- oracle gate: make fuzz (--ref byte-compare, rc=1 on any diff)
-- smoke without the byte-compare:
-      make -C fuzz fuzz FUZZ_ROB_N=100 FUZZ_CRED_N=16
-- re-record after an intentional worldgen change:
-      bmake -C fuzz record
-  then review the diff and run make deps in the same commit
-- one seed's policy log replays standalone:
-      ./fuzz/fuzz_pirr log SEED > /tmp/j.log && ./pirr-cli /tmp/j.log
-- crash repro under gdb: rebuild sanitized first (CFLAGS_SAN on the
-  command line, so the rlk/pxl sub-makes are instrumented too via
-  MAKEFLAGS), bmake clean clean-deps check, then:
-      gdb -batch -ex run -ex bt --args ./fuzz/fuzz_pirr stdin < /tmp/j.log
+Crash repro under gdb: rebuild sanitized first (CFLAGS_SAN on the
+command line, so the rlk/pxl sub-makes are instrumented too via
+MAKEFLAGS), bmake clean clean-deps check, then:
+    gdb -batch -ex run -ex bt --args ./fuzz/fuzz_pirr stdin < /tmp/j.log
 
 ## File formats
 
@@ -104,9 +83,9 @@ only. Normal builds stay uninstrumented; golden hashes must not move
 Replay one golden (the log carries its seed):
   ./pirr-cli test/golden/x.log
 
-Pass --report-json - for the per-checkpoint hashes. Then bisect the
-log: truncate it at step k (keep the magic line), replay, and compare
-hashes; the first divergent checkpoint localizes the bad action.
+Pass --report-json - for the per-checkpoint hashes, then bisect the
+divergence (first step where the hash leaves the expected value):
+  ./pirr-cli bisect 'hash != 0xH' test/golden/x.log
 A fuzz log is self-contained too:
   ./fuzz/fuzz_pirr log SEED [STEPS] > /tmp/j.log && ./pirr-cli /tmp/j.log
 

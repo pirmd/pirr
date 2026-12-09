@@ -10,7 +10,7 @@
 
 enum { F_ALT = 0, F_HUM = 1, F_TMP = 2, PIRR_N_FIELDS };
 
-#define SEA_LEVEL   (PIRR_SEA_LEVEL_M / PIRR_ALT_SCALE_M)  /* field value below which: water */
+#define SEA_LEVEL   (PIRR_SEA_LEVEL_M / PIRR_ALT_SCALE_M)
 #define BEACH_LEVEL 0.45f
 #define ROCK_LEVEL  0.80f
 #define FOREST_HUM  0.55f
@@ -40,7 +40,7 @@ write_tile(const rlk_wg_ctx_t *ctx, const void *data, rlk_tile_t *out) {
         /* Latitude from absolute world Y: values stay a pure function of
          * (seed, wx, wy), independent of any window or chunk size. */
         v->temperature = 18.0f - 22.0f * ((float)ctx->wy / 512.0f)
-                       + (tmpn - 0.5f) * 4.0f;                         /* deg C */
+                       + (tmpn - 0.5f) * 4.0f;            /* deg C */
         /* Sampled FBM fields are in [0,1) by construction (rlk/wg.h
          * field-range contract), and hum*(1-0.5*alt) stays in [0,1) too:
          * no clamp needed. */
