@@ -32,6 +32,7 @@
 #include "pxl.h"
 
 #include "pirr.h"
+#include "replay.h"
 #include "render.h"
 
 /* UX config: CLI defaults and bounds. Window size is in render.h, tile and
@@ -134,27 +135,32 @@ shots_main(const char *prog, uint64_t seed, const char *log_path,
     else if (frames > n)
         frames = n;
 
-    pirr_sim_t sim;
-    pirr_sim_init(&sim, seed, &wbuf);
+    /* linear shots: no snapshots, the shared replay engine applies the log
+     * exactly like pirr-cli does */
+    pirr_replay_t j;
+    if (pirr_replay_open_ex(&j, &log, seed, 0)) {
+        fprintf(stderr, "%s: replay init failure\n", prog);
+        return 2;
+    }
     static pirr_render_t view;
-    pirr_render_init(&view, &sim);
+    pirr_render_init(&view, &j.sim);
     view.zoom = (int)zoom;
 
-    long applied = 0;
     for (long k = 0; k < frames; k++) {
-        long target = n > 0 ? (k + 1) * n / frames : 0;
-        while (applied < target) {
-            pirr_sim_apply(&sim, actions[applied]);
-            if (actions[applied].kind == PIRR_ACT_MOVE &&
-                actions[applied].dx != 0)
-                view.facing = actions[applied].dx > 0 ? 1 : -1;
-            applied++;
+        const long target = n > 0 ? (k + 1) * n / frames : 0;
+        while (j.pos < target) {
+            pirr_replay_step(&j);
+            const pirr_action_t *a = &j.acts[j.pos - 1];
+            if (a->kind == PIRR_ACT_MOVE && a->dx != 0)
+                view.facing = a->dx > 0 ? 1 : -1;
         }
-        if (capture(&view, &sim, dir, (int)k) != 0) {
+        if (capture(&view, &j.sim, dir, (int)k) != 0) {
             fprintf(stderr, "%s: cannot write shot %ld in %s\n", prog, k, dir);
+            pirr_replay_close(&j);
             return 1;
         }
     }
+    pirr_replay_close(&j);
     return 0;
 }
 

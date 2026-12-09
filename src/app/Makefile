@@ -12,14 +12,15 @@ HDR = render.h tiles.h palette.h sprite.h
 # pxl's exported contract (PXL_* vars)
 .include "$(PXL_DIR)/pxl.mk"
 
-CFLAGS  += -I$(RLK_DIR) $(PXL_CFLAGS) -I$(CORE_DIR)
-LDFLAGS += -L$(CORE_DIR) -lpirr-core -L$(RLK_DIR) -lrlk -lm $(PXL_LDLIBS)
+CFLAGS  += -I$(RLK_DIR) $(PXL_CFLAGS) -I$(CORE_DIR) -I$(REPLAY_DIR)
+LDFLAGS += -L$(REPLAY_DIR) -lpirr-replay -L$(CORE_DIR) -lpirr-core \
+	-L$(RLK_DIR) -lrlk -lm $(PXL_LDLIBS)
 
 CFLAGS += $(CFLAGS_SAN)
 
 all: $(BIN)
 
-$(BIN): $(SRC) $(HDR) $(CORE_LIB) $(PXL_DIR)/libpxl.a
+$(BIN): $(SRC) $(HDR) $(CORE_LIB) $(REPLAY_LIB) $(PXL_DIR)/libpxl.a
 	$(CC) $(CFLAGS) $(SRC) -o $@ $(LDFLAGS)
 
 lint:
@@ -30,6 +31,9 @@ FORCE:
 
 $(CORE_LIB): FORCE
 	$(MAKE) -C $(CORE_DIR)
+
+$(REPLAY_LIB): FORCE
+	$(MAKE) -C $(REPLAY_DIR)
 
 $(PXL_DIR)/libpxl.a: FORCE
 	$(MAKE) -C $(PXL_DIR)
