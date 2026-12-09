@@ -1,3 +1,4 @@
 fuzz_*
+test_fuzz
 !*.c
 !*.h

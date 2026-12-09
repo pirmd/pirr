@@ -3,8 +3,10 @@
 PIRR_ROOT = ${.CURDIR:H}
 
 BIN = fuzz_pirr
+TST = test_fuzz
 
-SRC = main.c fuzz.c credibility.c
+ENG = fuzz.c credibility.c
+SRC = main.c $(ENG)
 HDR = fuzz.h
 
 -include $(PIRR_ROOT)/config.mk
@@ -26,7 +28,15 @@ FUZZ_CRED_N ?= 64
 
 all: fuzz
 
-fuzz: $(BIN)
+# fuzz/ owns the fuzz engine and its tests (fuzz.h contract); the root
+# gate reaches them through here, test/ knows nothing about fuzz/.
+test: $(TST)
+	@for t in $(TST); do \
+		MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./$$t >/dev/null \
+			|| { echo "$$t FAIL"; exit 1; }; \
+	done
+
+fuzz: $(BIN) test
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./$(BIN) robustness $(FUZZ_ROB_N) \
 		--ref golden/robustness.json >/dev/null
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./$(BIN) credibility $(FUZZ_CRED_N) \
@@ -38,13 +48,16 @@ record: $(BIN)
 	./$(BIN) credibility $(FUZZ_CRED_N) > golden/credibility.json
 
 lint:
-	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(HDR)
+	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(TST).c $(HDR)
 
 $(BIN): $(SRC) $(HDR) $(CORE_LIB) $(REPLAY_LIB)
 	$(CC) $(CFLAGS) $(SRC) -o $@ $(LDFLAGS)
 
+$(TST): $(TST).c $(ENG) $(HDR) $(CORE_LIB) $(REPLAY_LIB)
+	$(CC) $(CFLAGS) $(TST).c $(ENG) -o $@ $(LDFLAGS)
+
 clean:
-	rm -f $(BIN)
+	rm -f $(BIN) $(TST)
 
 # The libs have no local rule: delegate to their own make (rebuilds only
 # when missing or stale).
@@ -57,4 +70,4 @@ $(CORE_LIB): FORCE
 $(REPLAY_LIB): FORCE
 	$(MAKE) -C $(REPLAY_DIR)
 
-.PHONY: all fuzz record lint clean
+.PHONY: all fuzz test record lint clean

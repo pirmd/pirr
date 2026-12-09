@@ -34,13 +34,15 @@ A save seed for save-stdin: ../pirr-cli --seed N --save out.bin in/policy-1.txt
 Note: PIRR_DIFF_CAP (1024 recorded tile diffs) is a recording cap, not a
 sim limit -- past it sim.c asserts (SIGABRT), which AFL records as a
 crash. The 256-step batch policy stays below it; edge seeds 0 and
-UINT64_MAX are covered by test_fuzz (batch sweeps are 1..N).
+UINT64_MAX are covered by test_fuzz in this directory (batch sweeps are
+1..N).
 
 Commands:
 
-- `bmake fuzz` (or `bmake fuzz` from the repo root): oracle gate,
-  defaults FUZZ_ROB_N=1000 FUZZ_CRED_N=64; override with
+- `bmake fuzz` (or `bmake fuzz` from the repo root): run test_fuzz, then
+  the oracle gate, defaults FUZZ_ROB_N=1000 FUZZ_CRED_N=64; override with
   `bmake fuzz FUZZ_ROB_N=500 FUZZ_CRED_N=32`.
+- `bmake -C fuzz test`: only the engine unit tests (test_fuzz), no gate.
 - Record a new oracle after an intentional change:
       bmake -C fuzz record
   review the git diff, commit it together with the change, and refresh
