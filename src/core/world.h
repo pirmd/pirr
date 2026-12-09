@@ -15,6 +15,11 @@
 #define PIRR_WINDOW_C  3                               /* window edge, chunks */
 #define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_C)     /* window size, tiles */
 #define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_C)
+/* Lattice-noise cache slots for wg field sampling: 16 B per slot, so
+ * 1 << 16 slots = 1 MiB, covering one 96x96 window fill (about 17k unique
+ * lattice points over the 3 fields). Pure memoization: bit-identical
+ * output, faster fills. */
+#define PIRR_NOISE_CACHE_CAP (1 << 16)
 /* Recording cap of the tile-diff list, not a sim limit: past it
  * rlk_world_set fails and sim.c asserts (SIGABRT). The 256-step fuzz
  * policy stays below it; a longer AFL input may cross it, and AFL records
@@ -92,6 +97,10 @@ typedef struct {
         uint8_t b[PIRR_SUM_CAP * (sizeof(rlk_world_rec_t) +
                                   sizeof(pirr_chunk_summary_t) + 7)];
     } sum;
+    union {   /* 8-aligned slots for the rlk lattice-noise cache */
+        uint64_t align;
+        rlk_noise_cache_entry_t slots[PIRR_NOISE_CACHE_CAP];
+    } noise_cache;
 } pirr_world_buffers_t;
 
 typedef struct {
@@ -102,6 +111,7 @@ typedef struct {
                                     * caller's buffers: must outlive w */
     pirr_tile_vals_t    *vals;     /* borrowed from the caller's buffers */
     rlk_world_chunks_t   chunks;   /* record table over the caller's sum buf */
+    rlk_noise_cache_t    noise_cache; /* lattice memo over the caller's buf */
     pirr_world_writer_t  writer;
     int win_cx, win_cy;            /* chunk coords of the window origin */
     int win_valid;                 /* tm/vals hold the window at win_cx/cy */

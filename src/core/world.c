@@ -149,6 +149,14 @@ pirr_world_init_lazy(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) 
     w->rw.chunk_size = PIRR_CHUNK;
     w->rw.diffs = w->diff_buf;
     w->rw.diff_cap = PIRR_DIFF_CAP;
+
+    /* Lattice-noise memoization for field sampling: bit-identical output,
+     * faster chunk fills. rlk_world_init -> rlk_wg_init propagates it to
+     * the per-field noise generators, so set wg->cache first. */
+    rlk_noise_cache_init(&w->noise_cache, PIRR_NOISE_CACHE_CAP,
+                         buf->noise_cache.slots);
+    wg->cache = &w->noise_cache;
+
     rlk_world_init(&w->rw);
 
     rlk_tilemap_init(&w->tm, PIRR_WINDOW_W, PIRR_WINDOW_H, buf->tile,
