@@ -1,7 +1,7 @@
 /* pirr - game binary: pxl window, input -> actions -> sim.
  *
- * pirr [-h|--help] [--seed N] [--width W --height H] [--zoom Z]
- *                                                  interactive window
+ * pirr [-h|--help] [--seed N] [--width W --height H]
+ *                                    interactive window
  * pirr --seed N --log J --frames K --shots-dir D       offscreen replay:
  *   K evenly spaced P6 PPM frames, no display needed
  *
@@ -9,7 +9,7 @@
  * terminal prompt. The window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
  * --width/--height override it and F11 toggles fullscreen (the render
  * follows the actual canvas size). F2 toggles the dev HUD, ? the help
- * overlay, +/- zoom the view (1..4, --zoom Z at launch). On death the
+ * overlay, +/- zoom the view (1..4). On death the
  * death screen offers r (replay the same seed), n (next seed, no prompt)
  * and escape (quit).
  *
@@ -41,7 +41,6 @@
 #define PIRR_WIN_MAX       7680
 #define PIRR_ZOOM_MIN      1
 #define PIRR_ZOOM_MAX      4
-#define PIRR_ZOOM_DEFAULT  2
 #define PIRR_SEED_DEFAULT  1u
 
 static pirr_world_buffers_t wbuf;
@@ -98,7 +97,7 @@ capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
  * defaults to stdin, like pirr-cli. */
 static int
 shots_main(const char *prog, uint64_t seed, const char *log_path,
-           long frames, const char *dir, long zoom) {
+           long frames, const char *dir) {
     const char *jname = log_path ? log_path : "<stdin>";
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
@@ -144,7 +143,6 @@ shots_main(const char *prog, uint64_t seed, const char *log_path,
     }
     static pirr_render_t view;
     pirr_render_init(&view, &j.sim);
-    view.zoom = (int)zoom;
 
     for (long k = 0; k < frames; k++) {
         const long target = n > 0 ? (k + 1) * n / frames : 0;
@@ -168,10 +166,10 @@ static void
 usage(const char *prog, FILE *out) {
     fprintf(out,
             "usage: %s [-h|--help] [--seed N] [--width W] [--height H]"
-            " [--zoom Z] [--log FILE] [--frames K] [--shots-dir DIR]\n"
+            " [--log FILE] [--frames K] [--shots-dir DIR]\n"
             "  interactive: window %dx%d by default, seed %u without --seed,"
-            " zoom %d without --zoom, F11 fullscreen, F2 dev HUD, ? help\n",
-            prog, PIRR_WIN_W, PIRR_WIN_H, PIRR_SEED_DEFAULT, PIRR_ZOOM_DEFAULT);
+            " F11 fullscreen, F2 dev HUD, ? help\n",
+            prog, PIRR_WIN_W, PIRR_WIN_H, PIRR_SEED_DEFAULT);
 }
 
 /* CLI state filled by parse_args. */
@@ -180,7 +178,7 @@ typedef struct {
     const char *log_path;
     const char *shots_dir;
     long frames;
-    long win_w, win_h, zoom;
+    long win_w, win_h;
 } cli_cfg_t;
 
 static int
@@ -204,7 +202,6 @@ parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
     const opt_t opts[] = {
         { "-h", OPT_FLAG, NULL, 0, 0 },     { "--help", OPT_FLAG, NULL, 0, 0 },
         { "--seed", OPT_U64, &cfg->seed, 0, 0 },
-        { "--zoom", OPT_LONG, &cfg->zoom, PIRR_ZOOM_MIN, PIRR_ZOOM_MAX },
         { "--width", OPT_LONG, &cfg->win_w, PIRR_WIN_MIN, PIRR_WIN_MAX },
         { "--height", OPT_LONG, &cfg->win_h, PIRR_WIN_MIN, PIRR_WIN_MAX },
         { "--log", OPT_STR, &cfg->log_path, 0, 0 },
@@ -251,8 +248,7 @@ main(int argc, char **argv) {
 
     /* Defaults match pirr-cli: seed 1, no prompt without --seed. */
     cli_cfg_t cfg = { .seed = PIRR_SEED_DEFAULT, .frames = 8,
-                      .win_w = PIRR_WIN_W, .win_h = PIRR_WIN_H,
-                      .zoom = PIRR_ZOOM_DEFAULT };
+                      .win_w = PIRR_WIN_W, .win_h = PIRR_WIN_H };
     const int prc = parse_args(argc, argv, prog, &cfg);
     if (prc == 1)
         return 0;               /* -h/--help printed on stdout */
@@ -261,7 +257,7 @@ main(int argc, char **argv) {
 
     if (cfg.shots_dir)
         return shots_main(prog, cfg.seed, cfg.log_path, cfg.frames,
-                          cfg.shots_dir, cfg.zoom);
+                          cfg.shots_dir);
 
     pxl_app_cfg_t app_cfg = {
         .title = "pirr",
@@ -284,7 +280,6 @@ main(int argc, char **argv) {
         pirr_sim_init(&sim, cfg.seed, &wbuf);
         static pirr_render_t view;
         pirr_render_init(&view, &sim);
-        view.zoom = (int)cfg.zoom;   /* launch zoom, kept across lives */
 
         /* Turn loop: wait for an event; a key press is one action, which
          * costs its time on the sim clock. */

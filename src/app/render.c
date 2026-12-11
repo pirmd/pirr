@@ -86,7 +86,7 @@ blink_hidden(unsigned frame) {
  * (indented, HUD color), empty strings as spacing between categories. */
 static const char *const help_lines[] = {
     "actions",
-    "  move    arrows hjkl yubn KP1-9 (diag 3 s)",
+    "  move    arrows hjkl yubn KP 7 9 1 3 (diag 3 s)",
     "  wait    space          marker  p",
     "  act     f: drink / cut / take",
     "  eat e   clean c        rest r    sleep s",
