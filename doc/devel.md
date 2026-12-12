@@ -39,7 +39,7 @@ only; this list says where.
   and version history in src/core/action_log.h. Replayed by pirr-cli and
   pirr --log, produced by fuzz_pirr log, kept as golden replays in
   test/golden/.
-- Save (binary, little-endian via rlk serialize.h, portable): "PSIM" v7
+- Save (binary, little-endian via rlk serialize.h, portable): "PSIM" v8
   sim section, then the rlk world section and a "PSUM" v4 chunk summary
   section. Contract in src/core/sim.h and src/core/world.h, used by
   pirr-cli --save/--load.

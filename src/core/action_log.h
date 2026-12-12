@@ -28,7 +28,7 @@
  *   sleep                                sleep up to 8 h, costs at most
  *                                        PIRR_COST_SLEEP_S s; cut short when
  *                                        a need reaches tier P3
- *   clean                                clean a dirty wound at an adjacent
+ *   clean                                clean a fresh wound at an adjacent
  *                                        water tile, costs PIRR_COST_CLEAN_S s
  *
  * v2: infinite chunked world, spawn on flat land near water, water blocks
@@ -40,7 +40,7 @@
  * gains an arg field (the eat index).
  * v6: new `rest` and `sleep` actions; sleep is cut short at a P3 need, so
  * its effective clock cost can be below PIRR_COST_SLEEP_S.
- * v7: new `clean` action (clean a dirty wound next to water).
+ * v7: new `clean` action (clean a fresh wound next to water).
  * v8: diagonal moves `move NE/NW/SE/SW`, cost PIRR_COST_MOVE_DIAG_S (3 s)
  *     instead of PIRR_COST_MOVE_S (2 s) for axis-aligned moves.
  * v9: the file is renamed action log, the header magic becomes

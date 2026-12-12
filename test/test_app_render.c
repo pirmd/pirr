@@ -229,7 +229,7 @@ test_render_action_message(void) {
     pirr_render_init(&r, &s);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
-    const int water = pirr_tile_water_adjacent(&s.world, p->base.x, p->base.y);
+    const int water = pirr_world_water_adjacent(&s.world, p->base.x, p->base.y);
 
     pirr_sim_apply(&s, PIRR_ACTION_DRINK);
     assert(s.last_result == (water ? PIRR_RES_DRUNK : PIRR_RES_DRINK_BLOCKED));
@@ -345,7 +345,7 @@ test_render_message_repeat(void) {
     /* an action result on the repeat frame wins over the repeat */
     while ((r.frame % 120u) != 119u)
         draw_frame(&r, &s);
-    const int water = pirr_tile_water_adjacent(&s.world, p->base.x, p->base.y);
+    const int water = pirr_world_water_adjacent(&s.world, p->base.x, p->base.y);
     pirr_sim_apply(&s, PIRR_ACTION_DRINK);
     draw_frame(&r, &s);                     /* frame % 120 == 0 */
     assert(strcmp(r.msg, water ? "You drink." : "No water nearby.") == 0);

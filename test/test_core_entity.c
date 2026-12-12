@@ -29,8 +29,8 @@ test_entity_init_full(void) {
     pirr_sim_t s;
     pirr_sim_init(&s, 7, &wbuf);
     const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
-    assert(p && p->wound.severity == 0 && p->wound.dirty == 0 &&
-           p->wound.infected == 0);
+    assert(p && p->wound.severity == 0 &&
+           p->wound.state == PIRR_WOUND_NONE);
     assert(p->dead == 0 && p->dead_cause == PIRR_DEATH_NONE);
     for (int k = 0; k < PIRR_NEED_COUNT; k++) {
         assert(p->needs.v[k] == 1.0f);
@@ -85,70 +85,69 @@ test_second_entity_drains(void) {
     assert(pirr_sim_hash(&s) != h0);
 }
 
-/* Wound roll: deterministic, bounded by 3, dirties on a hit, and it does
- * hit at pm=30 (~3%). */
+/* Wound roll: deterministic, bounded by 3, reopens the wound on a hit,
+ * and it does hit at pm=30 (~3%). */
 static void
 test_wound_roll(void) {
-    pirr_wound_t a = {0,0,0}, b = {0,0,0};
+    pirr_wound_t a = {PIRR_WOUND_NONE, 0}, b = {PIRR_WOUND_NONE, 0};
     for (uint64_t seed = 1; seed <= 64; seed++)
         for (uint64_t turn = 0; turn < 100; turn += 7) {
             pirr_wound_roll(seed, turn, 0, 30, &a);
             pirr_wound_roll(seed, turn, 0, 30, &b);
-            assert(a.severity == b.severity && a.dirty == b.dirty &&
-                   a.infected == b.infected);
+            assert(a.severity == b.severity && a.state == b.state);
         }
     int hits = 0;
-    pirr_wound_t w = {0,0,0};
+    pirr_wound_t w = {PIRR_WOUND_NONE, 0};
     for (uint64_t turn = 0; turn < 1000; turn++) {
         const uint8_t prev = w.severity;
         pirr_wound_roll(42, turn, 0, 30, &w);
         if (w.severity > prev) {
             hits++;
-            assert(w.dirty == 1);
+            assert(w.state == PIRR_WOUND_FRESH);
         }
     }
     assert(hits > 0 && hits < 100);
-    w = (pirr_wound_t){3,0,0};
+    w = (pirr_wound_t){PIRR_WOUND_CLEANED, PIRR_WOUND_SEV_MAX};
     for (uint64_t turn = 0; turn < 10000; turn++)
         pirr_wound_roll(1, turn, 0, 1000, &w);   /* pm 1000: always hits */
-    assert(w.severity == 3);
+    assert(w.severity == PIRR_WOUND_SEV_MAX &&
+           w.state == PIRR_WOUND_FRESH);
 }
 
-/* Wound progression: dirty -> infected, infected worsens and is mortal at
- * severity 3, clean + resting heals; deterministic. */
+/* Wound progression: fresh -> infected, infected worsens and is mortal at
+ * severity 3, cleaned + resting heals back to none; deterministic. */
 static void
 test_wound_update(void) {
-    pirr_wound_t a = {2,1,0}, b = {2,1,0};
+    pirr_wound_t a = {PIRR_WOUND_FRESH, 2}, b = {PIRR_WOUND_FRESH, 2};
     for (uint64_t turn = 0; turn < 50; turn++) {
         pirr_wound_update(&a, 7, turn, 0, 3600, 0);
         pirr_wound_update(&b, 7, turn, 0, 3600, 0);
-        assert(a.severity == b.severity && a.dirty == b.dirty &&
-               a.infected == b.infected);
+        assert(a.severity == b.severity && a.state == b.state);
     }
-    /* a dirty wound turns infected within a day of hourly rolls */
+    /* a fresh wound turns infected within a day of hourly rolls */
     int infected = 0;
     for (uint64_t turn = 0; turn < 100 && !infected; turn++) {
-        pirr_wound_t probe = {2,1,0};
+        pirr_wound_t probe = {PIRR_WOUND_FRESH, 2};
         pirr_wound_update(&probe, 42, turn, 0, 3600, 0);
-        infected = probe.infected;
+        infected = probe.state == PIRR_WOUND_INFECTED;
     }
     assert(infected);
-    /* mortal: an infected severity-3 wound over a long span */
-    pirr_wound_t m = {3,1,1};
+    /* mortal: an infected wound at the severity cap over a long span */
+    pirr_wound_t m = {PIRR_WOUND_INFECTED, PIRR_WOUND_SEV_MAX};
     assert(pirr_wound_update(&m, 42, 0, 0, 28800, 0) == PIRR_DEATH_WOUND);
     /* below 3 it worsens step by step until the mortal hit */
-    pirr_wound_t g = {1,1,1};
+    pirr_wound_t g = {PIRR_WOUND_INFECTED, 1};
     uint8_t c = PIRR_DEATH_NONE;
     for (uint64_t turn = 0; turn < 100 && c == PIRR_DEATH_NONE; turn++)
         c = pirr_wound_update(&g, 42, turn, 0, 28800, 0);
     assert(c == PIRR_DEATH_WOUND && g.severity <= 3);
-    /* healing: clean, uninfected, resting -> severity drops to 0 */
-    pirr_wound_t h = {2,0,0};
+    /* healing: cleaned, resting -> severity drops to 0, back to none */
+    pirr_wound_t h = {PIRR_WOUND_CLEANED, 2};
     for (uint64_t turn = 0; turn < 100 && h.severity > 0; turn++)
         pirr_wound_update(&h, 42, turn, 0, 28800, 1);
-    assert(h.severity == 0);
-    /* no healing while dirty */
-    pirr_wound_t d = {2,1,0};
+    assert(h.severity == 0 && h.state == PIRR_WOUND_NONE);
+    /* no healing while fresh */
+    pirr_wound_t d = {PIRR_WOUND_FRESH, 2};
     for (uint64_t turn = 0; turn < 100; turn++)
         pirr_wound_update(&d, 42, turn, 0, 28800, 1);
     assert(d.severity >= 2);
@@ -171,8 +170,11 @@ test_wound_bleeds(void) {
     pirr_needs_t plain = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t hurt  = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t inf   = { .v = { 1, 1, 1, 1 } };
-    pirr_wound_t w0 = {0,0,0}, w2 = {2,1,0}, w2i = {2,1,1};
-    pirr_needs_ctx_t ctx = { .tile = NULL, .active = 0, .resting = 0,
+    pirr_wound_t w0 = {PIRR_WOUND_NONE, 0}, w2 = {PIRR_WOUND_FRESH, 2},
+                 w2i = {PIRR_WOUND_INFECTED, 2};
+    const pirr_tile_vals_t neutral = { .temperature = 15.0f,
+                                       .humidity = 0.5f };
+    pirr_needs_ctx_t ctx = { .tile = &neutral, .active = 0, .resting = 0,
                              .load01 = 0.0f, .cover_bonus = 0.0f };
     pirr_needs_update(&plain, &w0, 3600, &ctx);
     pirr_needs_update(&hurt, &w2, 3600, &ctx);
@@ -188,9 +190,11 @@ static void
 test_load_tires(void) {
     pirr_needs_t light = { .v = { 1, 1, 1, 1 } };
     pirr_needs_t heavy = { .v = { 1, 1, 1, 1 } };
-    pirr_needs_ctx_t ctx = { .tile = NULL, .active = 1, .resting = 0,
+    const pirr_tile_vals_t neutral = { .temperature = 15.0f,
+                                       .humidity = 0.5f };
+    pirr_needs_ctx_t ctx = { .tile = &neutral, .active = 1, .resting = 0,
                              .load01 = 0.0f, .cover_bonus = 0.0f };
-    pirr_wound_t w0 = {0,0,0};
+    pirr_wound_t w0 = {PIRR_WOUND_NONE, 0};
     pirr_needs_update(&light, &w0, 3600, &ctx);
     ctx.load01 = 1.0f;
     pirr_needs_update(&heavy, &w0, 3600, &ctx);
@@ -217,7 +221,7 @@ test_resting_and_cold(void) {
                               .cover = 0.0f };
     pirr_needs_ctx_t ctx = { .tile = &cold, .active = 0, .resting = 1,
                              .load01 = 0.0f, .cover_bonus = 0.0f };
-    pirr_wound_t w0 = {0,0,0};
+    pirr_wound_t w0 = {PIRR_WOUND_NONE, 0};
     const float thirst0 = n.v[PIRR_NEED_THIRST];
     const float fat0 = n.v[PIRR_NEED_FATIGUE];
     pirr_needs_update(&n, &w0, 3600, &ctx);
@@ -289,8 +293,8 @@ test_needs_bounds_many_seeds(void) {
         for (int i = 0; i < 256; i++) {
             pirr_sim_apply(&s, acts[i % 6]);
             const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
-            assert(p->wound.severity <= 3 && p->wound.dirty <= 1 &&
-                   p->wound.infected <= 1);
+            assert(p->wound.severity <= 3 &&
+                   p->wound.state < PIRR_WOUND_COUNT);
             assert(p->dead <= 1 && p->dead_cause < PIRR_DEATH_COUNT);
             for (int k = 0; k < PIRR_NEED_COUNT; k++)
                 assert(p->needs.v[k] >= 0.0f && p->needs.v[k] <= 1.0f);

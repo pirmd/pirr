@@ -3,7 +3,7 @@
 
 #include "shot.h"
 
-/* Deterministic debug palette, RGB per tile type. */
+/* Deterministic debug palette, RGB per tile kind. */
 static const unsigned char pal[PIRR_TILE_COUNT][3] = {
     {  40,  90, 200 },   /* water */
     { 210, 200, 150 },   /* sand */
@@ -28,9 +28,9 @@ pirr_replay_shot(pirr_replay_t *j, int r, FILE *out) {
             } else {
                 const rlk_tile_t t =
                     pirr_world_tile_anywhere(&j->sim.world, tx, ty);
-                if (t.type < PIRR_TILE_COUNT)
+                if (t.kind < PIRR_TILE_COUNT)
                     for (int c = 0; c < 3; c++)
-                        rgb[c] = pal[t.type][c];
+                        rgb[c] = pal[t.kind][c];
                 else
                     rgb[0] = rgb[1] = rgb[2] = 0;
                 if ((t.flags & PIRR_TILE_FLAG_MARKED) &&

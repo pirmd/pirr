@@ -1,7 +1,7 @@
 #ifndef PIRR_METRICS_H
 #define PIRR_METRICS_H
 
-/* Window metrics over a pirr_world_t: descriptive stats (type stream,
+/* Window metrics over a pirr_world_t: descriptive stats (kind stream,
  * per-field stats, walkable connectivity) plus the generator-contract
  * gate. Pure measurement: deterministic per (seed, diffs, window),
  * computed on demand, not part of the state hash. */
@@ -11,10 +11,10 @@
 #include "world.h"
 
 typedef struct {
-    long tile_counts[PIRR_TILE_COUNT]; /* type histogram of the window */
+    long tile_counts[PIRR_TILE_COUNT]; /* kind histogram of the window */
     float water_frac, land_frac; /* water / enterable fractions */
     float entropy;               /* rlk_stats_entropy of the histogram */
-    float edge_frac;             /* rlk_stats_edge_frac of the type stream */
+    float edge_frac;             /* rlk_stats_edge_frac of the kind stream */
     float pair_entropy;          /* rlk_stats_pair_entropy, bits/pair */
     int n_patches;               /* rlk_stats_patches, 4-conn */
     int speckle_tiles;           /* tiles of patches <= RLK_STATS_SPECKLE_K */
@@ -25,7 +25,7 @@ typedef struct {
 
 /* Caller-owned scratch for pirr_world_metrics (no allocation in core). */
 typedef struct {
-    uint8_t stream[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* type stream */
+    uint8_t stream[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* kind stream */
     int pair_count[PIRR_TILE_COUNT * PIRR_TILE_COUNT]; /* pair_entropy */
     uint8_t seen[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* comps flood */
     int stack[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* patches + comps */

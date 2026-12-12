@@ -1,13 +1,8 @@
 #ifndef PIRR_ENTITY_H
 #define PIRR_ENTITY_H
 
-/* Entities: positioned actors that carry their own needs, wounds and
- * inventory. The player is entity 0, nothing special-cases it. Needs are
- * continuous reservoirs in [0,1] (1 = satisfied), drained by the action
- * clock and modulated by the tile under the entity and by the other
- * needs. The tiers P0..P3 are display-only: the sim stays continuous.
- * The inventory is a fixed-cap list of items bounded by a total mass
- * limit; carried mass tires the mover. */
+/* Entities on top of rlk_entity_t: needs, a wound and a pack per
+ * actor. The player is entity 0; nothing special-cases it. */
 
 #include <assert.h>
 #include <stddef.h>
@@ -29,16 +24,62 @@ typedef struct {
     float v[PIRR_NEED_COUNT];   /* 0..1, 1 = satisfied */
 } pirr_needs_t;
 
-/* A wound is a state: severity (0..3, 0 = unwounded), dirty until cleaned
- * at water, infected once the dirt festers. */
+/* Display name of a need; "unknown" outside the enum. */
+static inline const char *
+pirr_need_name(int need) {
+    switch (need) {
+    case PIRR_NEED_THIRST: return "thirst";
+    case PIRR_NEED_HUNGER: return "hunger";
+    case PIRR_NEED_WARMTH: return "warmth";
+    case PIRR_NEED_FATIGUE: return "fatigue";
+    default:               return "unknown";
+    }
+}
+
+/* Display tier of a reservoir value: P0 >= 0.70, P1 >= 0.40, P2 >= 0.15,
+ * P3 below. Not display-only: the sim keys its rules on the tiers. */
+static inline int
+pirr_need_tier(float v) {
+    if (v >= 0.70f) return 0;
+    if (v >= 0.40f) return 1;
+    if (v >= 0.15f) return 2;
+    return 3;
+}
+
+/* A wound is a state machine over a severity: a hit opens it FRESH
+ * (not healable until cleaned), water care CLEANS it, an untended
+ * FRESH wound festers into INFECTED (worsens only, never heals,
+ * mortal at the severity cap) and a CLEANED wound on a resting entity
+ * heals back down to NONE. */
+typedef enum {
+    PIRR_WOUND_NONE = 0,
+    PIRR_WOUND_FRESH,
+    PIRR_WOUND_CLEANED,
+    PIRR_WOUND_INFECTED,
+    PIRR_WOUND_COUNT
+} pirr_wound_state_t;
+
+#define PIRR_WOUND_SEV_MAX 3
+
 typedef struct {
-    uint8_t severity;   /* 0..3 */
-    uint8_t dirty;      /* 1 = not cleaned since the hit */
-    uint8_t infected;   /* 1 = infection running */
+    uint8_t state;     /* pirr_wound_state_t */
+    uint8_t severity;  /* 0..PIRR_WOUND_SEV_MAX, 0 exactly when NONE */
 } pirr_wound_t;
 
+/* Display name of a wound state; "unknown" outside the enum. */
+static inline const char *
+pirr_wound_state_name(uint8_t state) {
+    switch (state) {
+    case PIRR_WOUND_NONE:     return "none";
+    case PIRR_WOUND_FRESH:    return "fresh";
+    case PIRR_WOUND_CLEANED:  return "cleaned";
+    case PIRR_WOUND_INFECTED: return "infected";
+    default:                  return "unknown";
+    }
+}
+
 typedef enum {
-    PIRR_DEATH_NONE = 0,   /* alive */
+    PIRR_DEATH_NONE = 0,
     PIRR_DEATH_COLD,
     PIRR_DEATH_THIRST,
     PIRR_DEATH_HUNGER,
@@ -47,10 +88,24 @@ typedef enum {
     PIRR_DEATH_COUNT
 } pirr_death_cause_t;
 
+/* Display name of a death cause; "unknown" outside the enum. */
+static inline const char *
+pirr_death_cause_name(uint8_t cause) {
+    switch (cause) {
+    case PIRR_DEATH_NONE:       return "none";
+    case PIRR_DEATH_COLD:       return "cold";
+    case PIRR_DEATH_THIRST:     return "thirst";
+    case PIRR_DEATH_HUNGER:     return "hunger";
+    case PIRR_DEATH_EXHAUSTION: return "exhaustion";
+    case PIRR_DEATH_WOUND:      return "wound";
+    default:                    return "unknown";
+    }
+}
+
 typedef enum {
-    PIRR_ITEM_BERRY = 0,   /* edible, grows on fertile grass/sand */
-    PIRR_ITEM_BRANCH,      /* cut from a forest tile */
-    PIRR_ITEM_STONE,       /* picked on rock */
+    PIRR_ITEM_BERRY = 0,
+    PIRR_ITEM_BRANCH,
+    PIRR_ITEM_STONE,
     PIRR_ITEM_COUNT
 } pirr_item_kind_t;
 
@@ -59,6 +114,17 @@ typedef struct {
     float   mass_kg;
     float   nutrition; /* hunger restored when eaten, 0 = not edible */
 } pirr_item_t;
+
+/* Display name of an item kind; "unknown" outside the enum. */
+static inline const char *
+pirr_item_name(uint8_t kind) {
+    switch (kind) {
+    case PIRR_ITEM_BERRY:  return "berries";
+    case PIRR_ITEM_BRANCH: return "branch";
+    case PIRR_ITEM_STONE:  return "stone";
+    default:               return "unknown";
+    }
+}
 
 #define PIRR_INV_CAP         32
 #define PIRR_CARRY_LIMIT_KG  15.0f
@@ -69,7 +135,7 @@ typedef struct {
     pirr_wound_t wound;
     uint8_t      dead;          /* 1 once a need or the wound killed it */
     uint8_t      dead_cause;    /* pirr_death_cause_t, NONE while alive */
-    uint8_t      inv_n;
+    uint8_t      n_inv;
     pirr_item_t  inv[PIRR_INV_CAP];
 } pirr_entity_t;
 
@@ -91,86 +157,43 @@ pirr_entity_get(pirr_entity_list_t *l, int id) {
     return &l->ents[(size_t)id];
 }
 
-/* Display tier of a reservoir value: P0 >= 0.70, P1 >= 0.40, P2 >= 0.15,
- * P3 below. */
-int pirr_need_tier(float v);
-
-/* Context of one needs update: the tile under the entity, what the entity
- * did during the action, and the carried load. */
 typedef struct {
-    const pirr_tile_vals_t *tile;  /* NULL = neutral: 15 deg C, hum 0.5,
-                                      alt 0, no cover */
+    const pirr_tile_vals_t *tile;  /* the tile under the entity */
     int      active;       /* moved this action: metabolic heat, effort */
     int      resting;      /* resting: fatigue recovers, drains halve */
     float    load01;       /* carried mass over PIRR_CARRY_LIMIT_KG */
     float    cover_bonus;  /* branch-bed insulation (a `sleep` with branches) */
 } pirr_needs_ctx_t;
 
-/* Advance the needs of one entity by dt seconds of action clock.
- * Thirst and hunger only drain (halved while resting); fatigue drains with
- * effort and recovers while resting; warmth relaxes toward an equilibrium
- * set by the felt temperature (air minus the altitude lapse), sheltered by
- * cover plus cover_bonus, raised by metabolic heat when active. The
- * equilibrium may be negative on a cold night: warmth then relaxes below
- * zero, is clamped to 0, and the sim flags the entity dead. Cascades: a
- * cold, hungry or thirsty entity tires faster; a wound bleeds (thirst drains
- * faster) and tires, worse when infected. Clamped to [0,1]. Deterministic. */
+/* Advance the needs of one entity by dt seconds of action clock,
+ * clamped to [0,1]. Warmth is not a drain: it relaxes toward an
+ * equilibrium of felt temperature, cover and effort -- negative on a
+ * cold night, so warmth sinks to 0 and the caller flags death. The
+ * drain model and rates: doc/entity.md. */
 void pirr_needs_update(pirr_needs_t *n, const pirr_wound_t *wound,
                        uint64_t dt, const pirr_needs_ctx_t *ctx);
-
-/* Advance a wound by dt seconds. A dirty wound can turn infected, an
- * infected one worsens (a severity-3 infected wound that worsens again is
- * mortal: returns PIRR_DEATH_WOUND), a clean uninfected wound on a resting
- * entity heals (severity -1). Rolls are per-hour per-mille rates hashed
- * from (seed, turn, id, stage) -- no PRNG state, deterministic.
- * Returns PIRR_DEATH_WOUND or PIRR_DEATH_NONE. */
-uint8_t pirr_wound_update(pirr_wound_t *w, uint64_t seed, uint64_t turn,
-                          int id, uint64_t dt, int resting);
 
 /* 1 if moving under these needs on this tile risks a wound: fatigue
  * tier >= 2 on wet (humidity >= 0.7) or rough ground. */
 int pirr_move_risky(const pirr_needs_t *n, const pirr_tile_vals_t *v,
                     int rough);
 
-/* Deterministic wound acquisition roll (per-mille chance pm): a hit, from
- * a hash of seed, turn and id -- no PRNG state, raises the severity by 1
- * (capped at 3) and dirties the wound. */
+/* Advance a wound by dt seconds of action clock: the
+ * pirr_wound_state_t machine, rolled per hour per mille from
+ * (seed, turn, id, stage) -- no PRNG state. Returns PIRR_DEATH_WOUND
+ * when an infected wound at the severity cap worsens again, else
+ * PIRR_DEATH_NONE. */
+uint8_t pirr_wound_update(pirr_wound_t *w, uint64_t seed, uint64_t turn,
+                          int id, uint64_t dt, int resting);
+
+/* Deterministic hit roll (per-mille chance pm, hashed from seed, turn
+ * and id -- no PRNG state): severity +1 up to PIRR_WOUND_SEV_MAX,
+ * and a non-infected wound reopens FRESH. */
 void pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
                      pirr_wound_t *w);
 
-/* Display name of a death cause ("none", "cold", ...); "unknown" for a
- * byte outside the enum. */
-static inline const char *
-pirr_death_cause_name(uint8_t cause) {
-    switch (cause) {
-    case PIRR_DEATH_NONE:       return "none";
-    case PIRR_DEATH_COLD:       return "cold";
-    case PIRR_DEATH_THIRST:     return "thirst";
-    case PIRR_DEATH_HUNGER:     return "hunger";
-    case PIRR_DEATH_EXHAUSTION: return "exhaustion";
-    case PIRR_DEATH_WOUND:      return "wound";
-    default:                    return "unknown";
-    }
-}
-
-/* Display name of a need ("thirst", "hunger", "warmth", "fatigue");
- * "unknown" when need is out of range. */
-static inline const char *
-pirr_need_name(int need) {
-    switch (need) {
-    case PIRR_NEED_THIRST: return "thirst";
-    case PIRR_NEED_HUNGER: return "hunger";
-    case PIRR_NEED_WARMTH: return "warmth";
-    case PIRR_NEED_FATIGUE: return "fatigue";
-    default:               return "unknown";
-    }
-}
-
 /* Item template of a kind (mass, nutrition); the kind field is set. */
 pirr_item_t pirr_item_make(uint8_t kind);
-
-/* Display name of an item kind. */
-const char *pirr_item_name(uint8_t kind);
 
 /* Total carried mass in kg. */
 float pirr_entity_mass(const pirr_entity_t *e);
@@ -179,20 +202,17 @@ float pirr_entity_mass(const pirr_entity_t *e);
  * and PIRR_CARRY_LIMIT_KG), else 0 and the pack is unchanged. */
 int pirr_entity_add(pirr_entity_t *e, const pirr_item_t *items, int n);
 
-/* Items pickable on world tile (x, y): derived from the tile type and
- * the continuous values (pure function of seed + tile), 0 if the tile is
- * outside the window, harvested (PIRR_TILE_FLAG_HARVESTED) or has nothing
- * pickable (forest yields branches through `cut`, not `take`). Fills out
- * up to cap and returns the count. */
+/* Items pickable on world tile (x, y): a pure function of the seed
+ * and the tile. Returns 0 outside the window, on a harvested tile
+ * (PIRR_TILE_FLAG_HARVESTED) or with nothing pickable (forest yields
+ * branches through `cut`, not `take`). Fills out up to cap, returns
+ * the count. */
 int pirr_tile_yield(const pirr_world_t *w, int x, int y,
                     pirr_item_t *out, int cap);
 
-/* Branch items felled by `cut` on a forest tile (count from the tile
- * hash). Fills out up to cap, returns the count; 0 if not a forest tile. */
+/* Branch items felled by `cut` on a forest tile. Fills out up to cap,
+ * returns the count; 0 if not a forest tile. */
 int pirr_tile_fell(const pirr_world_t *w, int x, int y,
                    pirr_item_t *out, int cap);
-
-/* 1 if a 4-neighbour of (x, y) is water (a drinking spot), else 0. */
-int pirr_tile_water_adjacent(const pirr_world_t *w, int x, int y);
 
 #endif /* PIRR_ENTITY_H */

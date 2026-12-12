@@ -99,7 +99,7 @@ pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
     out->water = 0;
     const int nw = sim->world.tm.w * sim->world.tm.h;
     for (int i = 0; i < nw; i++)
-        if (sim->world.tm.tiles[i].type == PIRR_TILE_WATER)
+        if (sim->world.tm.tiles[i].kind == PIRR_TILE_WATER)
             out->water++;
     for (size_t i = 0; i < n; i++) {
         const uint64_t prev = sim->turn;
@@ -367,11 +367,16 @@ pirr_fuzz_save_stdin(FILE *in, FILE *out) {
 
 /* --- robustness batch --------------------------------------------------- */
 
+/* Hit kinds (report arrays) and the invariant each hit flags. */
+enum { FZ_HIT_CRASH, FZ_HIT_UNPLAYABLE, FZ_HIT_INVARIANT };
+enum { FZ_INV_ENTITIES, FZ_INV_CLOCK, FZ_INV_NEEDS, FZ_INV_SAVE,
+       FZ_INV_MONO, FZ_INV_COST };
+
 typedef struct {
     long seed;
-    int kind;        /* 0 crash, 1 unplayable, 2 invariant */
+    int kind;        /* FZ_HIT_* */
     int rc;          /* crash: exit code / 128+signal */
-    int inv;         /* invariant: 0 entities, 1 clock, 2 needs */
+    int inv;         /* FZ_INV_* */
 } fz_hit_t;
 
 /* Print the hits of one kind as a JSON array body on out (streamed, no
@@ -384,17 +389,22 @@ print_hits(FILE *out, const fz_hit_t *hits, long n, int kind) {
             continue;
         const char *detail;
         char dbuf[64];
-        if (kind == 0) {
+        if (kind == FZ_HIT_CRASH) {
             snprintf(dbuf, sizeof dbuf, "pirr-fuzz rc=%d", hits[i].rc);
             detail = dbuf;
-        } else if (kind == 1) {
+        } else if (kind == FZ_HIT_UNPLAYABLE) {
             detail = "no water in spawn window";
         } else {
-            detail = hits[i].inv == 0 ? "entities_inside_window false"
-                   : hits[i].inv == 1 ? "clock_cost_sum false"
-                   : hits[i].inv == 2 ? "needs_in_bounds false"
-                   : hits[i].inv == 3 ? "save_load_hash mismatch"
-                   : hits[i].inv == 4 ? "needs not monotone"
+            detail = hits[i].inv == FZ_INV_ENTITIES
+                   ? "entities_inside_window false"
+                   : hits[i].inv == FZ_INV_CLOCK
+                   ? "clock_cost_sum false"
+                   : hits[i].inv == FZ_INV_NEEDS
+                   ? "needs_in_bounds false"
+                   : hits[i].inv == FZ_INV_SAVE
+                   ? "save_load_hash mismatch"
+                   : hits[i].inv == FZ_INV_MONO
+                   ? "needs not monotone"
                    : "cost_per_step exceeded";
         }
         fprintf(out, "%s{\"seed\": %ld, \"detail\": \"%s\"}",
@@ -490,49 +500,57 @@ pirr_fuzz_robustness(long n, long steps, FILE *out) {
         const int rc = WIFEXITED(status) ? WEXITSTATUS(status)
                                          : 128 + WTERMSIG(status);
         if (crashed) {
-            hits[nh++] = (fz_hit_t){ .seed = i, .kind = 0, .rc = rc };
+            hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_CRASH,
+                                     .rc = rc };
             nc++;
             size_t l = strlen(seeds_c);
             snprintf(seeds_c + l, seed_cap - l, " %ld", i);
         } else {
             if (!run.entities_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 0 };
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
+                                         .inv = FZ_INV_ENTITIES };
                 nv++;
                 size_t l = strlen(seeds_v);
                 snprintf(seeds_v + l, seed_cap - l, " %ld", i);
             }
             if (!run.clock_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 1 };
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
+                                         .inv = FZ_INV_CLOCK };
                 nv++;
                 size_t l = strlen(seeds_v);
                 snprintf(seeds_v + l, seed_cap - l, " %ld", i);
             }
             if (!run.needs_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 2 };
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
+                                         .inv = FZ_INV_NEEDS };
                 nv++;
                 size_t l = strlen(seeds_v);
                 snprintf(seeds_v + l, seed_cap - l, " %ld", i);
             }
             if (!run.save_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 3 };
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
+                                         .inv = FZ_INV_SAVE };
                 nv++;
                 size_t l = strlen(seeds_v);
                 snprintf(seeds_v + l, seed_cap - l, " %ld", i);
             }
             if (!run.needs_mono_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 4 };
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
+                                         .inv = FZ_INV_MONO };
                 nv++;
                 size_t l = strlen(seeds_v);
                 snprintf(seeds_v + l, seed_cap - l, " %ld", i);
             }
             if (!run.cost_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 2, .inv = 5 };
+                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
+                                         .inv = FZ_INV_COST };
                 nv++;
                 size_t l = strlen(seeds_v);
                 snprintf(seeds_v + l, seed_cap - l, " %ld", i);
             }
             if (run.water == 0) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = 1 };
+                hits[nh++] = (fz_hit_t){ .seed = i,
+                                        .kind = FZ_HIT_UNPLAYABLE };
                 nu++;
                 size_t l = strlen(seeds_u);
                 snprintf(seeds_u + l, seed_cap - l, " %ld", i);
@@ -549,11 +567,11 @@ pirr_fuzz_robustness(long n, long steps, FILE *out) {
             " \"invariant_violations\": %ld, \"balance_anomalies\": 0},\n",
             nc, nu, nv);
     fprintf(out, "  \"crashes\": [");
-    print_hits(out, hits, nh, 0);
+    print_hits(out, hits, nh, FZ_HIT_CRASH);
     fprintf(out, "],\n  \"unplayable\": [");
-    print_hits(out, hits, nh, 1);
+    print_hits(out, hits, nh, FZ_HIT_UNPLAYABLE);
     fprintf(out, "],\n  \"invariant_violations\": [");
-    print_hits(out, hits, nh, 2);
+    print_hits(out, hits, nh, FZ_HIT_INVARIANT);
     fprintf(out, "],\n  \"balance_anomalies\": []\n}\n");
 
     if (nc)

@@ -23,4 +23,19 @@ pirr-specific terms.
    and on-the-spot tile evaluation (the `_anywhere` family).
 3. Enum to string: a static inline switch in the public header naming
    each value, "unknown" as the fallback; no lookup table, no assert.
-   pirr_tile_type_name, pirr_need_name, pirr_death_cause_name.
+   pirr_tile_kind_name, pirr_need_name, pirr_death_cause_name. The
+   parameter takes the type its callers hold: the storage byte
+   (pirr_death_cause_name) or the family enum (pirr_tile_kind_name).
+   Each name() sits next to the enum it names.
+4. Discriminant vocabulary: `kind` names every category enum -- pirr's
+   own (pirr_act_kind_t, pirr_item_kind_t, pirr_cond_kind_t,
+   pirr_tile_kind_t) and rlk's (rlk_tile_t.kind, rlk_wg_field_kind_t,
+   bsp split kinds): one word for the concept across the ecosystem,
+   "type" staying a word of the C language. The semantic name wins
+   when one exists: wound state, death cause, action result.
+5. Discriminant storage: a serialized POD carries its discriminant as
+   a uint8_t holding the enum's constants, the comment naming the
+   enum -- the explicit width is the contract (save byte, load
+   validation < COUNT, hash folds values). A typed enum field is for
+   non-serialized config only (rlk_wg_field_t). An ordinal level with
+   arithmetic (wound severity 0..3) stays a raw integer, not an enum.

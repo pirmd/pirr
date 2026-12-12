@@ -27,7 +27,7 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
      * read the stream in place. */
     uint32_t counts[PIRR_TILE_COUNT] = { 0 };
     for (int i = 0; i < n; i++) {
-        const uint8_t t = w->tm.tiles[i].type;
+        const uint8_t t = w->tm.tiles[i].kind;
         scr->stream[i] = t;
         counts[t]++;
     }

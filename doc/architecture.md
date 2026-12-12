@@ -32,9 +32,9 @@ coordinate without generating fine tiles. Outside the loaded window,
 this is all that exists.
 
 Fine layer: classified tiles in PIRR_CHUNK_SIZE-sized chunks. A fine tile has
-two faces: the rlk tile (classified type, flags) and the continuous
+two faces: the rlk tile (classified kind, flags) and the continuous
 values of the parallel vals grid declared in world.h. Both are pure
-functions of (seed, wx, wy), so a tile carries the same type and values
+functions of (seed, wx, wy), so a tile carries the same kind and values
 in any chunk or window containing it.
 
 The sim keeps a sliding window of 3x3 chunks around the player. It
@@ -63,8 +63,8 @@ An entity is a position plus its own state:
 
 - four continuous need reservoirs: thirst, hunger, warmth, fatigue, each
   in [0,1] with 1 = satisfied;
-- a wound: severity 0..3, dirty until cleaned at water, infected once the
-  dirt festers;
+- a wound: a state machine (fresh from a hit, cleaned at water,
+  infected once the dirt festers) over a severity 0..3;
 - a dead flag with its cause;
 - an inventory.
 
@@ -79,14 +79,17 @@ entity.h. A risky move under fatigue, or felling wood with no stone in
 the pack, can wound the mover.
 
 An entity dies when a reservoir reaches 0 (cold, thirst, hunger,
-exhaustion) or an infected severity-3 wound worsens. The cause is
+exhaustion) or an infected wound at the severity cap worsens. The cause is
 recorded (dead_cause). After death the clock still advances but nothing
 else happens. Needs, wounds, the dead flag and cause are folded into
 pirr_sim_hash and stored in saves.
 
-Needs are continuous in the sim and discrete only at display. Tiers
-P0..P3 (pirr_need_tier) drive the keywords and messages of the app,
-never bars. The wound follows the same ramp on its severity.
+Needs are continuous reservoirs; the tiers P0..P3 (pirr_need_tier)
+double as the sim's discrete thresholds (sleep cut at P3, risky move
+at fatigue P2, drain cascade at P2) and drive the keywords and
+messages of the app, never bars. The wound follows the same ramp on
+its severity. The knobs and their game effect are documented in
+doc/entity.md.
 
 ## Items and forage
 
@@ -94,13 +97,13 @@ An entity carries a fixed-cap inventory of items (berries, branches,
 stones: kind, mass in kg, nutrition). The pack is bounded by a total mass
 limit (PIRR_CARRY_LIMIT_KG). Carried mass tires the mover.
 
-What grows on a tile is a pure function of the seed and the tile (type
+What grows on a tile is a pure function of the seed and the tile (kind
 and values). Fertile grass or sand grows berries, rock holds stones, and
 a forest tile is felled by `cut` into branches (a tile diff turning it to
 grass). `take` picks up everything pickable on a tile and marks it
 harvested (another flag diff). `drink` restores thirst next to water,
-`eat <index>` eats an edible pack item, `clean` cleans a dirty wound next
-to water.
+`eat <index>` eats an edible pack item, `clean` cleans a fresh wound
+next to water.
 
 These are action log lines with their own time cost (action_log.h, log
 v9). A blocked action still costs its time, so the sum of the action

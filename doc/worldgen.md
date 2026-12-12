@@ -24,7 +24,7 @@ salt a decorrelator so the fields differ on the same seed.
 ## Altitude, water, biomes
 
 The altitude field is in [0,1), read in meters through
-PIRR_ALT_SCALE_M (1200 m). The tile type is a ladder on it: below
+PIRR_ALT_SCALE_M (1200 m). The tile kind is a ladder on it: below
 PIRR_SEA_LEVEL (0.40) water, up to PIRR_BEACH_LEVEL (0.45) sand,
 above PIRR_ROCK_LEVEL (0.80) bare rock; in between, grass, or forest
 where humidity exceeds PIRR_FOREST_HUM (0.55). Where boxes overlap

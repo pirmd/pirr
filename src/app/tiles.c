@@ -30,8 +30,8 @@ shade(pxl_t c, float f) {
 }
 
 static int
-type_pal(int type) {
-    switch (type) {
+kind_pal(int kind) {
+    switch (kind) {
     case PIRR_TILE_WATER:  return PAL_WATER;
     case PIRR_TILE_SAND:   return PAL_SAND;
     case PIRR_TILE_GRASS:  return PAL_GRASS;
@@ -60,9 +60,9 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
     for (int idx = 0; idx < PIRR_SPRITE_TILE; idx++) {
         int base_idx = idx / PIRR_N_SHADES;
         int shade_lvl = idx % PIRR_N_SHADES;
-        int type = base_idx / PIRR_N_VARIANTS;
+        int kind = base_idx / PIRR_N_VARIANTS;
         int variant = base_idx % PIRR_N_VARIANTS;
-        pxl_t base = pirr_palette[type_pal(type)];
+        pxl_t base = pirr_palette[kind_pal(kind)];
         float vf = (0.85f + 0.15f * (float)variant) * pirr_shade_factor(shade_lvl);
         int col = idx % PIRR_TILES_PER_ROW, row = idx / PIRR_TILES_PER_ROW;
         for (int py = 0; py < PIRR_TILE_PX; py++) {

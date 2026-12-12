@@ -128,7 +128,7 @@ test_sim_move_enterable_only(void) {
         assert(p);
         const int nx = p->base.x + dirs[d][0], ny = p->base.y + dirs[d][1];
         const rlk_tile_t *t = pirr_world_tile(&s.world, nx, ny);
-        const int expect = (t && pirr_tile_enterable(t->type)) ? 1 : 0;
+        const int expect = (t && pirr_tile_enterable(t->kind)) ? 1 : 0;
         const uint64_t cost = (dirs[d][0] != 0 && dirs[d][1] != 0)
                               ? PIRR_COST_MOVE_DIAG_S : PIRR_COST_MOVE_S;
         int r = pirr_sim_apply(&s, MOVE(dirs[d][0], dirs[d][1]));
@@ -424,7 +424,7 @@ test_action_log_load_path(void) {
 }
 
 /* PLACE poses a marker on the player's tile: the flag is set in the loaded
- * window and in single-tile evaluation (the trace), the terrain type is
+ * window and in single-tile evaluation (the trace), the terrain kind is
  * unchanged, the action costs its time on the clock and is not a move, and
  * the state hash changes. Deterministic across two sims. */
 static void
@@ -443,7 +443,7 @@ test_sim_place_marks_tile(void) {
     assert(pirr_sim_hash(&s1) != h0);
     const rlk_tile_t *t = pirr_world_tile(&s1.world, p->base.x, p->base.y);
     assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
-    assert(t->type == before->type);
+    assert(t->kind == before->kind);
     rlk_tile_t single;
     rlk_world_tile(&s1.world.rw, p->base.x, p->base.y, &single);
     assert(single.flags & PIRR_TILE_FLAG_MARKED);
@@ -468,20 +468,20 @@ test_sim_save_load_roundtrip(void) {
     assert(pa0);
     pa0->dead = 1;   /* the dead flag is saved and folded in the hash */
     pa0->dead_cause = PIRR_DEATH_THIRST;
-    pa0->wound = (pirr_wound_t){ .severity = 2, .dirty = 1, .infected = 0 };
+    pa0->wound = (pirr_wound_t){ .state = PIRR_WOUND_FRESH, .severity = 2 };
     const uint64_t h = pirr_sim_hash(&a);
 
     FILE *f = tmpfile();
     assert(f);
     assert(pirr_sim_save(&a, f) == RLK_OK);
 
-    /* on-disk header is little-endian: magic "PSIM" LSB first, version 7 */
+    /* on-disk header is little-endian: magic "PSIM" LSB first, version 8 */
     rewind(f);
     uint8_t hdr[8];
     const size_t got = fread(hdr, 1, sizeof hdr, f);
     assert(got == sizeof hdr);
     assert(hdr[0] == 0x4D && hdr[1] == 0x49 && hdr[2] == 0x53 && hdr[3] == 0x50);
-    assert(hdr[4] == 7 && hdr[5] == 0 && hdr[6] == 0 && hdr[7] == 0);
+    assert(hdr[4] == 8 && hdr[5] == 0 && hdr[6] == 0 && hdr[7] == 0);
 
     pirr_sim_init(&b, 42, &b2);
     rewind(f);
@@ -507,8 +507,7 @@ test_sim_save_load_roundtrip(void) {
     /* needs, wound, dead flag and cause survive the roundtrip */
     assert(memcmp(&p->needs, &pa->needs, sizeof p->needs) == 0);
     assert(p->wound.severity == pa->wound.severity &&
-           p->wound.dirty == pa->wound.dirty &&
-           p->wound.infected == pa->wound.infected);
+           p->wound.state == pa->wound.state);
     assert(p->dead == pa->dead && p->dead == 1);
     assert(p->dead_cause == pa->dead_cause &&
            p->dead_cause == PIRR_DEATH_THIRST);
@@ -535,7 +534,7 @@ test_sim_spawn_enterable(void) {
         pirr_sim_init(&sim, s, &buf);
         const pirr_entity_t *p = &sim.ents.ents[PIRR_PLAYER_ID];
         const rlk_tile_t *t = rlk_tilemap_get(&sim.world.tm, p->base.x, p->base.y);
-        const int enterable = t && pirr_tile_enterable(t->type);
+        const int enterable = t && pirr_tile_enterable(t->kind);
         assert(enterable);
     }
 }
@@ -628,8 +627,8 @@ test_branch_bed(void) {
     const uint64_t ta = a.turn, tb = b.turn;
     pirr_sim_apply(&a, PIRR_ACTION_SLEEP);
     pirr_sim_apply(&b, PIRR_ACTION_SLEEP);
-    assert(pa->inv_n == 0);                  /* the bed was laid and burned */
-    assert(pb->inv_n == 0);
+    assert(pa->n_inv == 0);                  /* the bed was laid and burned */
+    assert(pb->n_inv == 0);
     /* warmth hit P3 under both (that is what cut the sleep), but the bed
      * slowed the decay: the bedded sleeper woke later */
     assert(pirr_need_tier(pa->needs.v[PIRR_NEED_WARMTH]) == 3);
@@ -677,14 +676,14 @@ water_seed(int want) {
         pirr_sim_init(&s, k, &buf);
         const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
-        if (pirr_tile_water_adjacent(&s.world, p->base.x, p->base.y) == want)
+        if (pirr_world_water_adjacent(&s.world, p->base.x, p->base.y) == want)
             return k;
     }
     assert(0);
     return 0;
 }
 
-/* CLEAN at a water tile cleans a dirty wound and costs its full time; away
+/* CLEAN at a water tile cleans a fresh wound and costs its full time; away
  * from water or with no wound it is blocked but still costs its time. */
 static void
 test_clean_action(void) {
@@ -693,24 +692,24 @@ test_clean_action(void) {
     pirr_sim_init(&s, water_seed(1), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
-    p->wound = (pirr_wound_t){ .severity = 2, .dirty = 1, .infected = 0 };
+    p->wound = (pirr_wound_t){ .state = PIRR_WOUND_FRESH, .severity = 2 };
     const uint64_t t0 = s.turn;
     assert(pirr_sim_apply(&s, PIRR_ACTION_CLEAN) == 0);
     assert(s.turn == t0 + PIRR_COST_CLEAN_S);
-    assert(p->wound.dirty == 0 && p->wound.severity == 2);
+    assert(p->wound.state == PIRR_WOUND_CLEANED && p->wound.severity == 2);
     pirr_sim_apply(&s, PIRR_ACTION_CLEAN);   /* nothing left to clean */
     assert(s.turn == t0 + 2 * PIRR_COST_CLEAN_S);
-    assert(p->wound.dirty == 0);
+    assert(p->wound.state == PIRR_WOUND_CLEANED);
 
     pirr_sim_t d;
     pirr_sim_init(&d, water_seed(0), &buf);
     pirr_entity_t *pd = pirr_entity_get(&d.ents, PIRR_PLAYER_ID);
     assert(pd);
-    pd->wound = (pirr_wound_t){ .severity = 1, .dirty = 1, .infected = 0 };
+    pd->wound = (pirr_wound_t){ .state = PIRR_WOUND_FRESH, .severity = 1 };
     const uint64_t t1 = d.turn;
     pirr_sim_apply(&d, PIRR_ACTION_CLEAN);   /* no water: blocked */
     assert(d.turn == t1 + PIRR_COST_CLEAN_S);
-    assert(pd->wound.dirty == 1);
+    assert(pd->wound.state == PIRR_WOUND_FRESH);
 }
 
 /* CUT on a forest tile without a stone (tool) in the pack rolls a wound at
@@ -724,13 +723,13 @@ test_cut_wound(void) {
         pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
         const rlk_tile_t *t0 = pirr_world_tile(&s.world, p->base.x, p->base.y);
-        if (!t0 || t0->type != PIRR_TILE_FOREST)
+        if (!t0 || t0->kind != PIRR_TILE_FOREST)
             continue;
         /* a clock value at which the no-tool cut roll (pm 20) hits; the
          * roll reads the clock after the cut's own cost */
         uint64_t k = 0;
         for (; k < 100000; k++) {
-            pirr_wound_t w = {0,0,0};
+            pirr_wound_t w = {PIRR_WOUND_NONE, 0};
             pirr_wound_roll(seed,
                             PIRR_CLOCK_START_S + k * PIRR_COST_WAIT_S
                                 + PIRR_COST_CUT_S,
@@ -743,7 +742,7 @@ test_cut_wound(void) {
             pirr_sim_apply(&s, PIRR_ACTION_WAIT);
         assert(p->wound.severity == 0);       /* waits never wound */
         pirr_sim_apply(&s, PIRR_ACTION_CUT);
-        assert(p->wound.severity == 1 && p->wound.dirty == 1);
+        assert(p->wound.severity == 1 && p->wound.state == PIRR_WOUND_FRESH);
         /* same clock, but a stone in the pack: no roll, no wound */
         pirr_sim_t s2;
         pirr_sim_init(&s2, seed, &buf);
@@ -790,7 +789,8 @@ test_death_by_wound(void) {
     pirr_sim_init(&s, mild_seed(), &buf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
-    p->wound = (pirr_wound_t){ .severity = 3, .dirty = 1, .infected = 1 };
+    p->wound = (pirr_wound_t){ .state = PIRR_WOUND_INFECTED,
+                               .severity = PIRR_WOUND_SEV_MAX };
     pirr_sim_apply(&s, PIRR_ACTION_SLEEP);   /* a full 8 h: the wound worsens */
     assert(p->dead);
     assert(p->dead_cause == PIRR_DEATH_WOUND);
@@ -858,11 +858,11 @@ test_action_results(void) {
                                                y + NB4[i][1]);
         assert(nt);
         dry[i] = *nt;
-        dry[i].type = PIRR_TILE_GRASS;
+        dry[i].kind = PIRR_TILE_GRASS;
         assert(pirr_world_set(&s.world, x + NB4[i][0],
                               y + NB4[i][1], dry[i]) == RLK_OK);
     }
-    assert(!pirr_tile_water_adjacent(&s.world, x, y));
+    assert(!pirr_world_water_adjacent(&s.world, x, y));
 
     /* wait succeeds; NONE is a full no-op (no result, no seq bump) */
     const uint32_t seq0 = s.result_seq;
@@ -880,17 +880,17 @@ test_action_results(void) {
 
     /* forest underfoot -> context CUT, cut succeeds, forest becomes grass */
     rlk_tile_t f = *t0;
-    f.type = PIRR_TILE_FOREST;
+    f.kind = PIRR_TILE_FOREST;
     assert(pirr_world_set(&s.world, x, y, f) == RLK_OK);
     assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_CUT);
     pirr_sim_apply(&s, PIRR_ACTION_CUT);
     assert(s.last_result == PIRR_RES_CUT);
-    assert(pirr_world_tile(&s.world, x, y)->type == PIRR_TILE_GRASS);
+    assert(pirr_world_tile(&s.world, x, y)->kind == PIRR_TILE_GRASS);
 
     /* water next to the player wins over the tile underfoot -> DRINK;
      * moving into water is blocked but still costs its time */
     rlk_tile_t w = dry[0];
-    w.type = PIRR_TILE_WATER;
+    w.kind = PIRR_TILE_WATER;
     assert(pirr_world_set(&s.world, x + 1, y, w) == RLK_OK);
     assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_DRINK);
     const uint64_t t_before = s.turn;
@@ -902,13 +902,13 @@ test_action_results(void) {
     for (int i = 0; i < 4; i++)
         assert(pirr_world_set(&s.world, x + NB4[i][0], y + NB4[i][1],
                               dry[i]) == RLK_OK);
-    assert(!pirr_tile_water_adjacent(&s.world, x, y));
+    assert(!pirr_world_water_adjacent(&s.world, x, y));
 
     /* rock underfoot, no water around -> TAKE; a second take is blocked
      * (the tile is harvested) */
     const rlk_tile_t *t = pirr_world_tile(&s.world, x, y);
     rlk_tile_t r = *t;
-    r.type = PIRR_TILE_ROCK;
+    r.kind = PIRR_TILE_ROCK;
     assert(pirr_world_set(&s.world, x, y, r) == RLK_OK);
     assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_TAKE);
     pirr_sim_apply(&s, PIRR_ACTION_TAKE);
@@ -927,7 +927,7 @@ test_action_results(void) {
     /* water underfoot, nothing around -> no contextual action */
     const rlk_tile_t *t2 = pirr_world_tile(&s.world, x, y);
     rlk_tile_t wa = *t2;
-    wa.type = PIRR_TILE_WATER;
+    wa.kind = PIRR_TILE_WATER;
     assert(pirr_world_set(&s.world, x, y, wa) == RLK_OK);
     assert(pirr_context_action(&s, PIRR_PLAYER_ID).kind == PIRR_ACT_NONE);
     assert(pirr_context_action(&s, 99).kind == PIRR_ACT_NONE);

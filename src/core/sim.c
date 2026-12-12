@@ -119,7 +119,7 @@ sleep_effective_dt(const pirr_entity_t *p, const pirr_needs_ctx_t *ctx,
 static int
 count_kind(const pirr_entity_t *p, uint8_t kind) {
     int n = 0;
-    for (int i = 0; i < p->inv_n; i++)
+    for (int i = 0; i < p->n_inv; i++)
         if (p->inv[i].kind == kind)
             n++;
     return n;
@@ -129,14 +129,14 @@ count_kind(const pirr_entity_t *p, uint8_t kind) {
 static void
 take_kind(pirr_entity_t *p, uint8_t kind, int n) {
     int w = 0;
-    for (int i = 0; i < p->inv_n; i++) {
+    for (int i = 0; i < p->n_inv; i++) {
         if (n > 0 && p->inv[i].kind == kind) {
             n--;
             continue;
         }
         p->inv[w++] = p->inv[i];
     }
-    p->inv_n = (uint8_t)w;
+    p->n_inv = (uint8_t)w;
 }
 
 /* Per-action effects on the player and the tile under them: sets
@@ -147,7 +147,7 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
     if (a.kind == PIRR_ACT_MOVE) {
         const rlk_tile_t *t =
             pirr_world_tile(&sim->world, p->base.x + a.dx, p->base.y + a.dy);
-        if (t && pirr_tile_enterable(t->type))
+        if (t && pirr_tile_enterable(t->kind))
             *did_move = entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
                                     a.dx, a.dy);
         sim->last_result = *did_move ? PIRR_RES_MOVED : PIRR_RES_MOVE_BLOCKED;
@@ -162,7 +162,7 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
         marked.flags |= PIRR_TILE_FLAG_MARKED;
         set_player_tile(sim, p, marked);
     } else if (a.kind == PIRR_ACT_DRINK) {
-        if (pirr_tile_water_adjacent(&sim->world, p->base.x, p->base.y)) {
+        if (pirr_world_water_adjacent(&sim->world, p->base.x, p->base.y)) {
             p->needs.v[PIRR_NEED_THIRST] += DRINK_RESTORE;
             if (p->needs.v[PIRR_NEED_THIRST] > 1.0f)
                 p->needs.v[PIRR_NEED_THIRST] = 1.0f;
@@ -195,7 +195,7 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
                 pirr_world_tile(&sim->world, p->base.x, p->base.y);
             assert(t);
             rlk_tile_t g = *t;
-            g.type = PIRR_TILE_GRASS;   /* felled: forest becomes grass */
+            g.kind = PIRR_TILE_GRASS;   /* felled: forest becomes grass */
             set_player_tile(sim, p, g);
             /* hard material without a tool (stone) in the pack can cut */
             if (count_kind(p, PIRR_ITEM_STONE) == 0)
@@ -205,11 +205,13 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
             sim->last_result = PIRR_RES_CUT_BLOCKED;
         }
     } else if (a.kind == PIRR_ACT_CLEAN) {
-        /* care at the water's edge: a dirty wound is cleaned (blocked
-         * otherwise, but the action still costs its time) */
-        if (pirr_tile_water_adjacent(&sim->world, p->base.x, p->base.y) &&
+        /* care at the water's edge: a fresh wound is cleaned (an infected
+         * one is beyond it; blocked without a wound, but the action still
+         * costs its time) */
+        if (pirr_world_water_adjacent(&sim->world, p->base.x, p->base.y) &&
             p->wound.severity > 0) {
-            p->wound.dirty = 0;
+            if (p->wound.state == PIRR_WOUND_FRESH)
+                p->wound.state = PIRR_WOUND_CLEANED;
             sim->last_result = PIRR_RES_CLEANED;
         } else {
             sim->last_result = PIRR_RES_CLEAN_BLOCKED;
@@ -220,13 +222,13 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
         sim->last_result = PIRR_RES_SLEPT;
     } else {
         assert(a.kind == PIRR_ACT_EAT);
-        if (a.arg < p->inv_n && p->inv[a.arg].nutrition > 0.0f) {
+        if (a.arg < p->n_inv && p->inv[a.arg].nutrition > 0.0f) {
             p->needs.v[PIRR_NEED_HUNGER] += p->inv[a.arg].nutrition;
             if (p->needs.v[PIRR_NEED_HUNGER] > 1.0f)
                 p->needs.v[PIRR_NEED_HUNGER] = 1.0f;
             memmove(&p->inv[a.arg], &p->inv[a.arg + 1],
-                    (size_t)(p->inv_n - a.arg - 1) * sizeof(pirr_item_t));
-            p->inv_n--;
+                    (size_t)(p->n_inv - a.arg - 1) * sizeof(pirr_item_t));
+            p->n_inv--;
             sim->last_result = PIRR_RES_ATE;
         } else {
             sim->last_result = PIRR_RES_EAT_BLOCKED;
@@ -234,9 +236,10 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
     }
 }
 
-/* Every entity ages by dt_eff: needs drain, wounds progress (dirty ->
+/* Every entity ages by dt_eff: needs drain, wounds progress (fresh ->
  * infected -> worse), and an entity dies when a reservoir hits 0 (cold,
- * thirst, hunger, exhaustion) or an infected severity-3 wound worsens.
+ * thirst, hunger, exhaustion) or an infected wound at the severity cap
+ * worsens.
  * The player's activity is the action itself, and the pack weighs on the
  * mover. */
 static void
@@ -341,10 +344,10 @@ pirr_context_action(pirr_sim_t *sim, int ent_id) {
     const pirr_entity_t *e = &sim->ents.ents[(size_t)ent_id];
     if (e->dead)
         return PIRR_ACTION_NONE;
-    if (pirr_tile_water_adjacent(&sim->world, e->base.x, e->base.y))
+    if (pirr_world_water_adjacent(&sim->world, e->base.x, e->base.y))
         return PIRR_ACTION_DRINK;
     const rlk_tile_t *t = pirr_world_tile(&sim->world, e->base.x, e->base.y);
-    if (t && t->type == PIRR_TILE_FOREST)
+    if (t && t->kind == PIRR_TILE_FOREST)
         return PIRR_ACTION_CUT;
     pirr_item_t y[PIRR_INV_CAP];
     if (pirr_tile_yield(&sim->world, e->base.x, e->base.y, y, PIRR_INV_CAP) > 0)
@@ -359,9 +362,9 @@ pirr_context_action(pirr_sim_t *sim, int ent_id) {
  * counts). v3: entities carry needs and wounds. v4: entities carry an
  * inventory. v5: entities carry a dead flag. v6: the wound is a
  * severity/dirty/infected state and the death cause is stored. v7:
- * little-endian fields. */
+ * little-endian fields. v8: the wound is a state + severity pair. */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
-#define SIM_SAVE_VERSION 7u
+#define SIM_SAVE_VERSION 8u
 
 rlk_err_t
 pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
@@ -380,14 +383,13 @@ pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
             if (!rlk_serialize_write_float(f, e->needs.v[k]))
                 return RLK_E_INVALID;
-        if (!rlk_serialize_write_u8(f, e->wound.severity) ||
-            !rlk_serialize_write_u8(f, e->wound.dirty) ||
-            !rlk_serialize_write_u8(f, e->wound.infected) ||
+        if (!rlk_serialize_write_u8(f, e->wound.state) ||
+            !rlk_serialize_write_u8(f, e->wound.severity) ||
             !rlk_serialize_write_u8(f, e->dead) ||
             !rlk_serialize_write_u8(f, e->dead_cause) ||
-            !rlk_serialize_write_u8(f, e->inv_n))
+            !rlk_serialize_write_u8(f, e->n_inv))
             return RLK_E_INVALID;
-        for (int k = 0; k < e->inv_n; k++)
+        for (int k = 0; k < e->n_inv; k++)
             if (!rlk_serialize_write_u8(f, e->inv[k].kind) ||
                 !rlk_serialize_write_float(f, e->inv[k].mass_kg) ||
                 !rlk_serialize_write_float(f, e->inv[k].nutrition))
@@ -411,7 +413,7 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     sim->ents.n = (int)n;
     for (uint32_t i = 0; i < n; i++) {
         int32_t x, y;
-        uint8_t inv_n, dead, dead_cause;
+        uint8_t n_inv, dead, dead_cause;
         pirr_entity_t e;
         if (!rlk_serialize_read_i32(f, &x) ||
             !rlk_serialize_read_i32(f, &y))
@@ -419,14 +421,15 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
             if (!rlk_serialize_read_float(f, &e.needs.v[k]))
                 return RLK_E_INVALID;
-        if (!rlk_serialize_read_u8(f, &e.wound.severity) ||
-            !rlk_serialize_read_u8(f, &e.wound.dirty) ||
-            !rlk_serialize_read_u8(f, &e.wound.infected) ||
+        if (!rlk_serialize_read_u8(f, &e.wound.state) ||
+            !rlk_serialize_read_u8(f, &e.wound.severity) ||
             !rlk_serialize_read_u8(f, &dead) ||
             !rlk_serialize_read_u8(f, &dead_cause) ||
-            !rlk_serialize_read_u8(f, &inv_n) ||
-            inv_n > PIRR_INV_CAP || dead > 1 ||
-            e.wound.severity > 3 || e.wound.dirty > 1 || e.wound.infected > 1 ||
+            !rlk_serialize_read_u8(f, &n_inv) ||
+            n_inv > PIRR_INV_CAP || dead > 1 ||
+            e.wound.state >= PIRR_WOUND_COUNT ||
+            e.wound.severity > PIRR_WOUND_SEV_MAX ||
+            (e.wound.state == PIRR_WOUND_NONE) != (e.wound.severity == 0) ||
             dead_cause >= PIRR_DEATH_COUNT ||
             (dead ? dead_cause == PIRR_DEATH_NONE
                   : dead_cause != PIRR_DEATH_NONE))
@@ -435,8 +438,8 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
         e.base.y = y;
         e.dead = dead;
         e.dead_cause = dead_cause;
-        e.inv_n = inv_n;
-        for (uint32_t k = 0; k < inv_n; k++) {
+        e.n_inv = n_inv;
+        for (uint32_t k = 0; k < n_inv; k++) {
             uint8_t kind;
             if (!rlk_serialize_read_u8(f, &kind) ||
                 !rlk_serialize_read_float(f, &e.inv[k].mass_kg) ||
@@ -476,13 +479,12 @@ pirr_sim_hash(const pirr_sim_t *sim) {
         h = rlk_hash_sub(h, (uint64_t)(uint32_t)e->base.y);
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
             h = fold_f32(h, e->needs.v[k]);
+        h = rlk_hash_sub(h, e->wound.state);
         h = rlk_hash_sub(h, e->wound.severity);
-        h = rlk_hash_sub(h, e->wound.dirty);
-        h = rlk_hash_sub(h, e->wound.infected);
         h = rlk_hash_sub(h, e->dead);
         h = rlk_hash_sub(h, e->dead_cause);
-        h = rlk_hash_sub(h, e->inv_n);
-        for (int k = 0; k < e->inv_n; k++) {
+        h = rlk_hash_sub(h, e->n_inv);
+        for (int k = 0; k < e->n_inv; k++) {
             h = rlk_hash_sub(h, e->inv[k].kind);
             h = fold_f32(h, e->inv[k].mass_kg);
             h = fold_f32(h, e->inv[k].nutrition);
@@ -498,7 +500,7 @@ pirr_sim_hash(const pirr_sim_t *sim) {
     const int n = tm->w * tm->h;
     const rlk_tile_t *t = tm->tiles;
     for (int i = 0; i < n; i++) {
-        h = rlk_hash_sub(h, t[i].type);
+        h = rlk_hash_sub(h, t[i].kind);
         h = rlk_hash_sub(h, t[i].flags);
         h = rlk_hash_sub(h, t[i].biome);
         h = rlk_hash_sub(h, t[i].variant);

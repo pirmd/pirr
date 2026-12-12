@@ -1,0 +1,9 @@
+pirr-action-log v9
+# seed 42
+# hash 0e3ccac1d17e2bf3
+# golden replay: rest, then a full night of sleep, then wake (seed 42)
+move E
+move E
+rest
+sleep
+wait

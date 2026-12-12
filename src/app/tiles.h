@@ -2,7 +2,7 @@
 #define PIRR_TILES_H
 
 /* Tileset built from the palette and the world tile types: flat fill at
- * the type's palette color, 3 deterministic variants per type (brightness
+ * the kind's palette color, 3 deterministic variants per kind (brightness
  * noise from the world seed), each in PIRR_N_SHADES brightness levels for
  * hillshading, plus the character sprite as the last tile. 16x16 pixels
  * per tile, 4 tiles per atlas row. */
@@ -39,7 +39,7 @@ pirr_shade_level(float f) {
     return s;
 }
 
-/* Atlas layout: tile ((type * PIRR_N_VARIANTS + variant) * PIRR_N_SHADES
+/* Atlas layout: tile ((kind * PIRR_N_VARIANTS + variant) * PIRR_N_SHADES
  * + shade), sprite last. Shade 0 is the darkest level. */
 #define PIRR_SPRITE_TILE (PIRR_TILE_COUNT * PIRR_N_VARIANTS * PIRR_N_SHADES)
 #define PIRR_ATLAS_TILES (PIRR_SPRITE_TILE + 1)
@@ -59,7 +59,7 @@ void pirr_tileset_build(pirr_tileset_t *t, uint64_t seed);
 /* Atlas tile index for a world tile at a shade level (0 = darkest). */
 static inline int
 pirr_tile_index(const rlk_tile_t *t, int shade) {
-    return (t->type * PIRR_N_VARIANTS + t->variant % PIRR_N_VARIANTS)
+    return (t->kind * PIRR_N_VARIANTS + t->variant % PIRR_N_VARIANTS)
            * PIRR_N_SHADES + shade % PIRR_N_SHADES;
 }
 

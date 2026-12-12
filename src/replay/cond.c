@@ -14,7 +14,7 @@ pirr_cond_holds(pirr_replay_t *j, const pirr_cond_t *c) {
     case PIRR_COND_TILE_EQ: {
         const rlk_tile_t *t =
             pirr_world_tile(&j->sim.world, pl->base.x, pl->base.y);
-        return t && t->type == c->tile;
+        return t && t->kind == c->tile_kind;
     }
     case PIRR_COND_HASH_NE:
         return pirr_sim_hash(&j->sim) != c->hash;

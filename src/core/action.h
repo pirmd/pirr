@@ -1,8 +1,8 @@
 #ifndef PIRR_ACTION_H
 #define PIRR_ACTION_H
 
-/* Actions: kinds, costs, the action type. The text action log format
- * (magic, line grammar, loader) lives in action_log.h. */
+/* Actions: kinds and costs. The text action log format (magic, line
+ * grammar, loader) lives in action_log.h. */
 
 #include <stdint.h>
 

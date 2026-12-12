@@ -1,0 +1,10 @@
+pirr-action-log v9
+# seed 42
+# hash c865e3128faadc32
+# golden replay: pose markers while walking (seed 42)
+move E
+place
+move N
+place
+wait
+move S

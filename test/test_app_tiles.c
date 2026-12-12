@@ -90,13 +90,13 @@ test_tileset_content(void) {
 
     /* hillshading baked in the atlas: mean luminance is non-decreasing
      * with the shade level and strictly darker at level 0 than at the
-     * brightest level, for every type and variant (top levels can clamp
+     * brightest level, for every kind and variant (top levels can clamp
      * to the base color, hence non-strict) */
-    for (int type = 0; type < PIRR_TILE_COUNT; type++)
+    for (int kind = 0; kind < PIRR_TILE_COUNT; kind++)
         for (int v = 0; v < PIRR_N_VARIANTS; v++) {
             long prev = -1, first = -1;
             for (int s = 0; s < PIRR_N_SHADES; s++) {
-                long lum = tile_lum(&t, (type * PIRR_N_VARIANTS + v) *
+                long lum = tile_lum(&t, (kind * PIRR_N_VARIANTS + v) *
                                        PIRR_N_SHADES + s);
                 if (s == 0)
                     first = lum;
@@ -107,7 +107,7 @@ test_tileset_content(void) {
             assert(prev > first);
         }
 
-    /* variants of one type differ */
+    /* variants of one kind differ */
     int i0 = (PIRR_TILE_GRASS * PIRR_N_VARIANTS + 0) * PIRR_N_SHADES + 2;
     int i1 = (PIRR_TILE_GRASS * PIRR_N_VARIANTS + 1) * PIRR_N_SHADES + 2;
     assert(memcmp(tile_pixels(&t, i0), tile_pixels(&t, i1),
@@ -140,10 +140,10 @@ test_tile_index(void) {
     static char seen[PIRR_SPRITE_TILE];
     memset(seen, 0, sizeof(seen));
     int n = 0;
-    for (int type = 0; type < PIRR_TILE_COUNT; type++)
+    for (int kind = 0; kind < PIRR_TILE_COUNT; kind++)
         for (int v = 0; v < PIRR_N_VARIANTS; v++)
             for (int s = 0; s < PIRR_N_SHADES; s++) {
-                rlk_tile_t t = { .type = (uint8_t)type, .variant = (uint8_t)v };
+                rlk_tile_t t = { .kind = (uint8_t)kind, .variant = (uint8_t)v };
                 int idx = pirr_tile_index(&t, s);
                 assert(idx >= 0 && idx < PIRR_SPRITE_TILE);
                 assert(!seen[idx]);          /* bijection onto the atlas */

@@ -76,17 +76,17 @@ void pirr_replay_map(pirr_replay_t *j, int r, FILE *out);
 typedef enum {
     PIRR_COND_DEAD = 0,   /* player is dead */
     PIRR_COND_NEED_LT,    /* needs.v[need] < thresh */
-    PIRR_COND_TILE_EQ,    /* player stands on tile type tile */
+    PIRR_COND_TILE_EQ,    /* player stands on tile kind tile */
     PIRR_COND_HASH_NE,    /* state hash != hash */
     PIRR_COND_COUNT
 } pirr_cond_kind_t;
 
 typedef struct {
-    int kind;       /* pirr_cond_kind_t */
-    int need;       /* PIRR_COND_NEED_LT: pirr_need index */
-    float thresh;   /* PIRR_COND_NEED_LT */
-    uint8_t tile;   /* PIRR_COND_TILE_EQ */
-    uint64_t hash;  /* PIRR_COND_HASH_NE */
+    uint8_t kind;       /* pirr_cond_kind_t */
+    int need;           /* PIRR_COND_NEED_LT: pirr_need index */
+    float thresh;       /* PIRR_COND_NEED_LT */
+    uint8_t tile_kind;  /* PIRR_COND_TILE_EQ */
+    uint64_t hash;      /* PIRR_COND_HASH_NE */
 } pirr_cond_t;
 
 /* 1 when cond holds on the state at the current pos. */

@@ -1,0 +1,7 @@
+pirr-action-log v9
+# seed 42
+# hash b7c628336a0773af
+# golden replay: drink at the shore, clean (no wound: blocked but costs), wait (seed 42)
+drink
+clean
+wait

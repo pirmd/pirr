@@ -319,7 +319,7 @@ main(int argc, char **argv) {
                     a = pirr_context_action(&sim, PIRR_PLAYER_ID);
                 } else if (pxl_app_was_triggered(&app, PXL_KEYB_E)) {
                     /* eat the first edible item in the pack */
-                    for (int i = 0; i < pl->inv_n; i++)
+                    for (int i = 0; i < pl->n_inv; i++)
                         if (pl->inv[i].nutrition > 0.0f) {
                             a = (pirr_action_t){ .kind = PIRR_ACT_EAT,
                                                  .arg = (uint8_t)i };

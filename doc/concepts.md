@@ -22,7 +22,7 @@ World state, save and the clock:
 
 - Tile values: the closed per-tile vector of continuous values: altitude,
   humidity, temperature, fertility, cover. Each value is a pure function
-  of (seed, wx, wy). Biome and surface type derive from these values, never
+  of (seed, wx, wy). Biome and surface kind derive from these values, never
   from hand-painted rules.
 - Trace: a recorded tile modification, re-applied on every regeneration and
   serialized with the seed. The player poses one with the place action.

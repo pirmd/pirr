@@ -20,16 +20,16 @@ pirr_replay_dump(pirr_replay_t *j, FILE *out) {
     fprintf(out, "turn: %" PRIu64 "\n", j->sim.turn);
     fprintf(out, "player: %d %d\n", pl->base.x, pl->base.y);
     fprintf(out, "tile: %s\n",
-            tp ? pirr_tile_type_name((pirr_tile_type_t)tp->type) : "?");
+            tp ? pirr_tile_kind_name((pirr_tile_kind_t)tp->kind) : "?");
     fprintf(out, "needs:");
     for (int k = 0; k < PIRR_NEED_COUNT; k++)
         fprintf(out, " %s %.2f", pirr_need_name(k), (double)pl->needs.v[k]);
     fprintf(out, "\n");
-    fprintf(out, "wound: severity %u dirty %u infected %u\n",
-            (unsigned)pl->wound.severity, (unsigned)pl->wound.dirty,
-            (unsigned)pl->wound.infected);
-    fprintf(out, "inv: %u\n", (unsigned)pl->inv_n);
-    for (int i = 0; i < pl->inv_n; i++)
+    fprintf(out, "wound: %s severity %u\n",
+            pirr_wound_state_name(pl->wound.state),
+            (unsigned)pl->wound.severity);
+    fprintf(out, "inv: %u\n", (unsigned)pl->n_inv);
+    for (int i = 0; i < pl->n_inv; i++)
         fprintf(out, "  %s mass %.2fkg nutrition %.2f\n",
                 pirr_item_name(pl->inv[i].kind), (double)pl->inv[i].mass_kg,
                 (double)pl->inv[i].nutrition);
@@ -52,7 +52,7 @@ pirr_replay_map(pirr_replay_t *j, int r, FILE *out) {
             const rlk_tile_t t =
                 pirr_world_tile_anywhere(&j->sim.world, pl->base.x + dx,
                                     pl->base.y + dy);
-            fputc(t.type < PIRR_TILE_COUNT ? tile_char[t.type] : '?', out);
+            fputc(t.kind < PIRR_TILE_COUNT ? tile_char[t.kind] : '?', out);
         }
         fputc('\n', out);
     }

@@ -8,16 +8,16 @@
 
 static pirr_world_buffers_t wbuf;
 
-/* Force the tile under the player to a type (a diff, like the game does),
+/* Force the tile under the player to a kind (a diff, like the game does),
  * so a test does not depend on the spawn surroundings. */
 static void
-force_tile_type(pirr_sim_t *s, uint8_t type) {
+force_tile_kind(pirr_sim_t *s, uint8_t kind) {
     pirr_entity_t *p = pirr_entity_get(&s->ents, PIRR_PLAYER_ID);
     assert(p);
     const rlk_tile_t *t = pirr_world_tile(&s->world, p->base.x, p->base.y);
     assert(t);
     rlk_tile_t m = *t;
-    m.type = type;
+    m.kind = kind;
     assert(pirr_world_set(&s->world, p->base.x, p->base.y, m) == RLK_OK);
 }
 
@@ -43,7 +43,7 @@ test_tile_yield(void) {
     pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
-    force_tile_type(&s, PIRR_TILE_ROCK);
+    force_tile_kind(&s, PIRR_TILE_ROCK);
     pirr_item_t y1[PIRR_INV_CAP], y2[PIRR_INV_CAP];
     const int n1 = pirr_tile_yield(&s.world, p->base.x, p->base.y,
                                    y1, PIRR_INV_CAP);
@@ -61,7 +61,7 @@ test_tile_yield(void) {
     assert(pirr_tile_yield(&s.world, p->base.x, p->base.y,
                            y1, PIRR_INV_CAP) == 0);
     /* forest yields branches through fell, not through take */
-    force_tile_type(&s, PIRR_TILE_FOREST);
+    force_tile_kind(&s, PIRR_TILE_FOREST);
     assert(pirr_tile_yield(&s.world, p->base.x, p->base.y,
                            y1, PIRR_INV_CAP) == 0);
     const int nf = pirr_tile_fell(&s.world, p->base.x, p->base.y,
@@ -70,7 +70,7 @@ test_tile_yield(void) {
     for (int i = 0; i < nf; i++)
         assert(y1[i].kind == PIRR_ITEM_BRANCH);
     /* not a forest: nothing to fell */
-    force_tile_type(&s, PIRR_TILE_GRASS);
+    force_tile_kind(&s, PIRR_TILE_GRASS);
     assert(pirr_tile_fell(&s.world, p->base.x, p->base.y,
                           y1, PIRR_INV_CAP) == 0);
 }
@@ -83,7 +83,7 @@ test_take_action(void) {
     pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
-    force_tile_type(&s, PIRR_TILE_ROCK);
+    force_tile_kind(&s, PIRR_TILE_ROCK);
     pirr_item_t y[PIRR_INV_CAP];
     const int expect = pirr_tile_yield(&s.world, p->base.x, p->base.y,
                                        y, PIRR_INV_CAP);
@@ -91,14 +91,14 @@ test_take_action(void) {
     const uint64_t h0 = pirr_sim_hash(&s);
     assert(pirr_sim_apply(&s, PIRR_ACTION_TAKE) == 0);   /* not a move */
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_TAKE_S);
-    assert(p->inv_n == expect);
+    assert(p->n_inv == expect);
     assert(pirr_entity_mass(p) > 0.0f);
     assert(pirr_sim_hash(&s) != h0);
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
     assert(t && (t->flags & PIRR_TILE_FLAG_HARVESTED));
     /* harvested: a second take adds nothing but still costs its time */
     assert(pirr_sim_apply(&s, PIRR_ACTION_TAKE) == 0);
-    assert(p->inv_n == expect);
+    assert(p->n_inv == expect);
     assert(s.turn == PIRR_CLOCK_START_S + 2 * PIRR_COST_TAKE_S);
 }
 
@@ -110,22 +110,22 @@ test_cut_action(void) {
     pirr_sim_init(&s, 7, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
-    force_tile_type(&s, PIRR_TILE_FOREST);
+    force_tile_kind(&s, PIRR_TILE_FOREST);
     pirr_item_t y[PIRR_INV_CAP];
     const int expect = pirr_tile_fell(&s.world, p->base.x, p->base.y,
                                       y, PIRR_INV_CAP);
     assert(expect >= 1);
     assert(pirr_sim_apply(&s, PIRR_ACTION_CUT) == 0);
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_CUT_S);
-    assert(p->inv_n == expect);
+    assert(p->n_inv == expect);
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
-    assert(t && t->type == PIRR_TILE_GRASS);
+    assert(t && t->kind == PIRR_TILE_GRASS);
     rlk_tile_t single;
     rlk_world_tile(&s.world.rw, p->base.x, p->base.y, &single);
-    assert(single.type == PIRR_TILE_GRASS);
+    assert(single.kind == PIRR_TILE_GRASS);
     /* already grass: cut does nothing but costs */
     assert(pirr_sim_apply(&s, PIRR_ACTION_CUT) == 0);
-    assert(p->inv_n == expect);
+    assert(p->n_inv == expect);
     assert(s.turn == PIRR_CLOCK_START_S + 2 * PIRR_COST_CUT_S);
 }
 
@@ -138,7 +138,7 @@ test_drink_action(void) {
     for (uint64_t seed = 1; seed <= 64 && !found; seed++) {
         pirr_sim_init(&s, seed, &wbuf);
         const pirr_entity_t *p0 = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
-        if (!pirr_tile_water_adjacent(&s.world, p0->base.x, p0->base.y))
+        if (!pirr_world_water_adjacent(&s.world, p0->base.x, p0->base.y))
             found = 1;
     }
     assert(found);
@@ -154,9 +154,9 @@ test_drink_action(void) {
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x + 1, p->base.y);
     assert(t);
     rlk_tile_t w = *t;
-    w.type = PIRR_TILE_WATER;
+    w.kind = PIRR_TILE_WATER;
     assert(pirr_world_set(&s.world, p->base.x + 1, p->base.y, w) == RLK_OK);
-    assert(pirr_tile_water_adjacent(&s.world, p->base.x, p->base.y) == 1);
+    assert(pirr_world_water_adjacent(&s.world, p->base.x, p->base.y) == 1);
     p->needs.v[PIRR_NEED_THIRST] = 0.5f;
     assert(pirr_sim_apply(&s, PIRR_ACTION_DRINK) == 0);
     assert(p->needs.v[PIRR_NEED_THIRST] > 0.9f);   /* restored, clamped at 1 */
@@ -174,7 +174,7 @@ test_eat_action(void) {
     const pirr_item_t st = pirr_item_make(PIRR_ITEM_STONE);
     assert(pirr_entity_add(p, &st, 1) == 1);
     assert(pirr_entity_add(p, &b, 1) == 1);
-    assert(p->inv_n == 2 && p->inv[0].kind == PIRR_ITEM_STONE &&
+    assert(p->n_inv == 2 && p->inv[0].kind == PIRR_ITEM_STONE &&
            p->inv[1].kind == PIRR_ITEM_BERRY);
     p->needs.v[PIRR_NEED_HUNGER] = 0.3f;
     /* eat the inedible stone: no restore (only the 300 s drain), costs */
@@ -182,16 +182,16 @@ test_eat_action(void) {
                                                .arg = 0 }) == 0);
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_EAT_S);
     assert(p->needs.v[PIRR_NEED_HUNGER] < 0.3f &&
-           p->needs.v[PIRR_NEED_HUNGER] > 0.29f && p->inv_n == 2);
+           p->needs.v[PIRR_NEED_HUNGER] > 0.29f && p->n_inv == 2);
     /* eat the berries at index 1: hunger restored by the nutrition */
     assert(pirr_sim_apply(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
                                                .arg = 1 }) == 0);
     assert(p->needs.v[PIRR_NEED_HUNGER] > 0.4f);
-    assert(p->inv_n == 1 && p->inv[0].kind == PIRR_ITEM_STONE);
+    assert(p->n_inv == 1 && p->inv[0].kind == PIRR_ITEM_STONE);
     /* out of range: no-op */
     assert(pirr_sim_apply(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
                                                .arg = 9 }) == 0);
-    assert(p->inv_n == 1);
+    assert(p->n_inv == 1);
     assert(s.turn == PIRR_CLOCK_START_S + 3 * PIRR_COST_EAT_S);
 }
 
@@ -210,14 +210,14 @@ test_pack_limit(void) {
     assert(pirr_entity_mass(p) <= PIRR_CARRY_LIMIT_KG);
     assert(pirr_entity_mass(p) + st.mass_kg > PIRR_CARRY_LIMIT_KG);
     /* a full pack blocks a whole take */
-    force_tile_type(&s, PIRR_TILE_ROCK);
+    force_tile_kind(&s, PIRR_TILE_ROCK);
     pirr_item_t y[PIRR_INV_CAP];
     const int n = pirr_tile_yield(&s.world, p->base.x, p->base.y,
                                   y, PIRR_INV_CAP);
     assert(n >= 1);
-    const int before = p->inv_n;
+    const int before = p->n_inv;
     pirr_sim_apply(&s, PIRR_ACTION_TAKE);
-    assert(p->inv_n == before);   /* nothing fit: not harvested either */
+    assert(p->n_inv == before);   /* nothing fit: not harvested either */
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
     assert(t && !(t->flags & PIRR_TILE_FLAG_HARVESTED));
 }
@@ -230,9 +230,9 @@ test_save_load_inventory(void) {
     pirr_sim_init(&a, 42, &wbuf);
     pirr_entity_t *p = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     assert(p);
-    force_tile_type(&a, PIRR_TILE_ROCK);
+    force_tile_kind(&a, PIRR_TILE_ROCK);
     pirr_sim_apply(&a, PIRR_ACTION_TAKE);
-    assert(p->inv_n >= 1);
+    assert(p->n_inv >= 1);
     pirr_sim_apply(&a, PIRR_ACTION_DRINK);
     pirr_sim_apply(&a, PIRR_ACTION_CUT);
     const uint64_t h = pirr_sim_hash(&a);
@@ -246,9 +246,9 @@ test_save_load_inventory(void) {
     fclose(f);
     assert(pirr_sim_hash(&b) == h);
     const pirr_entity_t *pb = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
-    assert(pb && pb->inv_n == p->inv_n);
+    assert(pb && pb->n_inv == p->n_inv);
     /* field-wise: the save format carries no struct padding bytes */
-    for (int i = 0; i < p->inv_n; i++)
+    for (int i = 0; i < p->n_inv; i++)
         assert(pb->inv[i].kind == p->inv[i].kind &&
                pb->inv[i].mass_kg == p->inv[i].mass_kg &&
                pb->inv[i].nutrition == p->inv[i].nutrition);

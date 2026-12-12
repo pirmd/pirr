@@ -70,14 +70,15 @@ void pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf);
  * neighbour tile is water; TAKE picks up everything pickable on the
  * player's tile (and marks it harvested); CUT fells a forest tile to grass
  * and yields branches (and can wound when no stone is carried); EAT eats
- * inventory item a.arg if edible; CLEAN cleans a dirty wound if a
+ * inventory item a.arg if edible; CLEAN cleans a fresh wound if a
  * neighbour tile is water; REST/SLEEP only rest (a SLEEP lays branches
  * from the pack as an insulating bed). Every entity's needs then age by
  * the effective duration (pirr_needs_update, with the carried mass as
  * load) and its wound progresses (pirr_wound_update); a risky successful
  * MOVE can wound the player (pirr_move_risky, pirr_wound_roll). An entity
  * dies (dead flag + dead_cause) when a reservoir reaches 0 (cold, thirst,
- * hunger, exhaustion) or an infected severity-3 wound worsens. Once the
+ * hunger, exhaustion) or an infected wound at the severity cap
+ * worsens. Once the
  * player is dead the clock still advances but nothing else happens.
  * PIRR_ACT_NONE is a no-op. Every applied action records its outcome in
  * last_result and bumps result_seq (transient UI feedback, see above).

@@ -35,7 +35,7 @@
 #define PIRR_ALT_SCALE_M  1200.0f   /* field [0,1) -> m */
 #define PIRR_SEA_LEVEL_M  (PIRR_SEA_LEVEL * PIRR_ALT_SCALE_M)
 
-/* Game-defined values of rlk_tile_t.type. */
+/* Game-defined values of rlk_tile_t.kind. */
 typedef enum {
     PIRR_TILE_WATER = 0,
     PIRR_TILE_SAND,
@@ -43,12 +43,12 @@ typedef enum {
     PIRR_TILE_FOREST,
     PIRR_TILE_ROCK,
     PIRR_TILE_COUNT
-} pirr_tile_type_t;
+} pirr_tile_kind_t;
 
-/* Lowercase ASCII name of a tile type */
+/* Display name of a tile kind; "unknown" outside the enum. */
 static inline const char *
-pirr_tile_type_name(pirr_tile_type_t type) {
-    switch (type) {
+pirr_tile_kind_name(pirr_tile_kind_t kind) {
+    switch (kind) {
     case PIRR_TILE_WATER:  return "water";
     case PIRR_TILE_SAND:   return "sand";
     case PIRR_TILE_GRASS:  return "grass";
@@ -58,11 +58,11 @@ pirr_tile_type_name(pirr_tile_type_t type) {
     }
 }
 
-/* 1 if a tile of this type can be stood on (water cannot), else 0.
- * Takes the raw type byte: a bad save can hold unknown values. */
+/* 1 if a tile of this kind can be stood on (water cannot), else 0.
+ * Takes the raw kind byte: a bad save can hold unknown values. */
 static inline int
-pirr_tile_enterable(uint8_t type) {
-    return type != PIRR_TILE_WATER;
+pirr_tile_enterable(uint8_t kind) {
+    return kind != PIRR_TILE_WATER;
 }
 
 /* Game-defined rlk_tile_t.flags bits: traces left on a tile. */
@@ -96,7 +96,7 @@ typedef struct {
  * (last_visit) lives in the rlk record header, not here; not folded
  * into the state hash. */
 typedef struct {
-    uint16_t tile_counts[PIRR_TILE_COUNT];  /* per-type tile counts */
+    uint16_t tile_counts[PIRR_TILE_COUNT];  /* per-kind tile counts */
     float alt_min, alt_max, alt_mean;       /* m */
     float hum_min, hum_max, hum_mean;       /* 0..1 */
 } pirr_chunk_summary_t;
@@ -161,7 +161,7 @@ rlk_err_t pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile);
 
 /* Save the world (seed, chunk size, diffs, summaries) to f / load it
  * back after pirr_world_init, checking the stored seed, chunk size and
- * summary section against w. Load validates the diffs (tile type,
+ * summary section against w. Load validates the diffs (tile kind,
  * defined flag bits) before any re-application: a corrupted save
  * returns RLK_E_INVALID with an empty diff list. Valid diffs are
  * re-applied to the window and refresh its summaries, keeping the
@@ -202,5 +202,8 @@ rlk_tile_t pirr_world_tile_anywhere(const pirr_world_t *w, int x, int y);
 
 /* Altitude in meters at world (x, y), inside or outside the window. */
 float pirr_world_alt_anywhere(const pirr_world_t *w, int x, int y);
+
+/* 1 if a 4-neighbour of (x, y) is water (a drinking spot), else 0. */
+int pirr_world_water_adjacent(const pirr_world_t *w, int x, int y);
 
 #endif /* PIRR_WORLD_H */

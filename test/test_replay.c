@@ -155,7 +155,7 @@ main(void) {
         /* hash is never 0 in practice; use dead-after-death inverse instead */
         (void)never;
         pirr_cond_t tile_w = { .kind = PIRR_COND_TILE_EQ,
-                               .tile = PIRR_TILE_WATER };
+                               .tile_kind = PIRR_TILE_WATER };
         assert(pirr_replay_first(&j, &tile_w) == -1 ||
                pirr_cond_holds(&j, &tile_w));
         pirr_replay_close(&j);

@@ -19,7 +19,7 @@ enum { F_ALT, F_HUM, F_TMP, F_COUNT };
 #define SPAWN_WATER_RADIUS 4     /* water within this Chebyshev radius */
 #define SPAWN_MAX_SLOPE    0.03f /* max |alt delta| to a cardinal neighbour */
 
-/* Zone writer: fills the rlk tile (type = zone index, see world.h) and the
+/* Zone writer: fills the rlk tile (kind = zone index, see world.h) and the
  * continuous vals in the same pass. Tiles probed outside the fill
  * rect (single-tile evaluation, spawn scan) only get the rlk tile. */
 static void
@@ -46,7 +46,7 @@ write_tile(const rlk_wg_ctx_t *ctx, const void *data, rlk_tile_t *out) {
         v->cover       = hum;
     }
 
-    out->type    = ctx->zone;   /* zone order == pirr_tile_type_t */
+    out->kind    = ctx->zone;   /* zone order == pirr_tile_kind_t */
     out->variant = (uint8_t)(rlk_wg_rand(ctx->wg, ctx->wx, ctx->wy, 99) * 3.0f);
 }
 
@@ -68,23 +68,23 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
     for (int dy = 0; dy < PIRR_CHUNK_SIZE; dy++)
         for (int dx = 0; dx < PIRR_CHUNK_SIZE; dx++) {
             const int wx = ox + dx, wy = oy + dy;
-            int type;
+            int kind;
             float a, h;
             if (in_win) {
                 const int i = rlk_tilemap_index(&w->tm, wx, wy);
                 assert(i >= 0);
-                type = w->tm.tiles[i].type;
+                kind = w->tm.tiles[i].kind;
                 a = w->vals[i].altitude;
                 h = w->vals[i].humidity;
             } else {
                 rlk_tile_t t;
                 rlk_world_tile(&w->rw, wx, wy, &t);
-                type = t.type;
+                kind = t.kind;
                 a = rlk_world_field(&w->rw, F_ALT, wx, wy) * PIRR_ALT_SCALE_M;
                 h = rlk_world_field(&w->rw, F_HUM, wx, wy);
             }
-            assert(type < PIRR_TILE_COUNT);
-            s.tile_counts[type]++;
+            assert(kind < PIRR_TILE_COUNT);
+            s.tile_counts[kind]++;
             if (a < s.alt_min) s.alt_min = a;
             if (a > s.alt_max) s.alt_max = a;
             if (h < s.hum_min) s.hum_min = h;
@@ -126,7 +126,7 @@ pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
     wg->axes[1] = (rlk_wg_axis_t){ .slot = F_HUM, .jitter_slot = F_TMP,
                                   .jitter_amp = 0.03f };
 
-    /* Zones in pirr_tile_type_t order; classification picks the largest
+    /* Zones in pirr_tile_kind_t order; classification picks the largest
      * margin, so overlapping boxes are fine. */
     wg->nzones = PIRR_TILE_COUNT;
     for (int i = 0; i < PIRR_TILE_COUNT; i++) {
@@ -413,10 +413,10 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
     if (e != RLK_OK)
         return e;
     /* rlk only checks the diff count: validate the tiles before the regen
-     * indexes per-type tables with them (summary counts, tile atlas). */
+     * indexes per-kind tables with them (summary counts, tile atlas). */
     for (int i = 0; i < w->rw.ndiffs; i++) {
         const rlk_tile_t t = w->rw.diffs[i].tile;
-        if (t.type >= PIRR_TILE_COUNT ||
+        if (t.kind >= PIRR_TILE_COUNT ||
             (t.flags & ~PIRR_TILE_FLAG_DEFINED)) {
             w->rw.ndiffs = 0;   /* keep the failed-load invariant */
             return RLK_E_INVALID;
@@ -459,7 +459,7 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
 static const int NB4[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
 
 /* Spawn predicate over the coarse layer, on field probes only: the tile
- * type is a pure function of the altitude field (WATER <=> alt <
+ * kind is a pure function of the altitude field (WATER <=> alt <
  * PIRR_SEA_LEVEL, ROCK <=> alt >= PIRR_ROCK_LEVEL, by zone margins), so
  * the fine tile is not needed and the result is identical to a
  * tile-based scan. */
@@ -514,5 +514,17 @@ pirr_world_alt_anywhere(const pirr_world_t *w, int x, int y) {
     if (v)
         return v->altitude;
     return rlk_world_field(&w->rw, F_ALT, x, y) * PIRR_ALT_SCALE_M;
+}
+
+int
+pirr_world_water_adjacent(const pirr_world_t *w, int x, int y) {
+    assert(w);
+    for (int i = 0; i < 4; i++) {
+        const rlk_tile_t *t = rlk_tilemap_get(&w->tm, x + NB4[i][0],
+                                              y + NB4[i][1]);
+        if (t && t->kind == PIRR_TILE_WATER)
+            return 1;
+    }
+    return 0;
 }
 

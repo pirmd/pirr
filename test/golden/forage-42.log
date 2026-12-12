@@ -1,0 +1,25 @@
+pirr-action-log v9
+# seed 42
+# hash ab37c66ffb8775c9
+# golden replay: drink at the shore, cut a forest, take berries, eat one (seed 42)
+drink
+move E
+move E
+move N
+move N
+move E
+move N
+move N
+move N
+cut
+move N
+move N
+move N
+move N
+move N
+move N
+move N
+move N
+take
+eat 1
+wait

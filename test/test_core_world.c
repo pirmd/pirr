@@ -55,7 +55,7 @@ test_world_types_and_value_ranges(void) {
     pirr_world_t a;
     init_world(&a, 42, &b1);
     for (int i = 0; i < N_TILES; i++) {
-        assert(b1.tile[i].type < PIRR_TILE_COUNT);
+        assert(b1.tile[i].kind < PIRR_TILE_COUNT);
         assert(b1.vals[i].altitude >= 0.0f && b1.vals[i].altitude <= PIRR_ALT_SCALE_M);
         assert(b1.vals[i].humidity >= 0.0f && b1.vals[i].humidity <= 1.0f);
         assert(b1.vals[i].temperature > -60.0f && b1.vals[i].temperature < 60.0f);
@@ -181,13 +181,13 @@ test_world_spawn_plausible(void) {
         assert(pirr_world_spawn(&a, &sx, &sy) == 1);
         rlk_tile_t t;
         rlk_world_tile(&a.rw, sx, sy, &t);
-        assert(pirr_tile_enterable(t.type));
+        assert(pirr_tile_enterable(t.kind));
         int water_near = 0;
         for (int dy = -4; dy <= 4 && !water_near; dy++)
             for (int dx = -4; dx <= 4; dx++) {
                 rlk_tile_t nt;
                 rlk_world_tile(&a.rw, sx + dx, sy + dy, &nt);
-                if (nt.type == PIRR_TILE_WATER) {
+                if (nt.kind == PIRR_TILE_WATER) {
                     water_near = 1;
                     break;
                 }
@@ -209,8 +209,10 @@ test_world_set_applies_everywhere(void) {
     const int my = a.tm.origin_y + PIRR_WINDOW_NTILES / 2;
 
     rlk_tile_t orig = *pirr_world_tile(&a, mx, my);
-    rlk_tile_t m1 = orig; m1.type = (uint8_t)((orig.type + 1) % PIRR_TILE_COUNT);
-    rlk_tile_t m2 = orig; m2.type = (uint8_t)((orig.type + 2) % PIRR_TILE_COUNT);
+    rlk_tile_t m1 = orig;
+    m1.kind = (uint8_t)((orig.kind + 1) % PIRR_TILE_COUNT);
+    rlk_tile_t m2 = orig;
+    m2.kind = (uint8_t)((orig.kind + 2) % PIRR_TILE_COUNT);
     assert(memcmp(&m1, &orig, sizeof(orig)) != 0);
     assert(memcmp(&m2, &m1, sizeof(m1)) != 0);
 
@@ -249,7 +251,7 @@ test_world_save_load_roundtrip(void) {
 
     rlk_tile_t orig = *pirr_world_tile(&a, mx, my);
     rlk_tile_t marker = orig;
-    marker.type = (uint8_t)((orig.type + 1) % PIRR_TILE_COUNT);
+    marker.kind = (uint8_t)((orig.kind + 1) % PIRR_TILE_COUNT);
     assert(pirr_world_set(&a, mx, my, marker) == RLK_OK);
 
     FILE *f = tmpfile();
@@ -286,7 +288,7 @@ test_world_save_load_roundtrip(void) {
     fclose(f);
 }
 
-/* Corrupted save: a diff with an out-of-range tile type or an undefined
+/* Corrupted save: a diff with an out-of-range tile kind or an undefined
  * flag bit is rejected before any regen (no out-of-bounds table access),
  * and the failed load leaves the diff list empty. */
 static void
@@ -308,20 +310,20 @@ test_world_load_rejects_bad_diff(void) {
     assert(pirr_world_save(&a, f) == RLK_OK);
 
     /* rlk section layout, little-endian: 24-byte header, then one 13-byte
-     * record per diff: wx, wy, type, flags, biome, variant, depth. */
+     * record per diff: wx, wy, kind, flags, biome, variant, depth. */
     const long type_off = 24 + 8;
     const long flags_off = 24 + 9;
 
     rewind(f);
     assert(fseek(f, type_off, SEEK_SET) == 0);
-    assert(fputc(0xFF, f) != EOF);            /* type out of range */
+    assert(fputc(0xFF, f) != EOF);            /* kind out of range */
     rewind(f);
     assert(pirr_world_load(&b, f) == RLK_E_INVALID);
     assert(b.rw.ndiffs == 0);
 
     rewind(f);
     assert(fseek(f, type_off, SEEK_SET) == 0);
-    assert(fputc(marker.type, f) != EOF);     /* restore a valid type */
+    assert(fputc(marker.kind, f) != EOF);     /* restore a valid kind */
     assert(fseek(f, flags_off, SEEK_SET) == 0);
     assert(fputc(0x80, f) != EOF);            /* undefined flag bit */
     rewind(f);
@@ -365,8 +367,8 @@ test_world_summary_matches_recompute(void) {
                     const int wy = cy * PIRR_CHUNK_SIZE + dy;
                     rlk_tile_t t;
                     rlk_world_tile(&a.rw, wx, wy, &t);
-                    assert(t.type < PIRR_TILE_COUNT);
-                    b.tile_counts[t.type]++;
+                    assert(t.kind < PIRR_TILE_COUNT);
+                    b.tile_counts[t.kind]++;
                     const float al = rlk_world_field(&a.rw, 0, wx, wy) * PIRR_ALT_SCALE_M;
                     const float h = rlk_world_field(&a.rw, 1, wx, wy);
                     if (al < b.alt_min) b.alt_min = al;
@@ -406,13 +408,13 @@ test_world_summary_set_updates(void) {
     const uint64_t lv = pirr_world_last_visit(&a, mx, my);
     rlk_tile_t orig = *pirr_world_tile(&a, mx, my);
     rlk_tile_t m = orig;
-    m.type = (uint8_t)((orig.type + 1) % PIRR_TILE_COUNT);
+    m.kind = (uint8_t)((orig.kind + 1) % PIRR_TILE_COUNT);
     assert(pirr_world_set(&a, mx, my, m) == RLK_OK);
 
     pirr_chunk_summary_t after;
     assert(pirr_world_summary(&a, mx, my, &after) == 1);
-    assert(after.tile_counts[orig.type] == before.tile_counts[orig.type] - 1);
-    assert(after.tile_counts[m.type] == before.tile_counts[m.type] + 1);
+    assert(after.tile_counts[orig.kind] == before.tile_counts[orig.kind] - 1);
+    assert(after.tile_counts[m.kind] == before.tile_counts[m.kind] + 1);
     /* diffs never touch the continuous fields */
     assert(after.alt_min == before.alt_min && after.alt_max == before.alt_max &&
            after.alt_mean == before.alt_mean);

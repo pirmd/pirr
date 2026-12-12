@@ -18,7 +18,7 @@ static const char *const need_msg[PIRR_NEED_COUNT][3] = {
 };
 
 /* Wound messages per severity (1..3), same ramp as the needs. */
-static const char *const wound_msg[3] = {
+static const char *const wound_msg[PIRR_WOUND_SEV_MAX] = {
     "You hurt yourself.", "Your wound bleeds.", "Your wound festers."
 };
 
@@ -150,12 +150,12 @@ draw_death_screen(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
  * ramp on water (shore bright, deep dark). Inverse of the atlas factor:
  * pirr_shade_level (tiles.h). */
 static int
-shade_level(pirr_sim_t *sim, int wx, int wy, uint8_t type) {
+shade_level(pirr_sim_t *sim, int wx, int wy, uint8_t kind) {
     /* Altitudes work inside and outside the loaded window (field probe),
      * so the hillshade is continuous across the window edge. */
     const float alt = pirr_world_alt_anywhere(&sim->world, wx, wy);
     float f;
-    if (type == PIRR_TILE_WATER) {
+    if (kind == PIRR_TILE_WATER) {
         float depth = rlk_smoothstep_ramp(0.0f, PIRR_SEA_LEVEL_M, alt);
         f = 1.15f - 0.50f * depth;
     } else {
@@ -213,7 +213,7 @@ draw_terrain(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
         for (int wx = vx0; wx < vx1; wx++) {
             const rlk_tile_t t = pirr_world_tile_anywhere(&sim->world, wx, wy);
             pxl_draw_tile_transformed(cnv, &r->tiles.ts,
-                        pirr_tile_index(&t, shade_level(sim, wx, wy, t.type)),
+                        pirr_tile_index(&t, shade_level(sim, wx, wy, t.kind)),
                         wx * TS, wy * TS, z, PXL_FLIP_NONE);
             if (t.flags & PIRR_TILE_FLAG_MARKED) {
                 /* posed marker: outlined diamond at tile center,
@@ -285,7 +285,8 @@ draw_dev_hud(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
                  (double)p->needs.v[PIRR_NEED_HUNGER],
                  (double)p->needs.v[PIRR_NEED_WARMTH],
                  (double)p->needs.v[PIRR_NEED_FATIGUE], p->wound.severity,
-                 p->wound.dirty ? "d" : "", p->wound.infected ? "i" : "");
+                 p->wound.state == PIRR_WOUND_FRESH ? "d" : "",
+                 p->wound.state == PIRR_WOUND_INFECTED ? "i" : "");
         draw_str_z(cnv, 4 * z, 24 * z, buf, PAL_HUD, z);
     }
 }
@@ -326,11 +327,13 @@ draw_need_alerts(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
     if (!msg_set && wtier > r->prev_wound && wtier >= 1)
         snprintf(r->msg, sizeof r->msg, "%s", wound_msg[wtier - 1]);
     r->prev_wound = wtier;
-    if (wtier >= 2 && !(wtier >= 3 && blink_hidden(r->frame))) {
-        const char *wword = p->wound.infected ? "infected" : "wounded";
+    if (wtier >= 2 &&
+        !(wtier >= PIRR_WOUND_SEV_MAX && blink_hidden(r->frame))) {
+        const char *wword = p->wound.state == PIRR_WOUND_INFECTED
+                          ? "infected" : "wounded";
         draw_str_z(cnv, W / 2 - text_w(wword, z) / 2,
                    H / 2 - TS - 10 * z - kw * 10 * z, wword,
-                   wtier >= 3 ? PAL_ACCENT : PAL_HUD, z);
+                   wtier >= PIRR_WOUND_SEV_MAX ? PAL_ACCENT : PAL_HUD, z);
         kw++;
     }
     if (!msg_set && (r->frame % MSG_REPEAT_FRAMES) == 0u) {
@@ -377,7 +380,7 @@ draw_pack(const pirr_render_t *r, pirr_entity_t *p, pxl_canvas_t *cnv,
     if (r->show_inv) {
         char buf[64];
         int counts[PIRR_ITEM_COUNT] = {0};
-        for (int i = 0; i < p->inv_n; i++)
+        for (int i = 0; i < p->n_inv; i++)
             counts[p->inv[i].kind]++;
         const int x = W - 132 * z;
         int y = 4 * z;
