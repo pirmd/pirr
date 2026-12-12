@@ -186,6 +186,10 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
                     snprintf(log->err_line, sizeof(log->err_line), "%s", line);
                     return PIRR_ACTION_LOG_E_LINE;
                 }
+                if (r < 8) {   /* "# seed " with no value at all */
+                    snprintf(log->err_line, sizeof(log->err_line), "%s", line);
+                    return PIRR_ACTION_LOG_E_LINE;
+                }
                 errno = 0;
                 char *end = NULL;
                 const uint64_t v = strtoull(p + 7, &end, 10);
@@ -202,4 +206,14 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
         }
     }
     return PIRR_ACTION_LOG_OK;
+}
+
+pirr_action_log_err_t
+pirr_action_log_load_path(const char *path, pirr_action_log_t *log) {
+    FILE *f = fopen(path, "r");
+    if (!f)
+        return PIRR_ACTION_LOG_E_OPEN;
+    const pirr_action_log_err_t e = pirr_action_log_load(f, log);
+    fclose(f);
+    return e;
 }

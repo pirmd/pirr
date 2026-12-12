@@ -63,14 +63,13 @@ load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
     if (log_path && strcmp(log_path, "-") == 0)
         log_path = NULL;            /* "-" = stdin */
     const char *jname = log_path ? log_path : "<stdin>";
-    FILE *f = log_path ? fopen(log_path, "r") : stdin;
-    if (!f) {
+    const pirr_action_log_err_t lr =
+        log_path ? pirr_action_log_load_path(log_path, log)
+                 : pirr_action_log_load(stdin, log);
+    if (lr == PIRR_ACTION_LOG_E_OPEN) {
         fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
         return 3;
     }
-    const pirr_action_log_err_t lr = pirr_action_log_load(f, log);
-    if (f != stdin)
-        fclose(f);
     if (lr == PIRR_ACTION_LOG_E_HEADER) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n",
                 prog, jname, PIRR_ACTION_LOG_MAGIC);
@@ -598,12 +597,10 @@ main(int argc, char **argv) {
     pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     for (long i = 0; i < limit; i++) {
         const uint64_t prev = sim.turn;
-        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
-        for (int e = 0; e < sim.ents.n; e++)
-            memcpy(prev_needs[e], sim.ents.ents[e].needs.v,
-                   sizeof prev_needs[e]);
+        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
+        pirr_sim_capture_needs(&sim, prev_needs);
         pirr_sim_step(&sim, log.actions[i]);
-        pirr_sim_check_step(&sim, &log.actions[i], prev, &prev_needs[0][0],
+        pirr_sim_check_step(&sim, &log.actions[i], prev, prev_needs,
                             &cost_sum, &step);
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
             cp_step[n_cp] = (long)(i + 1);
@@ -647,8 +644,8 @@ main(int argc, char **argv) {
         pirr_world_metrics(&sim.world, &met, &met_scr);
         rep.cred_ok = pirr_metrics_plausible(&met);
         const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
-        const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
-        rep.in_largest = pi >= 0 && met_scr.labels[pi] == met.largest_label;
+        rep.in_largest = pirr_metrics_in_largest(&sim.world, &met, &met_scr,
+                                                 pl->base.x, pl->base.y);
     }
     if (report_path) {
         FILE *o = stdout;

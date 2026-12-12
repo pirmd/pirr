@@ -74,9 +74,8 @@ typedef struct {
 #define PIRR_ACTION_SLEEP ((pirr_action_t){ .kind = PIRR_ACT_SLEEP })
 #define PIRR_ACTION_CLEAN ((pirr_action_t){ .kind = PIRR_ACT_CLEAN })
 
-/* pirr_action_cost returns the cost in seconds of a; a diagonal
- * PIRR_ACT_MOVE costs PIRR_COST_MOVE_DIAG_S. Returns 0 for
- * PIRR_ACT_NONE. */
+/* Cost of an action in seconds; a diagonal PIRR_ACT_MOVE costs
+ * PIRR_COST_MOVE_DIAG_S. PIRR_ACT_NONE costs 0. */
 static inline uint64_t
 pirr_action_cost(const pirr_action_t *a) {
     assert(a);

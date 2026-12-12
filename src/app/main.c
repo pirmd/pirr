@@ -104,14 +104,13 @@ shots_main(const char *prog, int have_seed, uint64_t seed,
     const char *jname = log_path ? log_path : "<stdin>";
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    FILE *lf = log_path ? fopen(log_path, "r") : stdin;
-    if (!lf) {
+    const pirr_action_log_err_t lr =
+        log_path ? pirr_action_log_load_path(log_path, &log)
+                 : pirr_action_log_load(stdin, &log);
+    if (lr == PIRR_ACTION_LOG_E_OPEN) {
         fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
         return 3;
     }
-    const pirr_action_log_err_t lr = pirr_action_log_load(lf, &log);
-    if (lf != stdin)
-        fclose(lf);
     if (lr == PIRR_ACTION_LOG_E_HEADER) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n", prog, jname,
                 PIRR_ACTION_LOG_MAGIC);

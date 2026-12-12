@@ -5,7 +5,8 @@ wound runs, what the pack costs. Units and contracts live with the
 defines (src/core/entity.h caps and tiers, src/core/entity.c drain
 and wound rates, src/core/sim.c action-side restores and rolls);
 update this file in the same commit as any change. A knob change is
-a mechanics change: re-record the oracles with it (AGENTS.md).
+a mechanics change: re-record the oracles with it (doc/devel.md,
+"Oracles").
 
 ## Needs
 

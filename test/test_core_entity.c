@@ -198,14 +198,39 @@ test_wound_update(void) {
     assert(d.severity >= 2);
 }
 
-/* Death cause names. */
+/* Display names: exact per value, "unknown" outside the enum. */
 static void
 test_death_cause_name(void) {
     assert(strcmp(pirr_death_cause_name(PIRR_DEATH_NONE), "none") == 0);
+    assert(strcmp(pirr_death_cause_name(PIRR_DEATH_COLD), "cold") == 0);
     assert(strcmp(pirr_death_cause_name(PIRR_DEATH_THIRST), "thirst") == 0);
+    assert(strcmp(pirr_death_cause_name(PIRR_DEATH_HUNGER), "hunger") == 0);
+    assert(strcmp(pirr_death_cause_name(PIRR_DEATH_EXHAUSTION),
+                  "exhaustion") == 0);
     assert(strcmp(pirr_death_cause_name(PIRR_DEATH_WOUND), "wound") == 0);
-    for (int c = 0; c < PIRR_DEATH_COUNT; c++)
-        assert(pirr_death_cause_name((uint8_t)c)[0] != '\0');
+    assert(strcmp(pirr_death_cause_name(PIRR_DEATH_COUNT), "unknown") == 0);
+    assert(strcmp(pirr_death_cause_name(255), "unknown") == 0);
+}
+
+static void
+test_need_name(void) {
+    assert(strcmp(pirr_need_name(PIRR_NEED_THIRST), "thirst") == 0);
+    assert(strcmp(pirr_need_name(PIRR_NEED_HUNGER), "hunger") == 0);
+    assert(strcmp(pirr_need_name(PIRR_NEED_WARMTH), "warmth") == 0);
+    assert(strcmp(pirr_need_name(PIRR_NEED_FATIGUE), "fatigue") == 0);
+    assert(strcmp(pirr_need_name(PIRR_NEED_COUNT), "unknown") == 0);
+    assert(strcmp(pirr_need_name(-1), "unknown") == 0);
+}
+
+static void
+test_wound_state_name(void) {
+    assert(strcmp(pirr_wound_state_name(PIRR_WOUND_NONE), "none") == 0);
+    assert(strcmp(pirr_wound_state_name(PIRR_WOUND_FRESH), "fresh") == 0);
+    assert(strcmp(pirr_wound_state_name(PIRR_WOUND_CLEANED), "cleaned") == 0);
+    assert(strcmp(pirr_wound_state_name(PIRR_WOUND_INFECTED),
+                  "infected") == 0);
+    assert(strcmp(pirr_wound_state_name(PIRR_WOUND_COUNT), "unknown") == 0);
+    assert(strcmp(pirr_wound_state_name(255), "unknown") == 0);
 }
 
 /* Cascades: a wound bleeds (thirst drains faster) and tires; an infected
@@ -357,6 +382,8 @@ main(void) {
     test_wound_roll();
     test_wound_update();
     test_death_cause_name();
+    test_need_name();
+    test_wound_state_name();
     test_wound_bleeds();
     test_load_tires();
     test_move_risky();

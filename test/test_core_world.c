@@ -522,6 +522,19 @@ test_world_tile_anywhere_outside_window(void) {
                       - v->altitude) < 1e-6f);
 }
 
+/* Display names: exact per kind, "unknown" outside the enum. */
+static void
+test_tile_kind_name(void) {
+    assert(strcmp(pirr_tile_kind_name(PIRR_TILE_WATER), "water") == 0);
+    assert(strcmp(pirr_tile_kind_name(PIRR_TILE_SAND), "sand") == 0);
+    assert(strcmp(pirr_tile_kind_name(PIRR_TILE_GRASS), "grass") == 0);
+    assert(strcmp(pirr_tile_kind_name(PIRR_TILE_FOREST), "forest") == 0);
+    assert(strcmp(pirr_tile_kind_name(PIRR_TILE_ROCK), "rock") == 0);
+    assert(strcmp(pirr_tile_kind_name(PIRR_TILE_COUNT), "unknown") == 0);
+    assert(strcmp(pirr_tile_kind_name((pirr_tile_kind_t)255),
+                  "unknown") == 0);
+}
+
 int
 main(void) {
     test_world_same_seed_identical();
@@ -541,5 +554,6 @@ main(void) {
     test_world_summary_set_updates();
     test_world_summary_visit_save_load();
     test_world_tile_anywhere_outside_window();
+    test_tile_kind_name();
     return 0;
 }

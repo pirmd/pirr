@@ -98,9 +98,7 @@ survey_compute(int nseeds, quant_t *q, float *cil) {
         };
         for (int c = 0; c < SURVEY_NCOLS; c++)
             v[c][s - 1] = col[c];
-        const int pi = rlk_tilemap_index(&w.tm, sx, sy);
-        assert(pi >= 0);
-        if (scr.labels[pi] == m.largest_label)
+        if (pirr_metrics_in_largest(&w, &m, &scr, sx, sy))
             cil_n++;
     }
     for (int c = 0; c < SURVEY_NCOLS; c++) {
@@ -203,9 +201,7 @@ test_metrics_sane_ranges(void) {
         /* spawn usually lands in the largest walkable component; a few
          * coastal spawns on a small island do not (a rate, not a hard
          * gate -- the window may cut a path around water) */
-        const int pi = rlk_tilemap_index(&w.tm, sx, sy);
-        assert(pi >= 0);
-        if (scr.labels[pi] == m.largest_label)
+        if (pirr_metrics_in_largest(&w, &m, &scr, sx, sy))
             spawn_in_largest++;
 
         int total = 0;

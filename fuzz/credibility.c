@@ -113,8 +113,8 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
                               .met = &met, .scr = &scr };
         rep.cred_ok = pirr_metrics_plausible(&met);
         const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
-        const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
-        rep.in_largest = pi >= 0 && scr.labels[pi] == met.largest_label;
+        rep.in_largest = pirr_metrics_in_largest(&sim.world, &met, &scr,
+                                                 pl->base.x, pl->base.y);
 
         if (with_runs) {
             if (i > 1)
@@ -139,8 +139,8 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
             const int dy = (k / side - side / 2) * PIRR_FUZZ_SURVEY_STRIDE;
             pirr_world_sync(&sim.world, sx + dx, sy + dy, 0);
             pirr_world_metrics(&sim.world, &met, &scr);
-            const int ci = rlk_tilemap_index(&sim.world.tm, sx + dx, sy + dy);
-            const int cin = ci >= 0 && scr.labels[ci] == met.largest_label;
+            const int cin = pirr_metrics_in_largest(&sim.world, &met, &scr,
+                                                     sx + dx, sy + dy);
             double row[FZ_NCOL];
             survey_row(&met, cin, row);
             for (int c = 0; c < FZ_NCOL; c++) {

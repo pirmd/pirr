@@ -38,9 +38,19 @@ typedef struct {
 /* Fill *out with the metrics of the loaded window. scr is caller-owned,
  * sized for a PIRR_WINDOW_NTILES x PIRR_WINDOW_NTILES window; on return
  * scr->labels holds the scan-order component labelling, read back by
- * the callers for the in_largest checks. */
+ * pirr_metrics_in_largest. */
 void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         pirr_metrics_scratch_t *scr);
+
+/* Is the tile at (x, y) part of the largest walkable component? Reads
+ * back pirr_world_metrics's labelling; 0 for a tile outside the loaded
+ * window. */
+static inline int
+pirr_metrics_in_largest(const pirr_world_t *w, const pirr_metrics_t *met,
+                        const pirr_metrics_scratch_t *scr, int x, int y) {
+    const int pi = rlk_tilemap_index(&w->tm, x, y);
+    return pi >= 0 && scr->labels[pi] == met->largest_label;
+}
 
 /* Hard plausibility gate over the window metrics: the generator
  * contract only -- fields inside their domain, walkable components

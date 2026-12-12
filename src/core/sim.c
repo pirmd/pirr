@@ -431,6 +431,12 @@ pirr_sim_save(const pirr_sim_t *sim, FILE *f) {
     return pirr_world_save(&sim->world, f);
 }
 
+/* A need reservoir stays in [0,1]; NaN fails both bounds. */
+static int
+need_in_bounds(float v) {
+    return v >= 0.0f && v <= 1.0f;
+}
+
 rlk_err_t
 pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     assert(sim && f);
@@ -447,13 +453,16 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     for (uint32_t i = 0; i < n; i++) {
         int32_t x, y;
         uint8_t n_inv, dead, dead_cause;
-        pirr_entity_t e;
+        pirr_entity_t e = {0};   /* the unloaded inv[] tail copies as zeros */
         if (!rlk_serialize_read_i32(f, &x) ||
             !rlk_serialize_read_i32(f, &y))
             return RLK_E_INVALID;
-        for (int k = 0; k < PIRR_NEED_COUNT; k++)
-            if (!rlk_serialize_read_float(f, &e.needs.v[k]))
+        for (int k = 0; k < PIRR_NEED_COUNT; k++) {
+            float v;
+            if (!rlk_serialize_read_float(f, &v) || !need_in_bounds(v))
                 return RLK_E_INVALID;
+            e.needs.v[k] = v;
+        }
         if (!rlk_serialize_read_u8(f, &e.wound.state) ||
             !rlk_serialize_read_u8(f, &e.wound.severity) ||
             !rlk_serialize_read_u8(f, &dead) ||
@@ -508,7 +517,7 @@ pirr_sim_needs_in_bounds(const pirr_sim_t *sim) {
     for (int i = 0; i < sim->ents.n; i++) {
         const pirr_needs_t *nd = &sim->ents.ents[i].needs;
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
-            if (!(nd->v[k] >= 0.0f && nd->v[k] <= 1.0f))
+            if (!need_in_bounds(nd->v[k]))
                 ok = 0;
     }
     return ok;

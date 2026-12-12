@@ -1,7 +1,11 @@
+#define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, unlink */
+
 #include <assert.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
 #include "pirr.h"
 
@@ -85,17 +89,39 @@ test_sim_check_step(void) {
     const uint64_t clock0 = s.turn;
     for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++) {
         const uint64_t prev = s.turn;
-        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
-        for (int e = 0; e < s.ents.n; e++)
-            memcpy(prev_needs[e], s.ents.ents[e].needs.v,
-                   sizeof prev_needs[e]);
+        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
+        pirr_sim_capture_needs(&s, prev_needs);
         pirr_sim_step(&s, script[i]);
-        pirr_sim_check_step(&s, &script[i], prev, &prev_needs[0][0], &cost_sum,
+        pirr_sim_check_step(&s, &script[i], prev, prev_needs, &cost_sum,
                             &step);
     }
     assert(step.cost_ok && step.entities_ok && step.needs_ok
            && step.needs_mono_ok);
     assert(s.turn == clock0 + cost_sum);
+}
+
+/* The per-step invariants read directly: they hold over the scripted
+ * walk, and a corrupted POD field trips them (the fuzz harness reads
+ * the same functions over adversarial states). */
+static void
+test_sim_invariants_direct(void) {
+    static pirr_world_buffers_t b1;
+    pirr_sim_t s;
+    pirr_sim_init(&s, 7, &b1);
+    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++)
+        pirr_sim_step(&s, script[i]);
+    assert(pirr_sim_entities_inside_window(&s));
+    assert(pirr_sim_needs_in_bounds(&s));
+    const int x = s.ents.ents[0].base.x;
+    s.ents.ents[0].base.x += 1 << 20;
+    assert(!pirr_sim_entities_inside_window(&s));
+    s.ents.ents[0].base.x = x;
+    assert(pirr_sim_entities_inside_window(&s));
+    const float v = s.ents.ents[0].needs.v[PIRR_NEED_THIRST];
+    s.ents.ents[0].needs.v[PIRR_NEED_THIRST] = 2.0f;
+    assert(!pirr_sim_needs_in_bounds(&s));
+    s.ents.ents[0].needs.v[PIRR_NEED_THIRST] = v;
+    assert(pirr_sim_needs_in_bounds(&s));
 }
 
 /* PIRR_ACT_NONE is the zero value and a no-op: no move, no clock advance,
@@ -360,6 +386,21 @@ test_action_log_load(void) {
 
     f = tmpfile();
     assert(f);
+    fputs("pirr-action-log v9\n# seed \n", f);  /* space then LF */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed ", f);   /* no value, no LF */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    assert(strstr(log.err_line, "# seed") != NULL);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
     fputs("pirr-action-log v9\n# seed 12x\n", f);
     rewind(f);
     assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
@@ -466,6 +507,26 @@ test_action_log_load(void) {
     fclose(f);
 }
 
+/* The path loader opens, loads and closes by itself; an unopenable path
+ * is its own error code. */
+static void
+test_action_log_load_path(void) {
+    static pirr_action_t acts[4];
+    pirr_action_log_t log = { .actions = acts, .cap = 4 };
+    char path[] = "/tmp/pirr-load-path-XXXXXX";
+    const int fd = mkstemp(path);
+    assert(fd >= 0);
+    FILE *f = fdopen(fd, "w");
+    assert(f);
+    assert(fputs("pirr-action-log v9\n# seed 42\nmove N\nwait\n", f) >= 0);
+    assert(fclose(f) == 0);
+    assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_OK);
+    assert(log.n == 2 && log.have_seed && log.seed == 42);
+    assert(acts[0].kind == PIRR_ACT_MOVE && acts[1].kind == PIRR_ACT_WAIT);
+    assert(unlink(path) == 0);
+    assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_E_OPEN);
+}
+
 /* PLACE poses a marker on the player's tile: the flag is set in the loaded
  * window and in single-tile evaluation (the trace), the terrain kind is
  * unchanged, the action costs its time on the clock and is not a move, and
@@ -564,6 +625,37 @@ test_sim_save_load_roundtrip(void) {
     pirr_sim_init(&c, 43, &b3);
     rewind(f);
     assert(pirr_sim_load(&c, f) == RLK_E_INVALID);
+    fclose(f);
+}
+
+/* Corrupted save: a need float outside [0,1] (or NaN, which fails both
+ * bounds) is rejected at load, before it can violate the invariant. */
+static void
+test_sim_load_rejects_bad_needs(void) {
+    static pirr_world_buffers_t b1, b2;
+    pirr_sim_t a, b;
+    pirr_sim_init(&a, 42, &b1);
+    FILE *f = tmpfile();
+    assert(f);
+    assert(pirr_sim_save(&a, f) == RLK_OK);
+    /* first need float at offset 36: 8 hdr + 8 seed + 8 turn + 4 n + 4 x
+     * + 4 y, little-endian; 2.0f, -1.0f, quiet NaN */
+    static const uint32_t bad[] = { 0x40000000, 0xBF800000, 0x7FC00000 };
+    for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
+        assert(fseek(f, 36, SEEK_SET) == 0);
+        for (int k = 0; k < 4; k++)
+            assert(fputc((int)((bad[i] >> (8 * k)) & 0xFF), f) != EOF);
+        rewind(f);
+        pirr_sim_init(&b, 42, &b2);
+        assert(pirr_sim_load(&b, f) == RLK_E_INVALID);
+    }
+    /* with the float intact the same save still loads */
+    rewind(f);
+    assert(pirr_sim_save(&a, f) == RLK_OK);
+    rewind(f);
+    pirr_sim_init(&b, 42, &b2);
+    assert(pirr_sim_load(&b, f) == RLK_OK);
+    assert(pirr_sim_hash(&b) == pirr_sim_hash(&a));
     fclose(f);
 }
 
@@ -982,6 +1074,7 @@ main(void) {
     test_action_costs();
     test_sim_clock();
     test_sim_check_step();
+    test_sim_invariants_direct();
     test_sim_none_noop();
     test_sim_move_enterable_only();
     test_sim_long_walk_seams();
@@ -992,8 +1085,10 @@ main(void) {
     test_action_log_format_roundtrip();
     test_action_log_fork();
     test_action_log_load();
+    test_action_log_load_path();
     test_sim_place_marks_tile();
     test_sim_save_load_roundtrip();
+    test_sim_load_rejects_bad_needs();
     test_rest_sleep();
     test_sleep_cuts_at_p3();
     test_branch_bed();

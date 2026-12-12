@@ -1,8 +1,9 @@
 /* test_fuzz - pirr-fuzz engine: the deterministic policy log (recorded
  * byte-vector + print/load round-trip), the direct-vs-replay-engine hash
  * agreement with per-step invariants, the stdin mode (valid + garbage),
- * the stdin-raw mode (all kinds, zero-padded tail, dump), and the batch
- * reports on small N over tmpfiles. */
+ * the stdin-raw mode (all kinds, zero-padded tail, dump), save-stdin
+ * (valid, garbage, rejected need), and the batch reports on small N over
+ * tmpfiles. */
 
 #define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, mkdtemp, unlink */
 
@@ -429,7 +430,25 @@ check_save_stdin(void) {
     assert(pirr_fuzz_save_stdin(bad, out2) == 3);
     fclose(bad);
     fclose(out2);
-    printf("ok: save-stdin mode (valid rc 0 + hash match, garbage rc 3)\n");
+    /* a need float outside [0,1] is a load error (rc 3), not an
+     * invariant violation: first need at offset 36 (8 hdr + 8 seed +
+     * 8 turn + 4 n + 4 x + 4 y), little-endian 2.0f */
+    FILE *bad2 = tmpfile();
+    assert(bad2);
+    assert(pirr_sim_save(&sim, bad2) == RLK_OK);
+    assert(fseek(bad2, 36, SEEK_SET) == 0);
+    assert(fputc(0x00, bad2) != EOF);
+    assert(fputc(0x00, bad2) != EOF);
+    assert(fputc(0x00, bad2) != EOF);
+    assert(fputc(0x40, bad2) != EOF);
+    rewind(bad2);
+    FILE *out3 = tmpfile();
+    assert(out3);
+    assert(pirr_fuzz_save_stdin(bad2, out3) == 3);
+    fclose(bad2);
+    fclose(out3);
+    printf("ok: save-stdin mode (valid rc 0 + hash match, garbage and"
+           " bad-needs rc 3)\n");
 }
 
 int

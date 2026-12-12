@@ -103,12 +103,10 @@ pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
             out->water++;
     for (size_t i = 0; i < n; i++) {
         const uint64_t prev = sim->turn;
-        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
-        for (int e = 0; e < sim->ents.n; e++)
-            memcpy(prev_needs[e], sim->ents.ents[e].needs.v,
-                   sizeof prev_needs[e]);
+        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
+        pirr_sim_capture_needs(sim, prev_needs);
         pirr_sim_step(sim, acts[i]);
-        pirr_sim_check_step(sim, &acts[i], prev, &prev_needs[0][0], &cost_sum,
+        pirr_sim_check_step(sim, &acts[i], prev, prev_needs, &cost_sum,
                             &step);
     }
     out->entities_ok = step.entities_ok;
@@ -196,12 +194,10 @@ replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
     while (j.pos < (long)j.n) {
         const uint64_t prev = j.sim.turn;
         const pirr_action_t *a = &j.acts[j.pos];
-        float prev_needs[PIRR_MAX_ENTITIES][PIRR_NEED_COUNT];
-        for (int ei = 0; ei < j.sim.ents.n; ei++)
-            memcpy(prev_needs[ei], j.sim.ents.ents[ei].needs.v,
-                   sizeof prev_needs[ei]);
+        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
+        pirr_sim_capture_needs(&j.sim, prev_needs);
         pirr_replay_step(&j);
-        pirr_sim_check_step(&j.sim, a, prev, &prev_needs[0][0], &cost_sum,
+        pirr_sim_check_step(&j.sim, a, prev, prev_needs, &cost_sum,
                             &step);
     }
     const int clock_ok = j.sim.turn == clock0 + cost_sum;

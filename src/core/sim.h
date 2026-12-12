@@ -63,15 +63,11 @@ typedef struct {
  * spawn chunk. buf is caller-provided and borrowed (see pirr_world_init). */
 void pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf);
 
-/* Step the sim by one action -- the transition of the state model:
- * state_n = step(state_n-1, action_n). The clock advances by
- * pirr_action_cost (a blocked action costs its time too), except
- * SLEEP, cut short when a need of the sleeper reaches tier P3. Every
- * entity then ages by the effective duration; an entity dies when a
- * reservoir empties or an infected wound at the severity cap worsens.
- * Past the player's death only the clock advances. PIRR_ACT_NONE is a
- * no-op. The effect of each action is documented in
- * doc/architecture.md. Returns 1 if the player moved, else 0. */
+/* Step the sim by one action: state_n = step(state_n-1, action_n).
+ * The clock advances by pirr_action_cost (blocked actions cost their
+ * time too, SLEEP is cut short at tier P3, PIRR_ACT_NONE is a no-op);
+ * the per-action effects, aging and death live in doc/architecture.md.
+ * Returns 1 if the player moved, else 0. */
 int pirr_sim_step(pirr_sim_t *sim, pirr_action_t a);
 
 /* Contextual action query: the action the contextual key would
@@ -109,6 +105,15 @@ typedef struct {
     int needs_mono_ok; /* needs only decrease, except warmth relaxes toward its
                           equilibrium and DRINK/EAT/REST/SLEEP restore theirs */
 } pirr_sim_step_check_t;
+
+/* Snapshot every entity's needs into dst, the flat PIRR_MAX_ENTITIES *
+ * PIRR_NEED_COUNT array pirr_sim_check_step reads back as prev_needs. */
+static inline void
+pirr_sim_capture_needs(const pirr_sim_t *sim, float *dst) {
+    for (int i = 0; i < sim->ents.n; i++)
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            dst[i * PIRR_NEED_COUNT + k] = sim->ents.ents[i].needs.v[k];
+}
 
 /* Fold one applied action into the invariant flags of out: flags are
  * cleared on violation, init them all to 1 before the first step. a must

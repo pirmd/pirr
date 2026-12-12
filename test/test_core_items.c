@@ -222,7 +222,7 @@ test_pack_limit(void) {
     assert(t && !(t->flags & PIRR_TILE_FLAG_HARVESTED));
 }
 
-/* Save/load roundtrip carries the inventory (save format v4). */
+/* Save/load roundtrip carries the inventory. */
 static void
 test_save_load_inventory(void) {
     static pirr_world_buffers_t wbuf2;

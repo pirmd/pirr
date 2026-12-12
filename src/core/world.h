@@ -111,8 +111,8 @@ typedef struct {
      * get the 8-aligned bytes rlk_world_chunks_init asserts. */
     union {
         uint64_t align;
-        uint8_t b[PIRR_SUM_CAP * (sizeof(rlk_world_rec_t) +
-                                  sizeof(pirr_chunk_summary_t) + 7)];
+        uint8_t b[RLK_WORLD_CHUNKS_BYTES(PIRR_SUM_CAP,
+                                         sizeof(pirr_chunk_summary_t))];
     } sum;
     rlk_noise_cache_entry_t noise_slots[PIRR_NOISE_CACHE_CAP];
 } pirr_world_buffers_t;

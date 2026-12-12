@@ -27,6 +27,7 @@ typedef enum {
     PIRR_ACTION_LOG_E_HEADER,   /* missing or invalid magic header */
     PIRR_ACTION_LOG_E_LINE,     /* malformed action line (see err_line) */
     PIRR_ACTION_LOG_E_CAP,      /* more actions than cap */
+    PIRR_ACTION_LOG_E_OPEN,     /* path cannot be opened for reading */
 } pirr_action_log_err_t;
 
 /* Whole-log loader state. Caller sets actions + cap before the call; the
@@ -61,5 +62,11 @@ int pirr_action_log_fork(const pirr_action_log_t *src, long k,
  * callee). Returns PIRR_ACTION_LOG_OK and fills log, or an error code
  * (log->err_line holds the offending line on PIRR_ACTION_LOG_E_LINE). */
 pirr_action_log_err_t pirr_action_log_load(FILE *f, pirr_action_log_t *log);
+
+/* Load a whole action log from the file at path: open, load, close.
+ * Returns PIRR_ACTION_LOG_OK and fills log, PIRR_ACTION_LOG_E_OPEN if
+ * the path cannot be opened, or any pirr_action_log_load error code. */
+pirr_action_log_err_t pirr_action_log_load_path(const char *path,
+                                                pirr_action_log_t *log);
 
 #endif /* PIRR_ACTION_LOG_H */

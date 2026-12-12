@@ -65,7 +65,6 @@ lint:
 # rebuilds it only when missing or stale (pirr FORCE pattern).
 .PHONY: FORCE
 FORCE:
-.PHONY: FORCE
 
 $(CORE_LIB): FORCE
 	$(MAKE) -C $(CORE_DIR)
