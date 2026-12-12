@@ -4,7 +4,7 @@ PIRR_ROOT = ${.CURDIR:H:H}
 
 LIB = libpirr-core.a
 
-SRC = action.c action_log.c world.c metrics.c sim.c entity.c
+SRC = action_log.c world.c metrics.c sim.c entity.c
 HDR = pirr.h action.h action_log.h world.h metrics.h sim.h entity.h
 
 -include $(PIRR_ROOT)/config.mk

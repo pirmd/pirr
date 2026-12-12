@@ -56,8 +56,8 @@ int pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
 
 /* stdin-raw mode (AFL/zzuf on the sim alone, no log parser): read raw
  * little-endian u32 words from in -- word 0 is the seed, every later
- * word is one action (kind = 1 + word % PIRR_ACT_CLEAN, so every word
- * decodes to a playable kind; MOVE takes bytes 1-2 as signed dx/dy, EAT
+ * word is one action (kind = 1 + word % (PIRR_ACT_COUNT - 1), so every
+ * word decodes to a playable kind; MOVE takes bytes 1-2 as signed dx/dy, EAT
  * byte 1 as the inventory index; a trailing partial word, seed word
  * included, is zero-padded, the action stream ends with the input, and
  * inputs longer than the action cap replay their head). When dump_dir is

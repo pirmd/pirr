@@ -304,12 +304,12 @@ put32(uint8_t *p, uint32_t w) {
 
 static void
 check_stdin_raw(void) {
-    /* seed word + one word per action kind 1..PIRR_ACT_CLEAN, high bytes
-     * set: MOVE gets dx = dy = -1, EAT gets arg 255 (failed eat on an
-     * empty inventory) */
-    uint8_t in[4 + PIRR_ACT_CLEAN * 4];
+    /* seed word + one word per playable kind (1..PIRR_ACT_COUNT - 1),
+     * high bytes set: MOVE gets dx = dy = -1, EAT gets arg 255 (failed
+     * eat on an empty inventory) */
+    uint8_t in[4 + (PIRR_ACT_COUNT - 1) * 4];
     put32(in, 42);
-    for (uint32_t k = 0; k < (uint32_t)PIRR_ACT_CLEAN; k++)
+    for (uint32_t k = 0; k < (uint32_t)(PIRR_ACT_COUNT - 1); k++)
         put32(in + 4 + 4 * k, k | 0xff00u | 0xff0000u | 0x37000000u);
     char h1[32], h2[32];
     assert(stdin_raw_rc(in, sizeof in, NULL, h1) == 0);
@@ -360,7 +360,7 @@ check_stdin_raw(void) {
     assert(unlink(path) == 0);
     assert(rmdir(dir) == 0);
     printf("ok: stdin-raw (kinds 1..%d deterministic, zero-padded tail and"
-           " seed word, empty input, dump written)\n", PIRR_ACT_CLEAN);
+           " seed word, empty input, dump written)\n", PIRR_ACT_COUNT - 1);
 }
 
 static void

@@ -4,8 +4,8 @@ Four modules, with a single direction of dependencies:
 
 - src/core is the headless simulation. It depends on rlk only. It runs
   with no display, no input and no wall clock. Its modules are action,
-  entity, world, metrics and sim. Consumers include core only through the
-  pirr.h umbrella header.
+  action_log, entity, world, metrics and sim. Consumers include core
+  only through the pirr.h umbrella header.
 - src/replay is the replay engine over an action log: step-by-step apply
   with serialized snapshots every 64 steps, so any step K is reachable as
   f(seed, log[0..K]) without a full replay, plus state inspection at a step

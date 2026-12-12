@@ -8,6 +8,20 @@
 
 #include "action_log.h"
 
+/* The log grammar's kind words, indexed by pirr_act_kind_t: parse
+ * matches them, format writes them back. NONE never appears in a log;
+ * MOVE and EAT carry their arg on the same line. */
+static const char *const act_words[PIRR_ACT_COUNT] = {
+    "none", "move", "wait", "place", "drink", "take", "cut", "eat",
+    "rest", "sleep", "clean",
+};
+
+/* The 8 move directions, shared by parse and format. */
+static const struct { int8_t dx, dy; const char *dir; } dirs[] = {
+    { 0, -1, "N" }, { 1, 0, "E" }, { 0, 1, "S" }, { -1, 0, "W" },
+    { 1, -1, "NE" }, { -1, -1, "NW" }, { 1, 1, "SE" }, { -1, 1, "SW" },
+};
+
 int
 pirr_action_log_check_header(const char *line) {
     assert(line);
@@ -29,24 +43,17 @@ pirr_action_log_parse(const char *line, pirr_action_t *out) {
     if (n < 1 || n > 2)   /* n == 3: trailing garbage after the 2nd token */
         return -1;
 
-    static const struct { const char *word; pirr_action_t act; } simple[] = {
-        { "wait",  PIRR_ACTION_WAIT  },
-        { "place", PIRR_ACTION_PLACE },
-        { "drink", PIRR_ACTION_DRINK },
-        { "take",  PIRR_ACTION_TAKE  },
-        { "cut",   PIRR_ACTION_CUT   },
-        { "rest",  PIRR_ACTION_REST  },
-        { "sleep", PIRR_ACTION_SLEEP },
-        { "clean", PIRR_ACTION_CLEAN },
-    };
-    for (size_t i = 0; i < sizeof simple / sizeof simple[0]; i++)
-        if (n == 1 && strcmp(word, simple[i].word) == 0) {
-            *out = simple[i].act;
+    for (int k = PIRR_ACT_WAIT; k < PIRR_ACT_COUNT; k++) {
+        if (k == PIRR_ACT_EAT)   /* takes an arg, below */
+            continue;
+        if (n == 1 && strcmp(word, act_words[k]) == 0) {
+            *out = (pirr_action_t){ .kind = (uint8_t)k };
             return 1;
         }
+    }
     if (n != 2)   /* the remaining actions (eat, move) take exactly one arg */
         return -1;
-    if (strcmp(word, "eat") == 0) {
+    if (strcmp(word, act_words[PIRR_ACT_EAT]) == 0) {
         char *end = NULL;
         const long v = strtol(arg, &end, 10);
         if (end == arg || *end != '\0' || v < 0 || v > 255)
@@ -54,11 +61,7 @@ pirr_action_log_parse(const char *line, pirr_action_t *out) {
         *out = (pirr_action_t){ .kind = PIRR_ACT_EAT, .arg = (uint8_t)v };
         return 1;
     }
-    if (strcmp(word, "move") == 0) {
-        static const struct { const char *dir; int8_t dx, dy; } dirs[] = {
-            { "N", 0, -1 }, { "E", 1, 0 }, { "S", 0, 1 }, { "W", -1, 0 },
-            { "NE", 1, -1 }, { "NW", -1, -1 }, { "SE", 1, 1 }, { "SW", -1, 1 },
-        };
+    if (strcmp(word, act_words[PIRR_ACT_MOVE]) == 0) {
         for (size_t i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
             if (strcmp(arg, dirs[i].dir) == 0) {
                 *out = (pirr_action_t){ PIRR_ACT_MOVE, 0,
@@ -83,18 +86,9 @@ fmt(char *buf, size_t cap, const char *format, ...) {
 int
 pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap) {
     assert(a && buf);
-    /* simple[] is indexed by kind (MOVE and EAT are handled separately). */
-    static const char *const simple[] = {
-        "", "?", "wait", "place", "drink", "take", "cut", "?", "rest",
-        "sleep", "clean",
-    };
-    if (a->kind == PIRR_ACT_NONE)
+    if (a->kind == PIRR_ACT_NONE || a->kind >= PIRR_ACT_COUNT)
         return -1;
     if (a->kind == PIRR_ACT_MOVE) {
-        static const struct { int8_t dx, dy; const char *dir; } dirs[] = {
-            { 0, -1, "N" }, { 1, 0, "E" }, { 0, 1, "S" }, { -1, 0, "W" },
-            { 1, -1, "NE" }, { -1, -1, "NW" }, { 1, 1, "SE" }, { -1, 1, "SW" },
-        };
         for (size_t i = 0; i < sizeof dirs / sizeof dirs[0]; i++)
             if (a->dx == dirs[i].dx && a->dy == dirs[i].dy)
                 return fmt(buf, cap, "move %s", dirs[i].dir);
@@ -102,7 +96,7 @@ pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap) {
     }
     if (a->kind == PIRR_ACT_EAT)
         return fmt(buf, cap, "eat %u", (unsigned)a->arg);
-    return fmt(buf, cap, "%s", simple[a->kind]);
+    return fmt(buf, cap, "%s", act_words[a->kind]);
 }
 
 /* Read one line into buf (cap bytes incl. NUL). Returns the line length,

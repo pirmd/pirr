@@ -283,14 +283,14 @@ word_at(const char *buf, size_t len, size_t pos) {
     return w;
 }
 
-/* One word = one action: kind 1..PIRR_ACT_CLEAN (NONE excluded, so every
- * word decodes to a playable kind, the zero-padded tail included). MOVE
- * takes bytes 1-2 as signed dx/dy, EAT byte 1 as the inventory index;
- * the other kinds ignore the high bytes. */
+/* One word = one action: kind 1..PIRR_ACT_COUNT - 1 (NONE excluded, so
+ * every word decodes to a playable kind, the zero-padded tail included).
+ * MOVE takes bytes 1-2 as signed dx/dy, EAT byte 1 as the inventory
+ * index; the other kinds ignore the high bytes. */
 static pirr_action_t
 raw_action(uint32_t w) {
     pirr_action_t a = PIRR_ACTION_NONE;
-    a.kind = (uint8_t)(1u + w % (uint32_t)PIRR_ACT_CLEAN);
+    a.kind = (uint8_t)(1u + w % (uint32_t)(PIRR_ACT_COUNT - 1));
     if (a.kind == PIRR_ACT_MOVE) {
         a.dx = u8_to_i8(w >> 8);
         a.dy = u8_to_i8(w >> 16);
