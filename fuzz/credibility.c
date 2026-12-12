@@ -18,12 +18,12 @@ enum { FZ_NCOL = 26 };   /* survey metric columns, in report order */
 static const char *const COLNAMES[FZ_NCOL] = {
     "water_frac", "land_frac", "entropy", "edge_frac", "pair_entropy",
     "n_patches", "speckle_tiles",
-    "moran_alt", "moran_hum", "moran_tmp", "moran_fert",
-    "alt_min", "alt_max", "alt_mean",
-    "hum_min", "hum_max", "hum_mean",
-    "tmp_min", "tmp_max", "tmp_mean",
-    "fert_min", "fert_max", "fert_mean",
-    "n_comp", "largest", "center_in_largest"
+    "moran_altitude", "moran_humidity", "moran_temperature", "moran_fertility",
+    "altitude_min", "altitude_max", "altitude_mean",
+    "humidity_min", "humidity_max", "humidity_mean",
+    "temperature_min", "temperature_max", "temperature_mean",
+    "fertility_min", "fertility_max", "fertility_mean",
+    "n_components", "largest_component", "center_in_largest"
 };
 
 static int
@@ -43,22 +43,22 @@ survey_row(const pirr_metrics_t *met, int cin, double row[FZ_NCOL]) {
     row[4] = met->pair_entropy;
     row[5] = met->n_patches;
     row[6] = met->speckle_tiles;
-    row[7] = met->alt.moran;
-    row[8] = met->hum.moran;
-    row[9] = met->temp.moran;
-    row[10] = met->fert.moran;
-    row[11] = met->alt.min;
-    row[12] = met->alt.max;
-    row[13] = met->alt.mean;
-    row[14] = met->hum.min;
-    row[15] = met->hum.max;
-    row[16] = met->hum.mean;
-    row[17] = met->temp.min;
-    row[18] = met->temp.max;
-    row[19] = met->temp.mean;
-    row[20] = met->fert.min;
-    row[21] = met->fert.max;
-    row[22] = met->fert.mean;
+    row[7] = met->altitude.moran;
+    row[8] = met->humidity.moran;
+    row[9] = met->temperature.moran;
+    row[10] = met->fertility.moran;
+    row[11] = met->altitude.min;
+    row[12] = met->altitude.max;
+    row[13] = met->altitude.mean;
+    row[14] = met->humidity.min;
+    row[15] = met->humidity.max;
+    row[16] = met->humidity.mean;
+    row[17] = met->temperature.min;
+    row[18] = met->temperature.max;
+    row[19] = met->temperature.mean;
+    row[20] = met->fertility.min;
+    row[21] = met->fertility.max;
+    row[22] = met->fertility.mean;
     row[23] = met->n_components;
     row[24] = met->largest_component;
     row[25] = cin;
@@ -111,7 +111,7 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
                               .cp_step = cp_s, .n_cp = 2,
                               .invariant_ok = 1, .clock_ok = 1, .needs_ok = 1,
                               .met = &met, .scr = &scr };
-        rep.cred_ok = pirr_metrics_plausible(&sim.world, &met);
+        rep.cred_ok = pirr_metrics_plausible(&met);
         const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
         const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
         rep.in_largest = pi >= 0 && scr.labels[pi] == met.largest_label;
@@ -176,8 +176,9 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
         else if (col_isint(c))
             fprintf(out, "    \"%s\": {\"min\": %d, \"p5\": %d, \"med\": %d,"
                     " \"p95\": %d, \"max\": %d}", COLNAMES[c],
-                    (int)vals[c][0], (int)vals[c][p5 - 1], (int)vals[c][med - 1],
-                    (int)vals[c][p95 - 1], (int)vals[c][m - 1]);
+                    (int)vals[c][0], (int)vals[c][p5 - 1],
+                    (int)vals[c][med - 1], (int)vals[c][p95 - 1],
+                    (int)vals[c][m - 1]);
         else
             fprintf(out, "    \"%s\": {\"min\": %.6f, \"p5\": %.6f, \"med\":"
                     " %.6f, \"p95\": %.6f, \"max\": %.6f}", COLNAMES[c],

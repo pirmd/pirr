@@ -97,8 +97,8 @@ typedef struct {
  * into the state hash. */
 typedef struct {
     uint16_t tile_counts[PIRR_TILE_COUNT];  /* per-kind tile counts */
-    float alt_min, alt_max, alt_mean;       /* m */
-    float hum_min, hum_max, hum_mean;       /* 0..1 */
+    float altitude_min, altitude_max, altitude_mean;  /* m */
+    float humidity_min, humidity_max, humidity_mean;  /* 0..1 */
 } pirr_chunk_summary_t;
 
 /* Caller-provided buffers, borrowed by pirr_world_t: they must outlive

@@ -32,7 +32,7 @@ pirr_replay_report_json(const pirr_report_t *rep, FILE *o) {
     fprintf(o, "  \"metrics\": {\n");
     fprintf(o, "    \"tiles\": {");
     for (pirr_tile_kind_t t = 0; t < PIRR_TILE_COUNT; t++)
-        fprintf(o, "%s\"%s\": %ld", t ? ", " : "", pirr_tile_kind_name(t),
+        fprintf(o, "%s\"%s\": %d", t ? ", " : "", pirr_tile_kind_name(t),
                 met->tile_counts[t]);
     fprintf(o, "},\n");
     fprintf(o, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
@@ -44,12 +44,13 @@ pirr_replay_report_json(const pirr_report_t *rep, FILE *o) {
             met->n_patches, met->speckle_tiles);
     fprintf(o, "    \"moran\": {\"altitude\": %.6f, \"humidity\": %.6f,"
                " \"temperature\": %.6f, \"fertility\": %.6f},\n",
-            met->alt.moran, met->hum.moran, met->temp.moran, met->fert.moran);
+            met->altitude.moran, met->humidity.moran,
+            met->temperature.moran, met->fertility.moran);
     fprintf(o, "    \"fields\": {\n");
     const struct { const char *name;
                    const rlk_stats_field_t *fs; } fld[4] = {
-        { "altitude", &met->alt }, { "humidity", &met->hum },
-        { "temperature", &met->temp }, { "fertility", &met->fert }
+        { "altitude", &met->altitude }, { "humidity", &met->humidity },
+        { "temperature", &met->temperature }, { "fertility", &met->fertility }
     };
     for (int k = 0; k < 4; k++)
         fprintf(o, "      \"%s\": {\"min\": %.6f, \"max\": %.6f,"

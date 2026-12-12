@@ -92,7 +92,8 @@ survey_compute(int nseeds, quant_t *q, float *cil) {
         const float col[SURVEY_NCOLS] = {
             m.water_frac, m.land_frac, m.entropy, m.edge_frac,
             m.pair_entropy, (float)m.n_patches, (float)m.speckle_tiles,
-            m.alt.moran, m.hum.moran, m.temp.moran, m.fert.moran,
+            m.altitude.moran, m.humidity.moran,
+            m.temperature.moran, m.fertility.moran,
             (float)m.n_components, (float)m.largest_component,
         };
         for (int c = 0; c < SURVEY_NCOLS; c++)
@@ -170,10 +171,10 @@ test_metrics_deterministic(void) {
     assert(m1.speckle_tiles == m2.speckle_tiles);
     assert(m1.n_components == m2.n_components);
     assert(m1.largest_component == m2.largest_component);
-    const rlk_stats_field_t *fa[4] = { &m1.alt, &m1.hum, &m1.temp,
-                                       &m1.fert };
-    const rlk_stats_field_t *fb[4] = { &m2.alt, &m2.hum, &m2.temp,
-                                       &m2.fert };
+    const rlk_stats_field_t *fa[4] = { &m1.altitude, &m1.humidity,
+                                      &m1.temperature, &m1.fertility };
+    const rlk_stats_field_t *fb[4] = { &m2.altitude, &m2.humidity,
+                                      &m2.temperature, &m2.fertility };
     for (int f = 0; f < 4; f++) {
         assert(fa[f]->min == fb[f]->min);
         assert(fa[f]->max == fb[f]->max);
@@ -198,7 +199,7 @@ test_metrics_sane_ranges(void) {
         pirr_world_sync(&w, sx, sy, 0);
         pirr_metrics_t m;
         pirr_world_metrics(&w, &m, &scr);
-        assert(pirr_metrics_plausible(&w, &m) == 1);
+        assert(pirr_metrics_plausible(&m) == 1);
         /* spawn usually lands in the largest walkable component; a few
          * coastal spawns on a small island do not (a rate, not a hard
          * gate -- the window may cut a path around water) */
@@ -207,7 +208,7 @@ test_metrics_sane_ranges(void) {
         if (scr.labels[pi] == m.largest_label)
             spawn_in_largest++;
 
-        long total = 0;
+        int total = 0;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
             total += m.tile_counts[t];
         assert(total == N_TILES);
@@ -222,21 +223,22 @@ test_metrics_sane_ranges(void) {
         assert(m.n_patches >= 1 && m.n_patches <= N_TILES);
         assert(m.speckle_tiles >= 0 && m.speckle_tiles <= N_TILES);
         assert(m.n_components >= 1);
-        long walkable = N_TILES - m.tile_counts[PIRR_TILE_WATER];
+        int walkable = N_TILES - m.tile_counts[PIRR_TILE_WATER];
         assert(m.n_components <= walkable);
         assert(m.largest_component >= 1 && m.largest_component <= walkable);
 
-        const rlk_stats_field_t *fs[4] = { &m.alt, &m.hum, &m.temp,
-                                           &m.fert };
+        const rlk_stats_field_t *fs[4] = { &m.altitude, &m.humidity,
+                                           &m.temperature, &m.fertility };
         for (int f = 0; f < 4; f++) {
             assert(fs[f]->min <= fs[f]->mean && fs[f]->mean <= fs[f]->max);
             assert(fs[f]->moran >= -1.01f && fs[f]->moran <= 1.01f);
         }
         /* documented value ranges: altitude in m, 0..1 fields in [0,1]
          * (cover == humidity, not measured) */
-        assert(m.alt.min >= 0.0f && m.alt.max <= PIRR_ALT_SCALE_M + 1e-3f);
-        assert(m.hum.min >= 0.0f && m.hum.max <= 1.0f);
-        assert(m.fert.min >= 0.0f && m.fert.max <= 1.0f);
+        assert(m.altitude.min >= 0.0f
+               && m.altitude.max <= PIRR_ALT_SCALE_M + 1e-3f);
+        assert(m.humidity.min >= 0.0f && m.humidity.max <= 1.0f);
+        assert(m.fertility.min >= 0.0f && m.fertility.max <= 1.0f);
     }
     /* calibrated on seeds 1..64: 62/64 spawns in the largest component */
     assert(spawn_in_largest >= 60);
@@ -282,32 +284,32 @@ test_metrics_plausible_gate(void) {
     init_world(&w, 1, &buf);
     pirr_metrics_t m;
     pirr_world_metrics(&w, &m, &scr);
-    assert(pirr_metrics_plausible(&w, &m) == 1);
+    assert(pirr_metrics_plausible(&m) == 1);
     const pirr_metrics_t m0 = m;    /* pristine copy, restored per case */
 
     m = m0;
-    m.alt.min = -1.0f;              /* altitude outside [0, 1200] m */
-    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m.altitude.min = -1.0f;         /* altitude outside [0, 1200] m */
+    assert(pirr_metrics_plausible(&m) == 0);
     m = m0;
-    m.hum.max = 2.0f;               /* 0..1 field outside [0,1] */
-    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m.humidity.max = 2.0f;          /* 0..1 field outside [0,1] */
+    assert(pirr_metrics_plausible(&m) == 0);
     m = m0;
-    m.hum.min = NAN;                /* NaN fails !(x >= lo) */
-    assert(pirr_metrics_plausible(&w, &m) == 0);
+    m.humidity.min = NAN;           /* NaN fails !(x >= lo) */
+    assert(pirr_metrics_plausible(&m) == 0);
     m = m0;
     m.n_components = 0;
-    assert(pirr_metrics_plausible(&w, &m) == 0);
+    assert(pirr_metrics_plausible(&m) == 0);
     m = m0;
     m.largest_component = 1;        /* below the 1% component floor */
-    assert(pirr_metrics_plausible(&w, &m) == 0);
+    assert(pirr_metrics_plausible(&m) == 0);
 
     /* distribution choices are legitimate windows: not gated */
     m = m0;
     m.water_frac = 0.0f;
     m.land_frac = 1.0f;
     m.entropy = 0.0f;
-    m.alt.moran = -2.0f;
-    assert(pirr_metrics_plausible(&w, &m) == 1);
+    m.altitude.moran = -2.0f;
+    assert(pirr_metrics_plausible(&m) == 1);
 }
 
 int

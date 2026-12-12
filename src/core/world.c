@@ -62,8 +62,8 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
         cy >= w->win_cy && cy < w->win_cy + PIRR_WINDOW_NCHUNKS;
     pirr_chunk_summary_t s;
     memset(&s, 0, sizeof s);
-    s.alt_min = s.hum_min = FLT_MAX;
-    s.alt_max = s.hum_max = -FLT_MAX;
+    s.altitude_min = s.humidity_min = FLT_MAX;
+    s.altitude_max = s.humidity_max = -FLT_MAX;
     float alt_sum = 0.0f, hum_sum = 0.0f;
     for (int dy = 0; dy < PIRR_CHUNK_SIZE; dy++)
         for (int dx = 0; dx < PIRR_CHUNK_SIZE; dx++) {
@@ -85,15 +85,15 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
             }
             assert(kind < PIRR_TILE_COUNT);
             s.tile_counts[kind]++;
-            if (a < s.alt_min) s.alt_min = a;
-            if (a > s.alt_max) s.alt_max = a;
-            if (h < s.hum_min) s.hum_min = h;
-            if (h > s.hum_max) s.hum_max = h;
+            if (a < s.altitude_min) s.altitude_min = a;
+            if (a > s.altitude_max) s.altitude_max = a;
+            if (h < s.humidity_min) s.humidity_min = h;
+            if (h > s.humidity_max) s.humidity_max = h;
             alt_sum += a;
             hum_sum += h;
         }
-    s.alt_mean = alt_sum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
-    s.hum_mean = hum_sum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
+    s.altitude_mean = alt_sum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
+    s.humidity_mean = hum_sum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
     *out = s;
 }
 
@@ -391,12 +391,12 @@ pirr_world_save(const pirr_world_t *w, FILE *f) {
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
             if (!rlk_serialize_write_u16(f, s->tile_counts[t]))
                 return RLK_E_INVALID;
-        if (!rlk_serialize_write_float(f, s->alt_min) ||
-            !rlk_serialize_write_float(f, s->alt_max) ||
-            !rlk_serialize_write_float(f, s->alt_mean) ||
-            !rlk_serialize_write_float(f, s->hum_min) ||
-            !rlk_serialize_write_float(f, s->hum_max) ||
-            !rlk_serialize_write_float(f, s->hum_mean) ||
+        if (!rlk_serialize_write_float(f, s->altitude_min) ||
+            !rlk_serialize_write_float(f, s->altitude_max) ||
+            !rlk_serialize_write_float(f, s->altitude_mean) ||
+            !rlk_serialize_write_float(f, s->humidity_min) ||
+            !rlk_serialize_write_float(f, s->humidity_max) ||
+            !rlk_serialize_write_float(f, s->humidity_mean) ||
             !rlk_serialize_write_u64(f, r->last_visit))
             return RLK_E_INVALID;
     }
@@ -436,12 +436,12 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
             if (!rlk_serialize_read_u16(f, &s.tile_counts[t]))
                 return RLK_E_INVALID;
-        if (!rlk_serialize_read_float(f, &s.alt_min) ||
-            !rlk_serialize_read_float(f, &s.alt_max) ||
-            !rlk_serialize_read_float(f, &s.alt_mean) ||
-            !rlk_serialize_read_float(f, &s.hum_min) ||
-            !rlk_serialize_read_float(f, &s.hum_max) ||
-            !rlk_serialize_read_float(f, &s.hum_mean) ||
+        if (!rlk_serialize_read_float(f, &s.altitude_min) ||
+            !rlk_serialize_read_float(f, &s.altitude_max) ||
+            !rlk_serialize_read_float(f, &s.altitude_mean) ||
+            !rlk_serialize_read_float(f, &s.humidity_min) ||
+            !rlk_serialize_read_float(f, &s.humidity_max) ||
+            !rlk_serialize_read_float(f, &s.humidity_mean) ||
             !rlk_serialize_read_u64(f, &lv))
             return RLK_E_INVALID;
         /* visit with the stored clock, then overwrite the payload */

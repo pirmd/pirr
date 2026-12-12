@@ -645,7 +645,7 @@ main(int argc, char **argv) {
                           .met = &met, .scr = &met_scr };
     if (report_path) {
         pirr_world_metrics(&sim.world, &met, &met_scr);
-        rep.cred_ok = pirr_metrics_plausible(&sim.world, &met);
+        rep.cred_ok = pirr_metrics_plausible(&met);
         const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
         const int pi = rlk_tilemap_index(&sim.world.tm, pl->base.x, pl->base.y);
         rep.in_largest = pi >= 0 && met_scr.labels[pi] == met.largest_label;
