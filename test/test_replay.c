@@ -19,7 +19,7 @@ static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 
 static void
 check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
-    pirr_replay_t j;
+    static pirr_replay_t j;
     assert(pirr_replay_open(&j, log, seed, 1) == 0);
     static uint64_t want[MAX_CHK];
     static long at[MAX_CHK];
@@ -79,8 +79,8 @@ main(void) {
         }
     }
     /* Reference hash: plain forward replay without the replay engine. */
-    pirr_world_buffers_t wbuf;
-    pirr_sim_t sim;
+    static pirr_world_buffers_t wbuf;
+    static pirr_sim_t sim;
     pirr_sim_init(&sim, 7, &wbuf);
     for (long i = 0; i < (long)log.n; i++)
         pirr_sim_apply(&sim, buf[i]);
@@ -89,7 +89,7 @@ main(void) {
     /* dump/map at step K: byte-stable output, hash line matches, and the
      * out-of-window probes of map must not change the state hash. */
     {
-        pirr_replay_t j;
+        static pirr_replay_t j;
         assert(pirr_replay_open(&j, &log, 7, 1) == 0);
         assert(pirr_replay_seek(&j, 128) == 0);
         const uint64_t h = pirr_replay_hash(&j);
@@ -134,7 +134,7 @@ main(void) {
         wl.seed = 5;
         for (long i = 0; i < (long)wl.n; i++)
             buf[i] = PIRR_ACTION_WAIT;
-        pirr_replay_t j;
+        static pirr_replay_t j;
         assert(pirr_replay_open(&j, &wl, 5, 1) == 0);
         pirr_cond_t dead = { .kind = PIRR_COND_DEAD };
         assert(!pirr_cond_holds(&j, &dead));
@@ -165,7 +165,7 @@ main(void) {
     /* shot: P6 header + exact payload size, player pixel is red at the
      * image center. */
     {
-        pirr_replay_t j;
+        static pirr_replay_t j;
         assert(pirr_replay_open(&j, &log, 7, 1) == 0);
         assert(pirr_replay_seek(&j, 64) == 0);
         FILE *f = tmpfile();

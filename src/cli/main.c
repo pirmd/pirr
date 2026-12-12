@@ -121,7 +121,7 @@ verify_main(const char *prog, int argc, char **argv) {
     const char *log_path = argc == 2 ? argv[1] : NULL;
 
     pirr_action_log_t log;
-    pirr_replay_t j;
+    static pirr_replay_t j;
     const int orc = open_replay(prog, log_path, &log, &j);
     if (orc)
         return orc;
@@ -186,7 +186,7 @@ cmd_dump(const char *prog, int argc, char **argv) {
         return 2;
     }
     pirr_action_log_t log;
-    pirr_replay_t j;
+    static pirr_replay_t j;
     const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
     if (orc)
         return orc;
@@ -215,7 +215,7 @@ cmd_map(const char *prog, int argc, char **argv) {
         return 2;
     }
     pirr_action_log_t log;
-    pirr_replay_t j;
+    static pirr_replay_t j;
     const int orc = open_replay(prog, argc == 4 ? argv[3] : NULL, &log, &j);
     if (orc)
         return orc;
@@ -283,7 +283,7 @@ cmd_stop(const char *prog, int argc, char **argv) {
         return 2;
     }
     pirr_action_log_t log;
-    pirr_replay_t j;
+    static pirr_replay_t j;
     const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
     if (orc)
         return orc;
@@ -315,7 +315,7 @@ cmd_bisect(const char *prog, int argc, char **argv) {
         return 2;
     }
     pirr_action_log_t log;
-    pirr_replay_t j;
+    static pirr_replay_t j;
     const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
     if (orc)
         return orc;

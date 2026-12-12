@@ -185,7 +185,7 @@ dump_input(const char *buf, size_t len, const char *dump_dir,
  * finding). */
 static int
 replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
-    pirr_replay_t j;
+    static pirr_replay_t j;
     if (pirr_replay_open(&j, log, seed, 0)) {
         fprintf(stderr, "pirr-fuzz: replay init failure\n");
         return 2;

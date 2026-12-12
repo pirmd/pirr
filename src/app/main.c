@@ -136,7 +136,7 @@ shots_main(const char *prog, uint64_t seed, const char *log_path,
 
     /* linear shots: no snapshots, the shared replay engine applies the log
      * exactly like pirr-cli does */
-    pirr_replay_t j;
+    static pirr_replay_t j;
     if (pirr_replay_open(&j, &log, seed, 0)) {
         fprintf(stderr, "%s: replay init failure\n", prog);
         return 2;
