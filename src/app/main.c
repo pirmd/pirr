@@ -2,8 +2,10 @@
  *
  * pirr [-h|--help] [--seed N] [--width W --height H]
  *                                    interactive window
- * pirr --seed N --log J --frames K --shots-dir D       offscreen replay:
- *   K evenly spaced P6 PPM frames, no display needed
+ * pirr [--seed N] --log J --frames K --shots-dir D     offscreen replay:
+ *   K evenly spaced P6 PPM frames, no display needed. The seed comes
+ *   from --seed or the log's "# seed N" (both, with different values,
+ *   is an error), like pirr-cli.
  *
  * Without --seed the game starts on seed 1 (same default as pirr-cli), no
  * terminal prompt. The window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
@@ -93,31 +95,49 @@ capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
 }
 
 /* Offscreen replay of an action log: capture `frames` PPM shots evenly
- * spaced over the action sequence, the last being the final state. The log
- * defaults to stdin, like pirr-cli. */
+ * spaced over the action sequence, the last being the final state. The
+ * log defaults to stdin, like pirr-cli; the seed merges like pirr-cli
+ * too (--seed or the log's "# seed N", conflict is an error). */
 static int
-shots_main(const char *prog, uint64_t seed, const char *log_path,
-           long frames, const char *dir) {
+shots_main(const char *prog, int have_seed, uint64_t seed,
+           const char *log_path, long frames, const char *dir) {
     const char *jname = log_path ? log_path : "<stdin>";
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    const pirr_alog_err_t lr = pirr_action_log_load_path(log_path, &log);
-    if (lr == PIRR_ALOG_E_OPEN) {
+    FILE *lf = log_path ? fopen(log_path, "r") : stdin;
+    if (!lf) {
         fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
         return 3;
     }
-    if (lr == PIRR_ALOG_E_HEADER) {
+    const pirr_action_log_err_t lr = pirr_action_log_load(lf, &log);
+    if (lf != stdin)
+        fclose(lf);
+    if (lr == PIRR_ACTION_LOG_E_HEADER) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n", prog, jname,
                 PIRR_ACTION_LOG_MAGIC);
         return 3;
     }
-    if (lr == PIRR_ALOG_E_LINE) {
+    if (lr == PIRR_ACTION_LOG_E_LINE) {
         fprintf(stderr, "%s: %s: malformed line: %s", prog, jname,
                 log.err_line);
         return 3;
     }
-    if (lr == PIRR_ALOG_E_CAP) {
+    if (lr == PIRR_ACTION_LOG_E_CAP) {
         fprintf(stderr, "%s: action log too large\n", prog);
+        return 3;
+    }
+    if (log.have_seed) {
+        if (have_seed && seed != log.seed) {
+            fprintf(stderr, "%s: --seed %" PRIu64 " conflicts with action log"
+                    " \"# seed %" PRIu64 "\"\n", prog, seed, log.seed);
+            return 3;
+        }
+        seed = log.seed;
+        have_seed = 1;
+    }
+    if (!have_seed) {
+        fprintf(stderr, "%s: no seed: pass --seed N or use a log with a"
+                " \"# seed N\" line\n", prog);
         return 3;
     }
     const long n = (long)log.n;
@@ -175,6 +195,7 @@ usage(const char *prog, FILE *out) {
 /* CLI state filled by parse_args. */
 typedef struct {
     uint64_t seed;
+    int have_seed;             /* --seed was given */
     const char *log_path;
     const char *shots_dir;
     long frames;
@@ -197,16 +218,17 @@ parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
         const char *name;
         int kind;               /* OPT_* */
         void *dst;
+        int *flag;              /* set to 1 when the option is given */
         long lo, hi;            /* OPT_LONG bounds */
     } opt_t;
     const opt_t opts[] = {
-        { "-h", OPT_FLAG, NULL, 0, 0 },     { "--help", OPT_FLAG, NULL, 0, 0 },
-        { "--seed", OPT_U64, &cfg->seed, 0, 0 },
-        { "--width", OPT_LONG, &cfg->win_w, PIRR_WIN_MIN, PIRR_WIN_MAX },
-        { "--height", OPT_LONG, &cfg->win_h, PIRR_WIN_MIN, PIRR_WIN_MAX },
-        { "--log", OPT_STR, &cfg->log_path, 0, 0 },
-        { "--frames", OPT_LONG, &cfg->frames, 1, LONG_MAX },
-        { "--shots-dir", OPT_STR, &cfg->shots_dir, 0, 0 },
+        { "-h", OPT_FLAG, NULL, NULL, 0, 0 },     { "--help", OPT_FLAG, NULL, NULL, 0, 0 },
+        { "--seed", OPT_U64, &cfg->seed, &cfg->have_seed, 0, 0 },
+        { "--width", OPT_LONG, &cfg->win_w, NULL, PIRR_WIN_MIN, PIRR_WIN_MAX },
+        { "--height", OPT_LONG, &cfg->win_h, NULL, PIRR_WIN_MIN, PIRR_WIN_MAX },
+        { "--log", OPT_STR, &cfg->log_path, NULL, 0, 0 },
+        { "--frames", OPT_LONG, &cfg->frames, NULL, 1, LONG_MAX },
+        { "--shots-dir", OPT_STR, &cfg->shots_dir, NULL, 0, 0 },
     };
     for (int i = 1; i < argc; i++) {
         const opt_t *o = NULL;
@@ -236,6 +258,8 @@ parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
                 return bad_usage(prog);
             *(long *)o->dst = n;
         }
+        if (o->flag)
+            *o->flag = 1;
     }
     return 0;
 }
@@ -256,8 +280,8 @@ main(int argc, char **argv) {
         return 2;
 
     if (cfg.shots_dir)
-        return shots_main(prog, cfg.seed, cfg.log_path, cfg.frames,
-                          cfg.shots_dir);
+        return shots_main(prog, cfg.have_seed, cfg.seed, cfg.log_path,
+                          cfg.frames, cfg.shots_dir);
 
     pxl_app_cfg_t app_cfg = {
         .title = "pirr",

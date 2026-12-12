@@ -183,6 +183,15 @@ test_sim_long_walk_deterministic(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
+/* Action kind words. */
+static void
+test_act_kind_name(void) {
+    assert(strcmp(pirr_act_kind_name(PIRR_ACT_MOVE), "move") == 0);
+    assert(strcmp(pirr_act_kind_name(PIRR_ACT_CLEAN), "clean") == 0);
+    assert(strcmp(pirr_act_kind_name(PIRR_ACT_COUNT), "unknown") == 0);
+    assert(strcmp(pirr_act_kind_name(200), "unknown") == 0);
+}
+
 /* Action log parsing. */
 static void
 test_action_log_parse(void) {
@@ -221,13 +230,9 @@ test_action_log_parse(void) {
     assert(pirr_action_log_parse("rest 1", &a) == -1);
     assert(pirr_action_log_parse("clean\n", &a) == 1 && a.kind == PIRR_ACT_CLEAN);
     assert(pirr_action_log_parse("clean x", &a) == -1);
-    assert(pirr_action_log_check_header("pirr-action-log v9\n") == 1);
-    assert(pirr_action_log_check_header("pirr-action-log v9") == 1);
-    assert(pirr_action_log_check_header("pirr-action-log v9\r\n") == 0);
-    assert(pirr_action_log_check_header("pirr-action-log v9x\n") == 0);
-    assert(pirr_action_log_check_header("pirr-action-log v9 junk\n") == 0);
-    assert(pirr_action_log_check_header("pirr-action-log v8\n") == 0);
-    assert(pirr_action_log_check_header("move N") == 0);
+    assert(pirr_action_log_parse("wait\r\n", &a) == -1);   /* LF-only */
+    assert(pirr_action_log_parse("move N\r\n", &a) == -1);
+    assert(pirr_action_log_parse("# c\r\n", &a) == -1);
 }
 
 /* Action format: parse(format(a)) == a for every valid action. */
@@ -303,7 +308,7 @@ test_action_log_fork(void) {
     rewind(f);
     static pirr_action_t buf2[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t fl = { .actions = buf2, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    assert(pirr_action_log_load(f, &fl) == PIRR_ALOG_OK);
+    assert(pirr_action_log_load(f, &fl) == PIRR_ACTION_LOG_OK);
     fclose(f);
     assert(fl.n == 102 && fl.have_seed && fl.seed == 7);
     assert(memcmp(fl.actions, buf, 100 * sizeof(pirr_action_t)) == 0);
@@ -321,7 +326,7 @@ test_action_log_load(void) {
     fputs("pirr-action-log v9\n# seed 42\n\nmove N\nwait\n# c\nmove NE\n",
           f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_OK);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
     fclose(f);
     assert(log.n == 3 && log.have_seed && log.seed == 42);
     assert(acts[0].kind == PIRR_ACT_MOVE && acts[0].dy == -1);
@@ -333,14 +338,14 @@ test_action_log_load(void) {
     fputs("pirr-action-log v8\nwait\n", f);
     rewind(f);
     log.n = 99;
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_HEADER);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
     fclose(f);
 
     f = tmpfile();
     assert(f);
     fputs("pirr-action-log v9\njump\n", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
     assert(strstr(log.err_line, "jump") != NULL);
     fclose(f);
 
@@ -349,7 +354,7 @@ test_action_log_load(void) {
     assert(f);
     fputs("pirr-action-log v9\n# seed abc\n", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
     assert(strstr(log.err_line, "# seed abc") != NULL);
     fclose(f);
 
@@ -357,28 +362,85 @@ test_action_log_load(void) {
     assert(f);
     fputs("pirr-action-log v9\n# seed 12x\n", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed -1\n", f);  /* no sign wrap */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 0x2a\n", f);  /* decimal only */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed +1\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 1\n# seed 2\n", f);  /* one seed line */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 052\nwait\n", f);  /* not octal */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
+    assert(log.have_seed && log.seed == 52 && log.n == 1);
     fclose(f);
 
     f = tmpfile();
     assert(f);
     fputs("pirr-action-log v9\n# seed 42\r\n", f);   /* LF-only format */
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\nwait\r\n", f);         /* CR in an action line */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
     fclose(f);
 
     f = tmpfile();
     assert(f);
     fputs("pirr-action-log v9\r\nwait\n", f);        /* CRLF header rejected */
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_HEADER);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9 junk\nwait\n", f);     /* junk after the magic */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
+    fclose(f);
+
+    f = tmpfile();
+    assert(f);
+    fputs("move N\n", f);                            /* header must be magic */
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
     fclose(f);
 
     f = tmpfile();
     assert(f);
     fputs("pirr-action-log v9\nwait\nwait\nwait\nwait\nwait\n", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_CAP);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_CAP);
     fclose(f);
 
     /* an overlong line is rejected, not split into re-parsed fragments
@@ -390,7 +452,7 @@ test_action_log_load(void) {
         fputc(' ', f);
     fputs("drink\n", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_E_LINE);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
     assert(strstr(log.err_line, "wait") != NULL);
     fclose(f);
 
@@ -399,28 +461,9 @@ test_action_log_load(void) {
     assert(f);
     fputs("pirr-action-log v9\nwait", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ALOG_OK);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
     assert(log.n == 1 && acts[0].kind == PIRR_ACT_WAIT);
     fclose(f);
-}
-
-/* Path-based loader: opens the file itself (stdin when path is NULL) and
- * closes it, so the binaries share the open/load/close mechanics. */
-static void
-test_action_log_load_path(void) {
-    static pirr_action_t acts[4];
-    pirr_action_log_t log = { .actions = acts, .cap = 4 };
-    const char *p = "test-alog-tmp.log";
-    FILE *f = fopen(p, "w");
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 7\nwait\nmove N\n", f);
-    fclose(f);
-    assert(pirr_action_log_load_path(p, &log) == PIRR_ALOG_OK);
-    assert(log.n == 2 && log.have_seed && log.seed == 7);
-    assert(acts[0].kind == PIRR_ACT_WAIT && acts[1].kind == PIRR_ACT_MOVE);
-    remove(p);
-    assert(pirr_action_log_load_path("no-such-alog-file.log", &log) ==
-           PIRR_ALOG_E_OPEN);
 }
 
 /* PLACE poses a marker on the player's tile: the flag is set in the loaded
@@ -944,11 +987,11 @@ main(void) {
     test_sim_long_walk_seams();
     test_sim_long_walk_deterministic();
     test_sim_spawn_enterable();
+    test_act_kind_name();
     test_action_log_parse();
     test_action_log_format_roundtrip();
     test_action_log_fork();
     test_action_log_load();
-    test_action_log_load_path();
     test_sim_place_marks_tile();
     test_sim_save_load_roundtrip();
     test_rest_sleep();

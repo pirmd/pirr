@@ -37,6 +37,26 @@ typedef enum {
     PIRR_ACT_COUNT
 } pirr_act_kind_t;
 
+/* Canonical word of an action kind: the log lines parse these back.
+ * "unknown" outside the enum. */
+static inline const char *
+pirr_act_kind_name(uint8_t kind) {
+    switch (kind) {
+    case PIRR_ACT_NONE:  return "none";
+    case PIRR_ACT_MOVE:  return "move";
+    case PIRR_ACT_WAIT:  return "wait";
+    case PIRR_ACT_PLACE: return "place";
+    case PIRR_ACT_DRINK: return "drink";
+    case PIRR_ACT_TAKE:  return "take";
+    case PIRR_ACT_CUT:   return "cut";
+    case PIRR_ACT_EAT:   return "eat";
+    case PIRR_ACT_REST:  return "rest";
+    case PIRR_ACT_SLEEP: return "sleep";
+    case PIRR_ACT_CLEAN: return "clean";
+    default:             return "unknown";
+    }
+}
+
 typedef struct {
     uint8_t kind;   /* pirr_act_kind_t */
     uint8_t arg;    /* PIRR_ACT_EAT only: inventory index */

@@ -36,9 +36,13 @@ pirr reads and writes a few files. Each format is specified in one place
 only; this list says where.
 
 - Action log (text, magic "pirr-action-log v9", LF line endings): grammar
-  and version history in src/core/action_log.h. Replayed by pirr-cli and
-  pirr --log, produced by fuzz_pirr log, kept as golden replays in
-  test/golden/.
+  in src/core/action_log.h. Replayed by pirr-cli and pirr --log,
+  produced by fuzz_pirr log, kept as golden replays in test/golden/.
+  Format history: v2 infinite chunked world, v3 `place`, v4 the action
+  clock in seconds (lines unchanged), v5 `drink`, `take`, `cut`,
+  `eat <index>` and the action arg field, v6 `rest` and `sleep`, v7
+  `clean`, v8 diagonal moves, v9 the rename to action log and this
+  magic (action lines unchanged throughout).
 - Save (binary, little-endian via rlk serialize.h, portable): "PSIM" v8
   sim section, then the rlk world section and a "PSUM" v4 chunk summary
   section. Contract in src/core/sim.h and src/core/world.h, used by

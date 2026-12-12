@@ -195,12 +195,13 @@ main(void) {
     for (size_t g = 0; g < sizeof goldens / sizeof *goldens; g++) {
         pirr_action_log_t gl = { .actions = buf,
                                  .cap = PIRR_ACTION_LOG_CAP_MAX };
-        assert(pirr_action_log_load_path(goldens[g], &gl) == PIRR_ALOG_OK);
+        FILE *f = fopen(goldens[g], "r");
+        assert(f);
+        assert(pirr_action_log_load(f, &gl) == PIRR_ACTION_LOG_OK);
         assert(gl.have_seed);
         char line[256];
         uint64_t want = 0;
-        FILE *f = fopen(goldens[g], "r");
-        assert(f);
+        rewind(f);
         while (fgets(line, sizeof line, f))
             if (sscanf(line, "# hash %" SCNx64, &want) == 1)
                 break;

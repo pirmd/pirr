@@ -235,12 +235,12 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
         free(buf);
         return 2;
     }
-    const pirr_alog_err_t e = pirr_action_log_load(tf, &log);
+    const pirr_action_log_err_t e = pirr_action_log_load(tf, &log);
     fclose(tf);
-    if (e != PIRR_ALOG_OK) {
+    if (e != PIRR_ACTION_LOG_OK) {
         fprintf(stderr, "pirr-fuzz: stdin: action log error %d%s%s\n", e,
-                e == PIRR_ALOG_E_LINE ? ": " : "",
-                e == PIRR_ALOG_E_LINE ? log.err_line : "");
+                e == PIRR_ACTION_LOG_E_LINE ? ": " : "",
+                e == PIRR_ACTION_LOG_E_LINE ? log.err_line : "");
         free(buf);
         return 3;
     }

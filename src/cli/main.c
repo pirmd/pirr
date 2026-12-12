@@ -63,22 +63,25 @@ load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
     if (log_path && strcmp(log_path, "-") == 0)
         log_path = NULL;            /* "-" = stdin */
     const char *jname = log_path ? log_path : "<stdin>";
-    const pirr_alog_err_t lr = pirr_action_log_load_path(log_path, log);
-    if (lr == PIRR_ALOG_E_OPEN) {
+    FILE *f = log_path ? fopen(log_path, "r") : stdin;
+    if (!f) {
         fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
         return 3;
     }
-    if (lr == PIRR_ALOG_E_HEADER) {
+    const pirr_action_log_err_t lr = pirr_action_log_load(f, log);
+    if (f != stdin)
+        fclose(f);
+    if (lr == PIRR_ACTION_LOG_E_HEADER) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n",
                 prog, jname, PIRR_ACTION_LOG_MAGIC);
         return 3;
     }
-    if (lr == PIRR_ALOG_E_LINE) {
+    if (lr == PIRR_ACTION_LOG_E_LINE) {
         fprintf(stderr, "%s: %s: malformed line: %s", prog, jname,
                 log->err_line);
         return 3;
     }
-    if (lr == PIRR_ALOG_E_CAP) {
+    if (lr == PIRR_ACTION_LOG_E_CAP) {
         fprintf(stderr, "%s: action log too large\n", prog);
         return 3;
     }
@@ -96,9 +99,7 @@ open_replay(const char *prog, const char *log_path,
     if (lrc)
         return lrc;
     if (!log->have_seed) {
-        fprintf(stderr, "%s: no seed: pass --seed N or use a log with a"
-                " \"# seed N\" line\n", prog);
-        usage(prog, stderr);
+        fprintf(stderr, "%s: the log has no \"# seed N\" line\n", prog);
         return 2;
     }
     if (pirr_replay_open(j, log, log->seed, 1)) {

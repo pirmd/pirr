@@ -44,7 +44,7 @@ check_policy(void) {
     static pirr_action_t buf2[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log2 = { .actions = buf2,
                                .cap = PIRR_ACTION_LOG_CAP_MAX };
-    assert(pirr_action_log_load(f, &log2) == PIRR_ALOG_OK);
+    assert(pirr_action_log_load(f, &log2) == PIRR_ACTION_LOG_OK);
     fclose(f);
     assert(log2.n == log.n && log2.have_seed && log2.seed == 7);
     for (size_t i = 0; i < log.n; i++)
@@ -390,7 +390,7 @@ check_log_cap(void) {
     assert(f);
     fputs("pirr-action-log v9\nwait\nwait\nwait\n", f);
     rewind(f);
-    assert(pirr_action_log_load(f, &l2) == PIRR_ALOG_E_CAP);
+    assert(pirr_action_log_load(f, &l2) == PIRR_ACTION_LOG_E_CAP);
     fclose(f);
     printf("ok: action log E_CAP on caller-buffer overflow\n");
 }
