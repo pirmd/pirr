@@ -14,7 +14,7 @@ static void
 force_tile_type(pirr_sim_t *s, uint8_t type) {
     pirr_entity_t *p = pirr_entity_get(&s->ents, PIRR_PLAYER_ID);
     assert(p);
-    rlk_tile_t *t = pirr_world_tile(&s->world, p->base.x, p->base.y);
+    const rlk_tile_t *t = pirr_world_tile(&s->world, p->base.x, p->base.y);
     assert(t);
     rlk_tile_t m = *t;
     m.type = type;
@@ -54,7 +54,7 @@ test_tile_yield(void) {
     for (int i = 0; i < n1; i++)
         assert(y1[i].kind == PIRR_ITEM_STONE);
     /* a harvested tile yields nothing */
-    rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
+    const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
     rlk_tile_t h = *t;
     h.flags |= PIRR_TILE_FLAG_HARVESTED;
     assert(pirr_world_set(&s.world, p->base.x, p->base.y, h) == RLK_OK);
@@ -151,7 +151,7 @@ test_drink_action(void) {
     assert(p->needs.v[PIRR_NEED_THIRST] < 0.5f);
     assert(p->needs.v[PIRR_NEED_THIRST] > 0.4f);
     /* wet case: put water next to the player */
-    rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x + 1, p->base.y);
+    const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x + 1, p->base.y);
     assert(t);
     rlk_tile_t w = *t;
     w.type = PIRR_TILE_WATER;

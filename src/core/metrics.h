@@ -11,7 +11,7 @@
 #include "world.h"
 
 typedef struct {
-    long tiles[PIRR_TILE_COUNT]; /* type histogram of the window */
+    long tile_counts[PIRR_TILE_COUNT]; /* type histogram of the window */
     float water_frac, land_frac; /* water / enterable fractions */
     float entropy;               /* rlk_stats_entropy of the histogram */
     float edge_frac;             /* rlk_stats_edge_frac of the type stream */
@@ -25,17 +25,17 @@ typedef struct {
 
 /* Caller-owned scratch for pirr_world_metrics (no allocation in core). */
 typedef struct {
-    uint8_t stream[PIRR_WINDOW_W * PIRR_WINDOW_H];    /* type stream */
+    uint8_t stream[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* type stream */
     int pair_count[PIRR_TILE_COUNT * PIRR_TILE_COUNT]; /* pair_entropy */
-    uint8_t seen[PIRR_WINDOW_W * PIRR_WINDOW_H];       /* comps flood */
-    int stack[PIRR_WINDOW_W * PIRR_WINDOW_H];          /* patches + comps */
-    uint8_t wbuf[PIRR_WINDOW_W * PIRR_WINDOW_H];       /* mask weights */
-    int labels[PIRR_WINDOW_W * PIRR_WINDOW_H];         /* comps labeling */
+    uint8_t seen[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* comps flood */
+    int stack[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* patches + comps */
+    uint8_t wbuf[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* mask weights */
+    int labels[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* comps labeling */
     uint8_t wflags[PIRR_TILE_COUNT];                   /* enterable flags */
 } pirr_metrics_scratch_t;
 
 /* Fill *out with the metrics of the loaded window. scr is caller-owned,
- * sized for a PIRR_WINDOW_W x PIRR_WINDOW_H window. */
+ * sized for a PIRR_WINDOW_NTILES x PIRR_WINDOW_NTILES window. */
 void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         pirr_metrics_scratch_t *scr);
 

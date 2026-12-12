@@ -31,9 +31,9 @@ pirr_replay_report_json(const pirr_report_t *rep, FILE *o) {
             rep->sim->world.tm.w, rep->sim->world.tm.h);
     fprintf(o, "  \"metrics\": {\n");
     fprintf(o, "    \"tiles\": {");
-    for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        fprintf(o, "%s\"%s\": %ld", t ? ", " : "", pirr_tile_name((uint8_t)t),
-                met->tiles[t]);
+    for (pirr_tile_type_t t = 0; t < PIRR_TILE_COUNT; t++)
+        fprintf(o, "%s\"%s\": %ld", t ? ", " : "", pirr_tile_type_name(t),
+                met->tile_counts[t]);
     fprintf(o, "},\n");
     fprintf(o, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
             met->water_frac, met->land_frac);

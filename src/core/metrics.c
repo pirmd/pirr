@@ -21,7 +21,7 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
     assert(w && out && scr);
     const int W = w->tm.w, H = w->tm.h;
     const int n = W * H;
-    assert(W <= PIRR_WINDOW_W && H <= PIRR_WINDOW_H);
+    assert(W <= PIRR_WINDOW_NTILES && H <= PIRR_WINDOW_NTILES);
 
     /* Type stream + histogram in one pass; the rlk_stats kernels below
      * read the stream in place. */
@@ -32,7 +32,7 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
         counts[t]++;
     }
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        out->tiles[t] = counts[t];
+        out->tile_counts[t] = counts[t];
     out->water_frac = (float)counts[PIRR_TILE_WATER] / (float)n;
     out->land_frac = (float)((long)n - (long)counts[PIRR_TILE_WATER]) / (float)n;
     out->entropy = rlk_stats_entropy(counts, PIRR_TILE_COUNT);
@@ -96,7 +96,7 @@ pirr_metrics_plausible(const pirr_world_t *w, const pirr_metrics_t *m) {
         return 0;
     if (!(m->fert.min >= 0.0f) || !(m->fert.max <= 1.0f + eps))
         return 0;
-    const long walkable = n - m->tiles[PIRR_TILE_WATER];
+    const long walkable = n - m->tile_counts[PIRR_TILE_WATER];
     if (m->n_components < 1 || m->n_components > walkable)
         return 0;
     /* One walkable component must cover at least 1% of the window, else the

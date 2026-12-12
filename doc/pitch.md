@@ -73,7 +73,7 @@ doc/concepts.md.)
 ## The world
 
 Generated in chunks with rlk, from a seed:
-- a coarse macro layer (relief, watersheds, climate);
+- a coarse layer (relief, watersheds, climate);
 - fine chunks refined as the player approaches (soil, vegetation, ruins);
 - player modifications stored as diffs;
 - an aggregate summary per chunk, the sole support of distant simulation:

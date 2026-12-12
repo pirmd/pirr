@@ -137,8 +137,7 @@ draw_death_screen(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
              (unsigned long long)((rem % 3600) / 60));
     draw_str_z(cnv, x, y0 + 14, buf, PAL_HUD, 1);
     snprintf(buf, sizeof buf, "Cause: %s",
-             pirr_death_cause_name(p->dead_cause < PIRR_DEATH_COUNT
-                                       ? p->dead_cause : 0));
+             pirr_death_cause_name(p->dead_cause));
     draw_str_z(cnv, x, y0 + 28, buf, PAL_HUD, 1);
     snprintf(buf, sizeof buf, "Seed: %llu", (unsigned long long)sim->seed);
     draw_str_z(cnv, x, y0 + 42, buf, PAL_HUD, 1);
@@ -154,15 +153,15 @@ static int
 shade_level(pirr_sim_t *sim, int wx, int wy, uint8_t type) {
     /* Altitudes work inside and outside the loaded window (field probe),
      * so the hillshade is continuous across the window edge. */
-    const float alt = pirr_world_alt_any(&sim->world, wx, wy);
+    const float alt = pirr_world_alt_anywhere(&sim->world, wx, wy);
     float f;
     if (type == PIRR_TILE_WATER) {
         float depth = rlk_smoothstep_ramp(0.0f, PIRR_SEA_LEVEL_M, alt);
         f = 1.15f - 0.50f * depth;
     } else {
         /* Lit when the terrain descends toward the SE (light from NW). */
-        float ae = pirr_world_alt_any(&sim->world, wx + 1, wy);
-        float as = pirr_world_alt_any(&sim->world, wx, wy + 1);
+        float ae = pirr_world_alt_anywhere(&sim->world, wx + 1, wy);
+        float as = pirr_world_alt_anywhere(&sim->world, wx, wy + 1);
         float g = (alt - ae) + (alt - as);   /* m per tile */
         f = 1.0f + g * (6.0f / PIRR_ALT_SCALE_M);
     }
@@ -212,7 +211,7 @@ draw_terrain(pirr_render_t *r, pirr_sim_t *sim, pxl_canvas_t *cnv,
     const int vy1 = vy0 + H / TS + 2;
     for (int wy = vy0; wy < vy1; wy++) {
         for (int wx = vx0; wx < vx1; wx++) {
-            const rlk_tile_t t = pirr_world_tile_any(&sim->world, wx, wy);
+            const rlk_tile_t t = pirr_world_tile_anywhere(&sim->world, wx, wy);
             pxl_draw_tile_transformed(cnv, &r->tiles.ts,
                         pirr_tile_index(&t, shade_level(sim, wx, wy, t.type)),
                         wx * TS, wy * TS, z, PXL_FLIP_NONE);

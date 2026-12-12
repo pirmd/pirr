@@ -6,7 +6,14 @@
 
 #include "pirr.h"
 
-#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
+#define N_TILES (PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES)
+
+/* World ready to read: init + window loaded at the origin. */
+static void
+init_world(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
+    pirr_world_init(w, seed, buf);
+    pirr_world_sync(w, 0, 0, 0);
+}
 
 /* Distribution oracle over the spawn-window metrics of seeds 1..64
  * (mode record). Float columns compare within SURVEY_TOL, count columns
@@ -76,7 +83,7 @@ survey_compute(int nseeds, quant_t *q, float *cil) {
     int cil_n = 0;
     for (int s = 1; s <= nseeds; s++) {
         pirr_world_t w;
-        pirr_world_init(&w, (uint64_t)s, &buf);
+        init_world(&w, (uint64_t)s, &buf);
         int sx, sy;
         assert(pirr_world_spawn(&w, &sx, &sy) == 1);
         pirr_world_sync(&w, sx, sy, 0);
@@ -147,12 +154,13 @@ test_metrics_deterministic(void) {
     static pirr_world_buffers_t b1, b2;
     static pirr_metrics_scratch_t s1, s2;
     pirr_world_t a, b;
-    pirr_world_init(&a, 42, &b1);
-    pirr_world_init(&b, 42, &b2);
+    init_world(&a, 42, &b1);
+    init_world(&b, 42, &b2);
     pirr_metrics_t m1, m2;
     pirr_world_metrics(&a, &m1, &s1);
     pirr_world_metrics(&b, &m2, &s2);
-    assert(memcmp(m1.tiles, m2.tiles, sizeof(m1.tiles)) == 0);
+    assert(memcmp(m1.tile_counts, m2.tile_counts,
+                  sizeof(m1.tile_counts)) == 0);
     assert(m1.water_frac == m2.water_frac);
     assert(m1.land_frac == m2.land_frac);
     assert(m1.entropy == m2.entropy);
@@ -184,7 +192,7 @@ test_metrics_sane_ranges(void) {
     int spawn_in_largest = 0;
     for (uint64_t s = 1; s <= 64; s++) {
         pirr_world_t w;
-        pirr_world_init(&w, s, &buf);
+        init_world(&w, s, &buf);
         int sx, sy;
         assert(pirr_world_spawn(&w, &sx, &sy) == 1);
         pirr_world_sync(&w, sx, sy, 0);
@@ -201,7 +209,7 @@ test_metrics_sane_ranges(void) {
 
         long total = 0;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            total += m.tiles[t];
+            total += m.tile_counts[t];
         assert(total == N_TILES);
         assert(m.water_frac > 0.0f && m.water_frac < 0.75f);
         assert(fabsf(m.land_frac + m.water_frac - 1.0f) < 1e-6f);
@@ -214,7 +222,7 @@ test_metrics_sane_ranges(void) {
         assert(m.n_patches >= 1 && m.n_patches <= N_TILES);
         assert(m.speckle_tiles >= 0 && m.speckle_tiles <= N_TILES);
         assert(m.n_components >= 1);
-        long walkable = N_TILES - m.tiles[PIRR_TILE_WATER];
+        long walkable = N_TILES - m.tile_counts[PIRR_TILE_WATER];
         assert(m.n_components <= walkable);
         assert(m.largest_component >= 1 && m.largest_component <= walkable);
 
@@ -244,16 +252,16 @@ test_metrics_three_ambiances(void) {
     static pirr_metrics_scratch_t scr;
     for (uint64_t s = 1; s <= 64; s++) {
         pirr_world_t w;
-        pirr_world_init(&w, s, &buf);
+        init_world(&w, s, &buf);
         int sx, sy;
         assert(pirr_world_spawn(&w, &sx, &sy) == 1);
         int seen[PIRR_TILE_COUNT] = { 0 };
         for (int k = 0; k < 4; k++) {
-            pirr_world_sync(&w, sx + k * PIRR_WINDOW_W, sy, 0);
+            pirr_world_sync(&w, sx + k * PIRR_WINDOW_NTILES, sy, 0);
             pirr_metrics_t m;
             pirr_world_metrics(&w, &m, &scr);
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
-                if ((float)m.tiles[t] / (float)N_TILES >= 0.10f)
+                if ((float)m.tile_counts[t] / (float)N_TILES >= 0.10f)
                     seen[t] = 1;
         }
         int amb = 0;
@@ -271,7 +279,7 @@ test_metrics_plausible_gate(void) {
     static pirr_world_buffers_t buf;
     static pirr_metrics_scratch_t scr;
     pirr_world_t w;
-    pirr_world_init(&w, 1, &buf);
+    init_world(&w, 1, &buf);
     pirr_metrics_t m;
     pirr_world_metrics(&w, &m, &scr);
     assert(pirr_metrics_plausible(&w, &m) == 1);

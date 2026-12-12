@@ -249,8 +249,8 @@ parse_cond(const char *s, pirr_cond_t *c) {
         return 0;
     }
     if (strncmp(s, "tile = ", 7) == 0) {
-        for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            if (strcmp(s + 7, pirr_tile_name((uint8_t)t)) == 0) {
+        for (pirr_tile_type_t t = 0; t < PIRR_TILE_COUNT; t++)
+            if (strcmp(s + 7, pirr_tile_type_name(t)) == 0) {
                 c->kind = PIRR_COND_TILE_EQ;
                 c->tile = (uint8_t)t;
                 return 0;
@@ -400,8 +400,8 @@ write_summary(const pirr_report_t *rep) {
     printf("seed %" PRIu64 "\n", rep->seed);
     printf("steps %ld\n", rep->steps);
     printf("hash %016" PRIx64 "\n", rep->hash);
-    for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        printf("%s %ld\n", pirr_tile_name((uint8_t)t), counts[t]);
+    for (pirr_tile_type_t t = 0; t < PIRR_TILE_COUNT; t++)
+        printf("%s %ld\n", pirr_tile_type_name(t), counts[t]);
     printf("invariants entities_inside_window %s\n",
            rep->invariant_ok ? "ok" : "VIOLATED");
     printf("invariants clock_cost_sum %s\n",

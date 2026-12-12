@@ -27,7 +27,7 @@ pirr_replay_shot(pirr_replay_t *j, int r, FILE *out) {
                 rgb[0] = 230; rgb[1] = 40; rgb[2] = 40;   /* player: red */
             } else {
                 const rlk_tile_t t =
-                    pirr_world_tile_any(&j->sim.world, tx, ty);
+                    pirr_world_tile_anywhere(&j->sim.world, tx, ty);
                 if (t.type < PIRR_TILE_COUNT)
                     for (int c = 0; c < 3; c++)
                         rgb[c] = pal[t.type][c];

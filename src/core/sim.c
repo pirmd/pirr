@@ -15,14 +15,15 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
     sim->turn = PIRR_CLOCK_START_S;
-    /* lazy world init: the spawn scan below probes fields only, then the
-     * single sync loads the window on the spawn chunk (one fill, not two) */
-    pirr_world_init_lazy(&sim->world, seed, buf);
+    /* window not loaded by init: the spawn scan below probes fields
+     * only, then the single sync loads the window on the spawn chunk
+     * (one fill, not two) */
+    pirr_world_init(&sim->world, seed, buf);
 
     sim->ents.ents = sim->ents_buf;
     sim->ents.cap  = PIRR_MAX_ENTITIES;
     sim->ents.n    = 0;
-    /* Spawn on the macro layer (flat land near water); fallback to the
+    /* Spawn on the coarse layer (flat land near water); fallback to the
      * world origin if the scan finds nothing. */
     int sx = 0, sy = 0;
     (void)pirr_world_spawn(&sim->world, &sx, &sy);
@@ -154,7 +155,8 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
         sim->last_result = PIRR_RES_WAIT;
     } else if (a.kind == PIRR_ACT_PLACE) {
         sim->last_result = PIRR_RES_PLACED;
-        rlk_tile_t *t = pirr_world_tile(&sim->world, p->base.x, p->base.y);
+        const rlk_tile_t *t =
+            pirr_world_tile(&sim->world, p->base.x, p->base.y);
         assert(t);   /* the player is always inside the loaded window */
         rlk_tile_t marked = *t;
         marked.flags |= PIRR_TILE_FLAG_MARKED;
@@ -174,7 +176,8 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
                                       y, PIRR_INV_CAP);
         if (n > 0 && pirr_entity_add(p, y, n) == n) {
             sim->last_result = PIRR_RES_TOOK;
-            rlk_tile_t *t = pirr_world_tile(&sim->world, p->base.x, p->base.y);
+            const rlk_tile_t *t =
+                pirr_world_tile(&sim->world, p->base.x, p->base.y);
             assert(t);
             rlk_tile_t h = *t;
             h.flags |= PIRR_TILE_FLAG_HARVESTED;
@@ -188,7 +191,8 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
                                      y, PIRR_INV_CAP);
         if (n > 0 && pirr_entity_add(p, y, n) == n) {
             sim->last_result = PIRR_RES_CUT;
-            rlk_tile_t *t = pirr_world_tile(&sim->world, p->base.x, p->base.y);
+            const rlk_tile_t *t =
+                pirr_world_tile(&sim->world, p->base.x, p->base.y);
             assert(t);
             rlk_tile_t g = *t;
             g.type = PIRR_TILE_GRASS;   /* felled: forest becomes grass */

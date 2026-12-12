@@ -5,15 +5,22 @@
 
 #include "pirr.h"
 
-#define N_TILES (PIRR_WINDOW_W * PIRR_WINDOW_H)
+#define N_TILES (PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES)
+
+/* World ready to read: init + window loaded at the origin. */
+static void
+init_world(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf) {
+    pirr_world_init(w, seed, buf);
+    pirr_world_sync(w, 0, 0, 0);
+}
 
 /* Same seed -> identical window tiles and identical continuous values. */
 static void
 test_world_same_seed_identical(void) {
     static pirr_world_buffers_t b1, b2;
     pirr_world_t a, b;
-    pirr_world_init(&a, 42, &b1);
-    pirr_world_init(&b, 42, &b2);
+    init_world(&a, 42, &b1);
+    init_world(&b, 42, &b2);
     assert(memcmp(b1.tile, b2.tile, sizeof(b1.tile)) == 0);
     assert(memcmp(b1.vals, b2.vals, sizeof(b1.vals)) == 0);
 }
@@ -23,8 +30,8 @@ static void
 test_world_different_seed_different(void) {
     static pirr_world_buffers_t b1, b3;
     pirr_world_t a, c;
-    pirr_world_init(&a, 42, &b1);
-    pirr_world_init(&c, 43, &b3);
+    init_world(&a, 42, &b1);
+    init_world(&c, 43, &b3);
     assert(memcmp(b1.tile, b3.tile, sizeof(b1.tile)) != 0);
 }
 
@@ -34,9 +41,9 @@ static void
 test_world_reinit_same_seed_reproduces(void) {
     static pirr_world_buffers_t b1, b3, b4;
     pirr_world_t a, c, d;
-    pirr_world_init(&a, 42, &b1);
-    pirr_world_init(&c, 43, &b3);
-    pirr_world_init(&d, 42, &b4);
+    init_world(&a, 42, &b1);
+    init_world(&c, 43, &b3);
+    init_world(&d, 42, &b4);
     assert(memcmp(b1.tile, b4.tile, sizeof(b1.tile)) == 0);
     assert(memcmp(b1.vals, b4.vals, sizeof(b1.vals)) == 0);
 }
@@ -46,7 +53,7 @@ static void
 test_world_types_and_value_ranges(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
     for (int i = 0; i < N_TILES; i++) {
         assert(b1.tile[i].type < PIRR_TILE_COUNT);
         assert(b1.vals[i].altitude >= 0.0f && b1.vals[i].altitude <= PIRR_ALT_SCALE_M);
@@ -62,7 +69,7 @@ static void
 test_world_values_vary(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
     int varies = 0;
     for (int i = 1; i < N_TILES; i++) {
         if (b1.vals[i].altitude != b1.vals[0].altitude || b1.vals[i].humidity != b1.vals[0].humidity) {
@@ -78,18 +85,20 @@ static void
 test_world_accessor_bounds(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
     const int ox = a.tm.origin_x, oy = a.tm.origin_y;
     assert(pirr_world_vals(&a, ox - 1, oy) == NULL);
     assert(pirr_world_vals(&a, ox, oy - 1) == NULL);
-    assert(pirr_world_vals(&a, ox + PIRR_WINDOW_W, oy) == NULL);
+    assert(pirr_world_vals(&a, ox + PIRR_WINDOW_NTILES, oy) == NULL);
     assert(pirr_world_vals(&a, ox, oy) == &b1.vals[0]);
-    assert(pirr_world_vals(&a, ox + PIRR_WINDOW_W - 1, oy + PIRR_WINDOW_H - 1) ==
+    assert(pirr_world_vals(&a, ox + PIRR_WINDOW_NTILES - 1,
+                           oy + PIRR_WINDOW_NTILES - 1) ==
            &b1.vals[N_TILES - 1]);
     assert(pirr_world_tile(&a, ox - 1, oy) == NULL);
-    assert(pirr_world_tile(&a, ox, oy + PIRR_WINDOW_H) == NULL);
+    assert(pirr_world_tile(&a, ox, oy + PIRR_WINDOW_NTILES) == NULL);
     assert(pirr_world_tile(&a, ox, oy) == &b1.tile[0]);
-    assert(pirr_world_tile(&a, ox + PIRR_WINDOW_W - 1, oy + PIRR_WINDOW_H - 1) ==
+    assert(pirr_world_tile(&a, ox + PIRR_WINDOW_NTILES - 1,
+                           oy + PIRR_WINDOW_NTILES - 1) ==
            &b1.tile[N_TILES - 1]);
 }
 
@@ -101,9 +110,9 @@ static void
 test_world_window_matches_single_tile_eval(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
-    for (int ly = 0; ly < PIRR_WINDOW_H; ly++)
-        for (int lx = 0; lx < PIRR_WINDOW_W; lx++) {
+    init_world(&a, 42, &b1);
+    for (int ly = 0; ly < PIRR_WINDOW_NTILES; ly++)
+        for (int lx = 0; lx < PIRR_WINDOW_NTILES; lx++) {
             const int wx = a.tm.origin_x + lx, wy = a.tm.origin_y + ly;
             rlk_tile_t single;
             rlk_world_tile(&a.rw, wx, wy, &single);
@@ -124,13 +133,13 @@ test_world_sync_far_windows_coherent(void) {
     static pirr_world_buffers_t b1;
     static const int spots[4][2] = { {1000, 1000}, {-5000, 777}, {32, -32}, {-97, 65} };
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
     for (int s = 0; s < 4; s++) {
         pirr_world_sync(&a, spots[s][0], spots[s][1], (uint64_t)(s + 1));
         assert(rlk_tilemap_get(&a.tm, spots[s][0], spots[s][1]) != NULL);
         for (int i = 0; i < N_TILES; i += 97) {   /* sparse spot check */
-            const int wx = a.tm.origin_x + i % PIRR_WINDOW_W;
-            const int wy = a.tm.origin_y + i / PIRR_WINDOW_W;
+            const int wx = a.tm.origin_x + i % PIRR_WINDOW_NTILES;
+            const int wy = a.tm.origin_y + i / PIRR_WINDOW_NTILES;
             rlk_tile_t single;
             rlk_world_tile(&a.rw, wx, wy, &single);
             assert(memcmp(&a.tm.tiles[i], &single, sizeof(single)) == 0);
@@ -147,13 +156,13 @@ test_world_slide_chunk_by_chunk_coherent(void) {
     static const int spots[8][2] = { {33, 0}, {65, -31}, {96, 33}, {200, 200},
                                      {-500, -500}, {32, 32}, {-64, 96}, {0, 0} };
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
     for (int s = 0; s < 8; s++) {
         pirr_world_sync(&a, spots[s][0], spots[s][1], (uint64_t)(s + 1));
         assert(rlk_tilemap_get(&a.tm, spots[s][0], spots[s][1]) != NULL);
         for (int i = 0; i < N_TILES; i++) {
-            const int wx = a.tm.origin_x + i % PIRR_WINDOW_W;
-            const int wy = a.tm.origin_y + i / PIRR_WINDOW_W;
+            const int wx = a.tm.origin_x + i % PIRR_WINDOW_NTILES;
+            const int wy = a.tm.origin_y + i / PIRR_WINDOW_NTILES;
             rlk_tile_t single;
             rlk_world_tile(&a.rw, wx, wy, &single);
             assert(memcmp(&a.tm.tiles[i], &single, sizeof(single)) == 0);
@@ -167,7 +176,7 @@ test_world_spawn_plausible(void) {
     static pirr_world_buffers_t b1;
     for (uint64_t s = 0; s < 256; s++) {
         pirr_world_t a;
-        pirr_world_init(&a, s, &b1);
+        init_world(&a, s, &b1);
         int sx, sy;
         assert(pirr_world_spawn(&a, &sx, &sy) == 1);
         rlk_tile_t t;
@@ -195,9 +204,9 @@ static void
 test_world_set_applies_everywhere(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
-    const int mx = a.tm.origin_x + PIRR_WINDOW_W / 2;
-    const int my = a.tm.origin_y + PIRR_WINDOW_H / 2;
+    init_world(&a, 42, &b1);
+    const int mx = a.tm.origin_x + PIRR_WINDOW_NTILES / 2;
+    const int my = a.tm.origin_y + PIRR_WINDOW_NTILES / 2;
 
     rlk_tile_t orig = *pirr_world_tile(&a, mx, my);
     rlk_tile_t m1 = orig; m1.type = (uint8_t)((orig.type + 1) % PIRR_TILE_COUNT);
@@ -233,10 +242,10 @@ static void
 test_world_save_load_roundtrip(void) {
     static pirr_world_buffers_t b1, b2, b3;
     pirr_world_t a, b, c;
-    pirr_world_init(&a, 42, &b1);
-    pirr_world_init(&b, 42, &b2);
-    const int mx = a.tm.origin_x + PIRR_WINDOW_W / 2;
-    const int my = a.tm.origin_y + PIRR_WINDOW_H / 2;
+    init_world(&a, 42, &b1);
+    init_world(&b, 42, &b2);
+    const int mx = a.tm.origin_x + PIRR_WINDOW_NTILES / 2;
+    const int my = a.tm.origin_y + PIRR_WINDOW_NTILES / 2;
 
     rlk_tile_t orig = *pirr_world_tile(&a, mx, my);
     rlk_tile_t marker = orig;
@@ -270,7 +279,7 @@ test_world_save_load_roundtrip(void) {
     assert(memcmp(b1.vals, b2.vals, sizeof(b1.vals)) == 0);
 
     /* A save from another seed is rejected, the diff list stays empty. */
-    pirr_world_init(&c, 43, &b3);
+    init_world(&c, 43, &b3);
     rewind(f);
     assert(pirr_world_load(&c, f) == RLK_E_INVALID);
     assert(c.rw.ndiffs == 0);
@@ -284,10 +293,10 @@ static void
 test_world_load_rejects_bad_diff(void) {
     static pirr_world_buffers_t b1, b2;
     pirr_world_t a, b;
-    pirr_world_init(&a, 42, &b1);
-    pirr_world_init(&b, 42, &b2);
-    const int mx = a.tm.origin_x + PIRR_WINDOW_W / 2;
-    const int my = a.tm.origin_y + PIRR_WINDOW_H / 2;
+    init_world(&a, 42, &b1);
+    init_world(&b, 42, &b2);
+    const int mx = a.tm.origin_x + PIRR_WINDOW_NTILES / 2;
+    const int my = a.tm.origin_y + PIRR_WINDOW_NTILES / 2;
 
     rlk_tile_t marker = *pirr_world_tile(&a, mx, my);
     marker.flags |= PIRR_TILE_FLAG_MARKED;
@@ -338,24 +347,26 @@ static void
 test_world_summary_matches_recompute(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
-    for (int cy = a.win_cy; cy < a.win_cy + PIRR_WINDOW_C; cy++)
-        for (int cx = a.win_cx; cx < a.win_cx + PIRR_WINDOW_C; cx++) {
+    init_world(&a, 42, &b1);
+    for (int cy = a.win_cy; cy < a.win_cy + PIRR_WINDOW_NCHUNKS; cy++)
+        for (int cx = a.win_cx; cx < a.win_cx + PIRR_WINDOW_NCHUNKS; cx++) {
             pirr_chunk_summary_t s;
-            assert(pirr_world_summary(&a, cx * PIRR_CHUNK, cy * PIRR_CHUNK, &s) == 1);
+            assert(pirr_world_summary(&a, cx * PIRR_CHUNK_SIZE,
+                                      cy * PIRR_CHUNK_SIZE, &s) == 1);
             /* brute force over the chunk; field slots: alt = 0, hum = 1 */
             pirr_chunk_summary_t b;
             memset(&b, 0, sizeof b);
             b.alt_min = b.hum_min = 1e30f;
             b.alt_max = b.hum_max = -1e30f;
             float asum = 0.0f, hsum = 0.0f;
-            for (int dy = 0; dy < PIRR_CHUNK; dy++)
-                for (int dx = 0; dx < PIRR_CHUNK; dx++) {
-                    const int wx = cx * PIRR_CHUNK + dx, wy = cy * PIRR_CHUNK + dy;
+            for (int dy = 0; dy < PIRR_CHUNK_SIZE; dy++)
+                for (int dx = 0; dx < PIRR_CHUNK_SIZE; dx++) {
+                    const int wx = cx * PIRR_CHUNK_SIZE + dx;
+                    const int wy = cy * PIRR_CHUNK_SIZE + dy;
                     rlk_tile_t t;
                     rlk_world_tile(&a.rw, wx, wy, &t);
                     assert(t.type < PIRR_TILE_COUNT);
-                    b.tiles[t.type]++;
+                    b.tile_counts[t.type]++;
                     const float al = rlk_world_field(&a.rw, 0, wx, wy) * PIRR_ALT_SCALE_M;
                     const float h = rlk_world_field(&a.rw, 1, wx, wy);
                     if (al < b.alt_min) b.alt_min = al;
@@ -365,17 +376,18 @@ test_world_summary_matches_recompute(void) {
                     asum += al;
                     hsum += h;
                 }
-            b.alt_mean = asum / (float)(PIRR_CHUNK * PIRR_CHUNK);
-            b.hum_mean = hsum / (float)(PIRR_CHUNK * PIRR_CHUNK);
-            assert(memcmp(s.tiles, b.tiles, sizeof s.tiles) == 0);
+            b.alt_mean = asum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
+            b.hum_mean = hsum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
+            assert(memcmp(s.tile_counts, b.tile_counts,
+                          sizeof s.tile_counts) == 0);
             assert(s.alt_min == b.alt_min && s.alt_max == b.alt_max &&
                    s.alt_mean == b.alt_mean);
             assert(s.hum_min == b.hum_min && s.hum_max == b.hum_max &&
                    s.hum_mean == b.hum_mean);
             int total = 0;
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
-                total += s.tiles[t];
-            assert(total == PIRR_CHUNK * PIRR_CHUNK);
+                total += s.tile_counts[t];
+            assert(total == PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
         }
 }
 
@@ -385,9 +397,9 @@ static void
 test_world_summary_set_updates(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
-    const int mx = a.tm.origin_x + PIRR_WINDOW_W / 2;
-    const int my = a.tm.origin_y + PIRR_WINDOW_H / 2;
+    init_world(&a, 42, &b1);
+    const int mx = a.tm.origin_x + PIRR_WINDOW_NTILES / 2;
+    const int my = a.tm.origin_y + PIRR_WINDOW_NTILES / 2;
 
     pirr_chunk_summary_t before;
     assert(pirr_world_summary(&a, mx, my, &before) == 1);
@@ -399,8 +411,8 @@ test_world_summary_set_updates(void) {
 
     pirr_chunk_summary_t after;
     assert(pirr_world_summary(&a, mx, my, &after) == 1);
-    assert(after.tiles[orig.type] == before.tiles[orig.type] - 1);
-    assert(after.tiles[m.type] == before.tiles[m.type] + 1);
+    assert(after.tile_counts[orig.type] == before.tile_counts[orig.type] - 1);
+    assert(after.tile_counts[m.type] == before.tile_counts[m.type] + 1);
     /* diffs never touch the continuous fields */
     assert(after.alt_min == before.alt_min && after.alt_max == before.alt_max &&
            after.alt_mean == before.alt_mean);
@@ -418,7 +430,7 @@ static void
 test_world_summary_visit_save_load(void) {
     static pirr_world_buffers_t b1, b2;
     pirr_world_t a, b;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
 
     /* on-demand (chunk never loaded): returns 0, not stored, clock 0 */
     pirr_chunk_summary_t od;
@@ -430,7 +442,8 @@ test_world_summary_visit_save_load(void) {
     assert(pirr_world_summary(&a, 5000, 5000, &before) == 1);
     assert(pirr_world_last_visit(&a, 5000, 5000) == 7);
     /* stored == on-demand, bit for bit except the visit stamp */
-    assert(memcmp(od.tiles, before.tiles, sizeof od.tiles) == 0);
+    assert(memcmp(od.tile_counts, before.tile_counts,
+                  sizeof od.tile_counts) == 0);
     assert(od.alt_min == before.alt_min && od.alt_max == before.alt_max &&
            od.alt_mean == before.alt_mean);
     assert(od.hum_min == before.hum_min && od.hum_max == before.hum_max &&
@@ -440,59 +453,63 @@ test_world_summary_visit_save_load(void) {
     assert(f);
     assert(pirr_world_save(&a, f) == RLK_OK);
 
-    pirr_world_init(&b, 42, &b2);
+    init_world(&b, 42, &b2);
     rewind(f);
     assert(pirr_world_load(&b, f) == RLK_OK);
     pirr_chunk_summary_t after;
     assert(pirr_world_summary(&b, 5000, 5000, &after) == 1);
     assert(pirr_world_last_visit(&b, 5000, 5000) ==
            pirr_world_last_visit(&a, 5000, 5000));
-    assert(memcmp(after.tiles, before.tiles, sizeof after.tiles) == 0);
+    assert(memcmp(after.tile_counts, before.tile_counts,
+                  sizeof after.tile_counts) == 0);
     assert(after.alt_min == before.alt_min && after.alt_max == before.alt_max &&
            after.alt_mean == before.alt_mean);
     assert(after.hum_min == before.hum_min && after.hum_max == before.hum_max &&
            after.hum_mean == before.hum_mean);
 
     /* window chunks of the reloaded world are stored and complete */
-    for (int cy = b.win_cy; cy < b.win_cy + PIRR_WINDOW_C; cy++)
-        for (int cx = b.win_cx; cx < b.win_cx + PIRR_WINDOW_C; cx++) {
+    for (int cy = b.win_cy; cy < b.win_cy + PIRR_WINDOW_NCHUNKS; cy++)
+        for (int cx = b.win_cx; cx < b.win_cx + PIRR_WINDOW_NCHUNKS; cx++) {
             pirr_chunk_summary_t s;
-            assert(pirr_world_summary(&b, cx * PIRR_CHUNK, cy * PIRR_CHUNK, &s) == 1);
+            assert(pirr_world_summary(&b, cx * PIRR_CHUNK_SIZE,
+                                      cy * PIRR_CHUNK_SIZE, &s) == 1);
             int total = 0;
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
-                total += s.tiles[t];
-            assert(total == PIRR_CHUNK * PIRR_CHUNK);
+                total += s.tile_counts[t];
+            assert(total == PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
         }
     fclose(f);
 }
 
-/* tile_any / alt_any outside the window: evaluated on the spot (pure world
- * + diffs), and identical to the window tile once the window slides onto
- * it; inside, alt_any equals the vals altitude. */
+/* tile_anywhere / alt_anywhere outside the window: evaluated on the
+ * spot (pure worldgen + diffs), identical to the window tile once
+ * the window slides onto it; inside, alt_anywhere equals the vals
+ * altitude. */
 static void
-test_world_tile_any_outside_window(void) {
+test_world_tile_anywhere_outside_window(void) {
     static pirr_world_buffers_t b1;
     pirr_world_t a;
-    pirr_world_init(&a, 42, &b1);
+    init_world(&a, 42, &b1);
 
     const int wx = a.tm.origin_x - 50, wy = a.tm.origin_y - 37;
     assert(!pirr_world_tile(&a, wx, wy));
-    const rlk_tile_t any = pirr_world_tile_any(&a, wx, wy);
-    assert(fabsf(pirr_world_alt_any(&a, wx, wy)
+    const rlk_tile_t any = pirr_world_tile_anywhere(&a, wx, wy);
+    assert(fabsf(pirr_world_alt_anywhere(&a, wx, wy)
                  - rlk_world_field(&a.rw, 0, wx, wy) * PIRR_ALT_SCALE_M) < 1e-3f);
 
-    /* a diff on that far tile is applied by tile_any as well */
+    /* a diff on that far tile is applied by tile_anywhere as well */
     rlk_tile_t marked = any;
     marked.flags |= PIRR_TILE_FLAG_MARKED;
     assert(pirr_world_set(&a, wx, wy, marked) == RLK_OK);
-    assert(pirr_world_tile_any(&a, wx, wy).flags & PIRR_TILE_FLAG_MARKED);
+    assert(pirr_world_tile_anywhere(&a, wx, wy).flags & PIRR_TILE_FLAG_MARKED);
 
     /* slide the window onto the tile: identical tile and altitude */
     pirr_world_sync(&a, wx, wy, 0);
     const rlk_tile_t *t = pirr_world_tile(&a, wx, wy);
     assert(t && memcmp(t, &marked, sizeof(marked)) == 0);
     const pirr_tile_vals_t *v = pirr_world_vals(&a, wx, wy);
-    assert(v && fabsf(pirr_world_alt_any(&a, wx, wy) - v->altitude) < 1e-6f);
+    assert(v && fabsf(pirr_world_alt_anywhere(&a, wx, wy)
+                      - v->altitude) < 1e-6f);
 }
 
 int
@@ -513,6 +530,6 @@ main(void) {
     test_world_summary_matches_recompute();
     test_world_summary_set_updates();
     test_world_summary_visit_save_load();
-    test_world_tile_any_outside_window();
+    test_world_tile_anywhere_outside_window();
     return 0;
 }

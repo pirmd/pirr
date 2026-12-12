@@ -1,37 +1,41 @@
 #ifndef PIRR_WORLD_H
 #define PIRR_WORLD_H
 
-/* Infinite chunked world on top of rlk_world_t, in two layers: macro
- * fields (rlk_world_field) at any scale, and fine tiles in PIRR_CHUNK
- * chunks. Both are pure functions of (seed, wx, wy). World model and
- * window layout: doc/architecture.md. */
+/* Infinite chunked world on top of rlk_world_t: coarse fields
+ * (rlk_world_field) queried at any coordinate, fine tiles in
+ * PIRR_CHUNK_SIZE chunks. Both are pure functions of (seed, wx, wy);
+ * diffs add the write layer. */
 
 #include <stdint.h>
 #include <stdio.h>
 
 #include "rlk.h"
 
-#define PIRR_CHUNK     32                               /* chunk edge, tiles */
-#define PIRR_WINDOW_C  3                               /* window edge, chunks */
-#define PIRR_WINDOW_W  (PIRR_CHUNK * PIRR_WINDOW_C)     /* window size, tiles */
-#define PIRR_WINDOW_H  (PIRR_CHUNK * PIRR_WINDOW_C)
-/* Lattice-noise cache slots for wg field sampling: 16 B per slot, so
- * 1 << 16 slots = 1 MiB, covering one 96x96 window fill (about 17k unique
- * lattice points over the 3 fields). Pure memoization: bit-identical
- * output, faster fills. */
+#define PIRR_CHUNK_SIZE     32                      /* chunk side, tiles */
+#define PIRR_WINDOW_NCHUNKS 3                       /* window side, chunks */
+#define PIRR_WINDOW_NTILES  (PIRR_CHUNK_SIZE * PIRR_WINDOW_NCHUNKS)
+
+/* Lattice-noise memo for wg field sampling, sized to cover one window
+ * fill (about 17k unique lattice points over the 3 fields). */
 #define PIRR_NOISE_CACHE_CAP (1 << 16)
-/* Recording cap of the tile-diff list, not a sim limit: past it
- * rlk_world_set fails and sim.c asserts (SIGABRT). The 256-step fuzz
- * policy stays below it; a longer AFL input may cross it, and AFL records
- * the abort as a crash -- intended signal. */
-#define PIRR_DIFF_CAP  1024
-#define PIRR_SUM_CAP   1024                             /* slots, pow2 */
+/* Max distinct modified tiles the world remembers (diff list). Past it
+ * sim.c asserts on purpose rather than drop a tile write; the SIGABRT
+ * doubles as the fuzz crash signal. */
+#define PIRR_DIFF_CAP  (1 << 10)
+/* Per-chunk summaries kept in the record table; past it they are
+ * recomputed on demand. */
+#define PIRR_SUM_CAP   (1 << 10)
 
-#define PIRR_ALT_SCALE_M  1200.0f                       /* field [0,1) -> m */
-#define PIRR_SEA_LEVEL_M  (0.40f * PIRR_ALT_SCALE_M)    /* below: water */
+/* Worldgen tuning. Thresholds are field values in [0,1) */
+#define PIRR_SEA_LEVEL     0.40f    /* altitude below: water */
+#define PIRR_BEACH_LEVEL   0.45f    /* altitude up to: sand */
+#define PIRR_ROCK_LEVEL    0.80f    /* altitude above: rock */
+#define PIRR_FOREST_HUM    0.55f    /* humidity above: forest */
 
-/* Game-defined values of rlk_tile_t.type. Zone order in the wg config must
- * match this enum (the zone index is stored as the tile type). */
+#define PIRR_ALT_SCALE_M  1200.0f   /* field [0,1) -> m */
+#define PIRR_SEA_LEVEL_M  (PIRR_SEA_LEVEL * PIRR_ALT_SCALE_M)
+
+/* Game-defined values of rlk_tile_t.type. */
 typedef enum {
     PIRR_TILE_WATER = 0,
     PIRR_TILE_SAND,
@@ -41,23 +45,33 @@ typedef enum {
     PIRR_TILE_COUNT
 } pirr_tile_type_t;
 
-/* Game-defined rlk_tile_t.flags bits: traces posed on a tile. */
-#define PIRR_TILE_FLAG_MARKED     0x01   /* a marker stands on the tile */
-#define PIRR_TILE_FLAG_HARVESTED  0x02   /* the pickables were taken */
-#define PIRR_TILE_FLAG_ALL (PIRR_TILE_FLAG_MARKED | PIRR_TILE_FLAG_HARVESTED)
-
-/* 4-neighbourhood offsets (E, W, S, N), shared by the spawn scan, water
- * adjacency and tests: pirr_nb4(i, 0) is dx, pirr_nb4(i, 1) is dy. */
-static inline int
-pirr_nb4(int i, int axis) {
-    static const int nb[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
-    return nb[i][axis];
+/* Lowercase ASCII name of a tile type */
+static inline const char *
+pirr_tile_type_name(pirr_tile_type_t type) {
+    switch (type) {
+    case PIRR_TILE_WATER:  return "water";
+    case PIRR_TILE_SAND:   return "sand";
+    case PIRR_TILE_GRASS:  return "grass";
+    case PIRR_TILE_FOREST: return "forest";
+    case PIRR_TILE_ROCK:   return "rock";
+    default:               return "unknown";
+    }
 }
 
-/* Closed vector of continuous tile values, explicit units. Adding a value
- * is an explicit decision, not a reflex. The 0..1 fields (humidity,
- * fertility, cover) are in range by construction: sampled FBM fields are
- * in [0,1) and the derived fertility is a product of two such fields. */
+/* 1 if a tile of this type can be stood on (water cannot), else 0.
+ * Takes the raw type byte: a bad save can hold unknown values. */
+static inline int
+pirr_tile_enterable(uint8_t type) {
+    return type != PIRR_TILE_WATER;
+}
+
+/* Game-defined rlk_tile_t.flags bits: traces left on a tile. */
+#define PIRR_TILE_FLAG_MARKED     0x01   /* a marker stands on the tile */
+#define PIRR_TILE_FLAG_HARVESTED  0x02   /* the pickables were taken */
+
+/* Continuous tile values, explicit units; the 0..1 fields (humidity,
+ * fertility, cover) are in range by construction, so nothing clamps
+ * them (see world.c). */
 typedef struct {
     float altitude;     /* m */
     float humidity;     /* 0..1 */
@@ -66,139 +80,127 @@ typedef struct {
     float cover;        /* 0..1 vegetation density */
 } pirr_tile_vals_t;
 
-/* Zone writer payload: lets the wg zone writer fill the side grid in the
- * same per-tile pass that writes the rlk tile. area is the fill target
- * (world tiles); tiles evaluated outside it (single-tile probes, spawn
- * scan) skip the side-grid write. */
+/* Zone-writer payload: the vals grid a fill writes to, and the world
+ * rect it covers, so vals are filled in the same pass as the tiles.
+ * Tiles evaluated outside the rect (probes, spawn scan) skip the vals
+ * write. */
 typedef struct {
-    pirr_tile_vals_t *vals;        /* borrowed: must outlive the world */
-    rlk_rect_t area;               /* fill target, world tiles */
-} pirr_world_writer_t;
+    pirr_tile_vals_t *vals;
+    rlk_rect_t       area;
+} pirr_vals_target_t;
 
-/* Aggregated per-chunk summary, stored as the opaque payload of the
- * rlk_world_chunks_t record table (see world.c). Computed at window
- * (re)generation from the pure world plus the recorded diffs (single-tile
- * evaluation + macro fields), so a stored summary is bit-identical to a
- * recomputation. The visit clock (last_visit) lives in the rlk record
- * header, not here. Not folded into the state hash. */
+/* Aggregated stats of one chunk, payload of the rlk_world_chunks_t
+ * record table (world.c). A stored summary is bit-identical to a
+ * recomputation from the pure world plus the recorded diffs, so
+ * summaries can also be computed on demand. The visit clock
+ * (last_visit) lives in the rlk record header, not here; not folded
+ * into the state hash. */
 typedef struct {
-    uint16_t tiles[PIRR_TILE_COUNT];  /* per-type tile counts */
-    float alt_min, alt_max, alt_mean; /* m */
-    float hum_min, hum_max, hum_mean; /* 0..1 */
+    uint16_t tile_counts[PIRR_TILE_COUNT];  /* per-type tile counts */
+    float alt_min, alt_max, alt_mean;       /* m */
+    float hum_min, hum_max, hum_mean;       /* 0..1 */
 } pirr_chunk_summary_t;
 
-/* Caller-provided world buffers, borrowed (not copied) by pirr_world_t:
- * they must outlive it. The sizes are fixed here, once. */
+/* Caller-provided buffers, borrowed by pirr_world_t: they must outlive
+ * it. Sizes are the caps of this header, not init parameters. */
 typedef struct {
-    rlk_tile_t       tile[PIRR_WINDOW_W * PIRR_WINDOW_H];
-    pirr_tile_vals_t vals[PIRR_WINDOW_W * PIRR_WINDOW_H];
-    union {   /* 8-aligned storage for the rlk chunk record table */
+    rlk_tile_t       tile[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES];
+    pirr_tile_vals_t vals[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES];
+    /* Raw-byte arena for the rlk chunks table (opaque summary payload,
+     * stride owned by rlk); the never-read uint64_t is the C99 way to
+     * get the 8-aligned bytes rlk_world_chunks_init asserts. */
+    union {
         uint64_t align;
         uint8_t b[PIRR_SUM_CAP * (sizeof(rlk_world_rec_t) +
                                   sizeof(pirr_chunk_summary_t) + 7)];
     } sum;
-    union {   /* 8-aligned slots for the rlk lattice-noise cache */
-        uint64_t align;
-        rlk_noise_cache_entry_t slots[PIRR_NOISE_CACHE_CAP];
-    } noise_cache;
+    rlk_noise_cache_entry_t noise_slots[PIRR_NOISE_CACHE_CAP];
 } pirr_world_buffers_t;
 
 typedef struct {
     uint64_t             seed;
-    rlk_world_t          rw;       /* chunked world: macro layer + diffs */
+    rlk_world_t          rw;       /* coarse fields + diff list */
     rlk_world_diff_t     diff_buf[PIRR_DIFF_CAP];
-    rlk_tilemap_t        tm;       /* loaded window; tiles borrowed from the
-                                    * caller's buffers: must outlive w */
-    pirr_tile_vals_t    *vals;     /* borrowed from the caller's buffers */
-    rlk_world_chunks_t   chunks;   /* record table over the caller's sum buf */
-    rlk_noise_cache_t    noise_cache; /* lattice memo over the caller's buf */
-    pirr_world_writer_t  writer;
+    rlk_tilemap_t        tm;       /* loaded window (tiles in buf->tile) */
+    pirr_tile_vals_t    *vals;     /* window vals (in buf->vals) */
+    rlk_world_chunks_t   chunks;   /* summary records (in buf->sum) */
+    rlk_noise_cache_t    noise_cache; /* field memo (buf->noise_slots) */
+    pirr_vals_target_t   vals_target; /* zone-writer target, rewired per fill */
     int win_cx, win_cy;            /* chunk coords of the window origin */
     int win_valid;                 /* tm/vals hold the window at win_cx/cy */
 } pirr_world_t;
 
-/* Init the world from seed and load the window around the origin.
- * buf is borrowed, not copied: it must outlive w.
- * Deterministic: same seed, same buffers content. */
+/* Init from seed: configures the generator and the tables; the window
+ * is not loaded yet (pirr_world_tile/vals return NULL) until the first
+ * pirr_world_sync. pirr_sim_init syncs on the spawn tile right away:
+ * one window fill per init, not two. buf is borrowed, not copied: it
+ * must outlive w. */
 void pirr_world_init(pirr_world_t *w, uint64_t seed, pirr_world_buffers_t *buf);
 
-/* Same setup, but the window is NOT loaded yet (win_valid = 0): the first
- * pirr_world_sync does one full regen. Used by pirr_sim_init, which syncs
- * on the spawn right away -- one 96x96 fill per init instead of two. */
-void pirr_world_init_lazy(pirr_world_t *w, uint64_t seed,
-                          pirr_world_buffers_t *buf);
-
-/* Ensure the loaded window covers world tile (x, y): recentre the window
- * on the chunk containing (x, y) and regenerate it if that chunk moved
- * (always on the first call after pirr_world_init_lazy). Stamps
- * last_visit = turn (action clock in seconds) on that chunk's record
- * (rlk_world_chunk_visit). */
+/* Ensure the loaded window covers world tile (x, y): recentre on the
+ * chunk containing it, regenerating when that chunk moved, and stamp
+ * last_visit = turn (action clock, s) on the chunk's record. */
 void pirr_world_sync(pirr_world_t *w, int x, int y, uint64_t turn);
 
 /* Action clock (s) of the last visit of the chunk containing (x, y);
  * 0 if that chunk has no record. */
 uint64_t pirr_world_last_visit(const pirr_world_t *w, int wx, int wy);
 
-/* Spawn search over the macro layer: first tile of a scan rect around the
- * world origin that is enterable, flat and near water. Returns 1 and sets
- * the out params, 0 if no tile qualifies. */
-int pirr_world_spawn(pirr_world_t *w, int *out_x, int *out_y);
-
-/* Record a tile modification (a "trace"): stored as a diff keyed by world
- * tile, applied on every (re)generation of the tile, its chunk or the
- * loaded window. If the tile is inside the loaded window, it is updated
- * immediately. Only the rlk tile is modified; the continuous vals stay a
- * pure function of (seed, wx, wy). Returns RLK_E_INVALID if the diff
- * list is full. */
-rlk_err_t pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile);
-
-/* Serialize (seed + chunk + diffs + chunk summaries) to f / load them back
- * into w (after pirr_world_init with the same seed; the stored seed, chunk
- * and summary section are checked against w). Loaded diffs are validated
- * before any re-application (type < PIRR_TILE_COUNT, only defined flag
- * bits): a corrupted save returns RLK_E_INVALID with an empty diff list.
- * pirr_world_load re-applies the loaded diffs to the current window and
- * refreshes the window chunks' summaries while keeping the loaded
- * last_visit values. Little-endian format (rlk serialize.h), portable
- * across machines: the rlk section (rlk_world_save / rlk_world_load)
- * followed by a pirr section. */
-rlk_err_t pirr_world_save(const pirr_world_t *w, FILE *f);
-rlk_err_t pirr_world_load(pirr_world_t *w, FILE *f);
-
-/* Chunk summary inspector: fills *out with the summary of the chunk
- * containing world tile (x, y). Returns 1 if it comes from the stored
- * table (the chunk was loaded at least once), 0 if computed on demand
- * without storing (chunk never loaded). */
+/* Fill *out with the summary of the chunk containing world tile (x, y).
+ * Returns 1 when it comes from the record table (chunk loaded at least
+ * once), 0 when computed on demand without storing. */
 int pirr_world_summary(const pirr_world_t *w, int wx, int wy,
                        pirr_chunk_summary_t *out);
 
-/* Continuous values at world tile (x, y), NULL if outside the loaded
- * window. */
-const pirr_tile_vals_t *pirr_world_vals(const pirr_world_t *w, int x, int y);
+/* Record a tile modification (a "trace") as a diff keyed by world tile,
+ * re-applied on every regeneration of the tile, its chunk or the
+ * window; an in-window tile is updated immediately. Only the rlk tile
+ * changes: vals stay a pure function of (seed, wx, wy). Returns
+ * RLK_E_FULL when the diff list is full. */
+rlk_err_t pirr_world_set(pirr_world_t *w, int wx, int wy, rlk_tile_t tile);
 
-/* Tile at world tile (x, y), NULL if outside the loaded window. */
-static inline rlk_tile_t *
-pirr_world_tile(pirr_world_t *w, int x, int y) {
-    return rlk_tilemap_get(&w->tm, x, y);
+/* Save the world (seed, chunk size, diffs, summaries) to f / load it
+ * back after pirr_world_init, checking the stored seed, chunk size and
+ * summary section against w. Load validates the diffs (tile type,
+ * defined flag bits) before any re-application: a corrupted save
+ * returns RLK_E_INVALID with an empty diff list. Valid diffs are
+ * re-applied to the window and refresh its summaries, keeping the
+ * loaded last_visit values. */
+rlk_err_t pirr_world_save(const pirr_world_t *w, FILE *f);
+rlk_err_t pirr_world_load(pirr_world_t *w, FILE *f);
+
+/* Spawn search over the coarse layer: first tile of a scan rect around the
+ * world origin that is enterable, flat and near water. Returns 1 and sets
+ * the out params, 0 if no tile qualifies. Works without a loaded window,
+ * like tile_anywhere/alt_anywhere below. */
+int pirr_world_spawn(pirr_world_t *w, int *out_x, int *out_y);
+
+/* Tile at world tile (x, y), NULL if outside the loaded window (or
+ * before the first pirr_world_sync). Read-only: tile writes go
+ * through pirr_world_set. */
+static inline const rlk_tile_t *
+pirr_world_tile(const pirr_world_t *w, int x, int y) {
+    return w->win_valid ? rlk_tilemap_get(&w->tm, x, y) : NULL;
 }
 
-/* Tile at world (x, y) even outside the loaded window: in-window tiles are
- * read from the window, outside tiles are evaluated on the spot (pure
- * worldgen + recorded diffs, no state change, not folded into the hash).
- * Read-only accessor, for rendering beyond the window. */
-rlk_tile_t pirr_world_tile_any(pirr_world_t *w, int x, int y);
+/* Continuous values at world tile (x, y), NULL if outside the loaded
+ * window (or before the first pirr_world_sync); a parallel layer over
+ * the tilemap, same index. */
+static inline const pirr_tile_vals_t *
+pirr_world_vals(const pirr_world_t *w, int x, int y) {
+    if (!w->win_valid)
+        return NULL;
+    const int i = rlk_tilemap_index(&w->tm, x, y);
+    return i < 0 ? NULL : &w->vals[i];
+}
+
+/* Tile at world (x, y) even outside the window: read from the loaded
+ * window inside, evaluated on the spot outside (worldgen + diffs). No
+ * state change, not folded into the hash; for rendering beyond the
+ * window. */
+rlk_tile_t pirr_world_tile_anywhere(const pirr_world_t *w, int x, int y);
 
 /* Altitude in meters at world (x, y), inside or outside the window. */
-float pirr_world_alt_any(const pirr_world_t *w, int x, int y);
-
-/* 1 if a tile of this type can be stood on (water cannot), else 0. */
-static inline int
-pirr_tile_enterable(uint8_t type) {
-    return type != PIRR_TILE_WATER;
-}
-
-/* Lowercase ASCII name of a tile type ("water", "sand", ...); NULL when
- * type >= PIRR_TILE_COUNT. */
-const char *pirr_tile_name(uint8_t type);
+float pirr_world_alt_anywhere(const pirr_world_t *w, int x, int y);
 
 #endif /* PIRR_WORLD_H */

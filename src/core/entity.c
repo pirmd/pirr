@@ -176,24 +176,6 @@ pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
     w->dirty = 1;
 }
 
-static const char *const death_name[PIRR_DEATH_COUNT] = {
-    "none", "cold", "thirst", "hunger", "exhaustion", "wound"
-};
-
-const char *
-pirr_death_cause_name(uint8_t cause) {
-    assert(cause < PIRR_DEATH_COUNT);
-    return death_name[cause];
-}
-
-const char *
-pirr_need_name(int need) {
-    static const char *const names[PIRR_NEED_COUNT] = {
-        "thirst", "hunger", "warmth", "fatigue",
-    };
-    return (need >= 0 && need < PIRR_NEED_COUNT) ? names[need] : NULL;
-}
-
 pirr_item_t
 pirr_item_make(uint8_t kind) {
     assert(kind < PIRR_ITEM_COUNT);
@@ -273,12 +255,15 @@ pirr_tile_fell(const pirr_world_t *w, int x, int y,
     return count;
 }
 
+/* Cardinal neighbour offsets (E, W, S, N). */
+static const int NB4[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+
 int
 pirr_tile_water_adjacent(const pirr_world_t *w, int x, int y) {
     assert(w);
     for (int i = 0; i < 4; i++) {
-        const rlk_tile_t *t = rlk_tilemap_get(&w->tm, x + pirr_nb4(i, 0),
-                                              y + pirr_nb4(i, 1));
+        const rlk_tile_t *t = rlk_tilemap_get(&w->tm, x + NB4[i][0],
+                                              y + NB4[i][1]);
         if (t && t->type == PIRR_TILE_WATER)
             return 1;
     }

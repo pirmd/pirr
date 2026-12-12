@@ -27,13 +27,13 @@ doc/devel.md.
 
 The world is infinite and chunked. It has two layers.
 
-Macro layer: continuous fields (rlk_world_field), queried at any
+Coarse layer: continuous fields (rlk_world_field), queried at any
 coordinate without generating fine tiles. Outside the loaded window,
 this is all that exists.
 
-Fine layer: classified tiles in PIRR_CHUNK-sized chunks. A fine tile has
+Fine layer: classified tiles in PIRR_CHUNK_SIZE-sized chunks. A fine tile has
 two faces: the rlk tile (classified type, flags) and the continuous
-values of the parallel side grid declared in world.h. Both are pure
+values of the parallel vals grid declared in world.h. Both are pure
 functions of (seed, wx, wy), so a tile carries the same type and values
 in any chunk or window containing it.
 
@@ -44,11 +44,14 @@ A player modification is a trace: a diff keyed by world tile, re-applied
 whenever the tile, its chunk or the window is regenerated. Only the rlk
 tile fields change. A saved world is a seed plus its diffs.
 
-Each loaded chunk carries an aggregated summary (tile counts, field
-stats, last visit). Summaries are the sole support for what happens
-off-window: lazy consumers such as ecology, decay or persistence read
-them and never regenerate full chunks. A chunk that was never loaded is
-summarized on demand.
+Each loaded chunk carries a record: an aggregated summary (tile counts,
+field stats) plus a last-visit clock. Summaries are the sole support
+for what happens off-window: lazy consumers such as ecology, decay or
+persistence read them and never regenerate full chunks. A chunk that
+was never loaded is summarized on demand.
+
+The tuning knobs of the generator (noise fields, thresholds, climate,
+spawn rules) are documented in doc/worldgen.md.
 
 ## Entities and needs
 

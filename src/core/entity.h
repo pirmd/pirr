@@ -138,12 +138,33 @@ int pirr_move_risky(const pirr_needs_t *n, const pirr_tile_vals_t *v,
 void pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
                      pirr_wound_t *w);
 
-/* Display name of a death cause ("none", "cold", ...). */
-const char *pirr_death_cause_name(uint8_t cause);
+/* Display name of a death cause ("none", "cold", ...); "unknown" for a
+ * byte outside the enum. */
+static inline const char *
+pirr_death_cause_name(uint8_t cause) {
+    switch (cause) {
+    case PIRR_DEATH_NONE:       return "none";
+    case PIRR_DEATH_COLD:       return "cold";
+    case PIRR_DEATH_THIRST:     return "thirst";
+    case PIRR_DEATH_HUNGER:     return "hunger";
+    case PIRR_DEATH_EXHAUSTION: return "exhaustion";
+    case PIRR_DEATH_WOUND:      return "wound";
+    default:                    return "unknown";
+    }
+}
 
 /* Display name of a need ("thirst", "hunger", "warmth", "fatigue");
- * NULL when need is out of range. */
-const char *pirr_need_name(int need);
+ * "unknown" when need is out of range. */
+static inline const char *
+pirr_need_name(int need) {
+    switch (need) {
+    case PIRR_NEED_THIRST: return "thirst";
+    case PIRR_NEED_HUNGER: return "hunger";
+    case PIRR_NEED_WARMTH: return "warmth";
+    case PIRR_NEED_FATIGUE: return "fatigue";
+    default:               return "unknown";
+    }
+}
 
 /* Item template of a kind (mass, nutrition); the kind field is set. */
 pirr_item_t pirr_item_make(uint8_t kind);

@@ -164,7 +164,7 @@ test_sim_long_walk_seams(void) {
         }
     }
     assert(s.turn == PIRR_CLOCK_START_S + 300 * PIRR_COST_MOVE_S);
-    assert(moved >= 2 * PIRR_CHUNK);          /* crossed chunk boundaries */
+    assert(moved >= 2 * PIRR_CHUNK_SIZE);  /* crossed chunk boundaries */
     assert(s.world.win_cx < win_cx0);         /* the window slid west */
 }
 
@@ -837,6 +837,9 @@ test_survive_3_days(void) {
  * bumps result_seq (once per applied action, NONE excluded); the transient
  * fields never enter the state hash. pirr_context_action mirrors the
  * contextual key: water adjacent > forest underfoot > pickable tile. */
+/* Cardinal neighbour offsets (E, W, S, N). */
+static const int NB4[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
+
 static void
 test_action_results(void) {
     static pirr_world_buffers_t buf;
@@ -845,19 +848,19 @@ test_action_results(void) {
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     const int x = p->base.x, y = p->base.y;
-    rlk_tile_t *t0 = pirr_world_tile(&s.world, x, y);
+    const rlk_tile_t *t0 = pirr_world_tile(&s.world, x, y);
     assert(t0);
     /* Neutralize the 4 neighbours through the diff layer so no water
      * touches the spawn tile (spawn is near water by design). */
     rlk_tile_t dry[4];   /* grass versions, kept dry for the later steps */
     for (int i = 0; i < 4; i++) {
-        rlk_tile_t *nt = pirr_world_tile(&s.world, x + pirr_nb4(i, 0),
-                                         y + pirr_nb4(i, 1));
+        const rlk_tile_t *nt = pirr_world_tile(&s.world, x + NB4[i][0],
+                                               y + NB4[i][1]);
         assert(nt);
         dry[i] = *nt;
         dry[i].type = PIRR_TILE_GRASS;
-        assert(pirr_world_set(&s.world, x + pirr_nb4(i, 0),
-                              y + pirr_nb4(i, 1), dry[i]) == RLK_OK);
+        assert(pirr_world_set(&s.world, x + NB4[i][0],
+                              y + NB4[i][1], dry[i]) == RLK_OK);
     }
     assert(!pirr_tile_water_adjacent(&s.world, x, y));
 
@@ -897,13 +900,13 @@ test_action_results(void) {
     pirr_sim_apply(&s, PIRR_ACTION_DRINK);
     assert(s.last_result == PIRR_RES_DRUNK);
     for (int i = 0; i < 4; i++)
-        assert(pirr_world_set(&s.world, x + pirr_nb4(i, 0), y + pirr_nb4(i, 1),
+        assert(pirr_world_set(&s.world, x + NB4[i][0], y + NB4[i][1],
                               dry[i]) == RLK_OK);
     assert(!pirr_tile_water_adjacent(&s.world, x, y));
 
     /* rock underfoot, no water around -> TAKE; a second take is blocked
      * (the tile is harvested) */
-    rlk_tile_t *t = pirr_world_tile(&s.world, x, y);
+    const rlk_tile_t *t = pirr_world_tile(&s.world, x, y);
     rlk_tile_t r = *t;
     r.type = PIRR_TILE_ROCK;
     assert(pirr_world_set(&s.world, x, y, r) == RLK_OK);
@@ -922,7 +925,7 @@ test_action_results(void) {
     assert(s.last_result == PIRR_RES_CLEAN_BLOCKED);
 
     /* water underfoot, nothing around -> no contextual action */
-    rlk_tile_t *t2 = pirr_world_tile(&s.world, x, y);
+    const rlk_tile_t *t2 = pirr_world_tile(&s.world, x, y);
     rlk_tile_t wa = *t2;
     wa.type = PIRR_TILE_WATER;
     assert(pirr_world_set(&s.world, x, y, wa) == RLK_OK);

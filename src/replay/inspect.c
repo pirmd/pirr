@@ -19,7 +19,8 @@ pirr_replay_dump(pirr_replay_t *j, FILE *out) {
     fprintf(out, "hash: %016" PRIx64 "\n", pirr_sim_hash(&j->sim));
     fprintf(out, "turn: %" PRIu64 "\n", j->sim.turn);
     fprintf(out, "player: %d %d\n", pl->base.x, pl->base.y);
-    fprintf(out, "tile: %s\n", tp ? pirr_tile_name(tp->type) : "?");
+    fprintf(out, "tile: %s\n",
+            tp ? pirr_tile_type_name((pirr_tile_type_t)tp->type) : "?");
     fprintf(out, "needs:");
     for (int k = 0; k < PIRR_NEED_COUNT; k++)
         fprintf(out, " %s %.2f", pirr_need_name(k), (double)pl->needs.v[k]);
@@ -49,7 +50,7 @@ pirr_replay_map(pirr_replay_t *j, int r, FILE *out) {
                 continue;
             }
             const rlk_tile_t t =
-                pirr_world_tile_any(&j->sim.world, pl->base.x + dx,
+                pirr_world_tile_anywhere(&j->sim.world, pl->base.x + dx,
                                     pl->base.y + dy);
             fputc(t.type < PIRR_TILE_COUNT ? tile_char[t.type] : '?', out);
         }
