@@ -51,7 +51,7 @@ test_needs_drain_and_tiers(void) {
     for (int i = 0; i < 20000; i++) {
         float before[PIRR_NEED_COUNT];
         memcpy(before, p->needs.v, sizeof before);
-        pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+        pirr_sim_step(&s, PIRR_ACTION_WAIT);
         for (int k = 0; k < PIRR_NEED_COUNT; k++) {
             assert(p->needs.v[k] >= 0.0f && p->needs.v[k] <= 1.0f);
             if (k != PIRR_NEED_WARMTH)
@@ -76,13 +76,58 @@ test_second_entity_drains(void) {
     pirr_entity_t *e2 = pirr_entity_get(&s.ents, id);
     assert(e2 && e2->needs.v[PIRR_NEED_THIRST] == 1.0f);
     for (int i = 0; i < 1000; i++)
-        pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+        pirr_sim_step(&s, PIRR_ACTION_WAIT);
     assert(e2->needs.v[PIRR_NEED_THIRST] < 1.0f);
     assert(e2->needs.v[PIRR_NEED_FATIGUE] < 1.0f);
     assert(s.ents.n == 2);
     const uint64_t h0 = pirr_sim_hash(&s);
     e2->needs.v[PIRR_NEED_THIRST] = 0.5f;
     assert(pirr_sim_hash(&s) != h0);
+}
+
+/* The bed insulates the sleeper only: a second entity ages identically
+ * whether the player sleeps in a bed or bare -- the player's cover bonus
+ * never reaches the neighbour. */
+static void
+test_bed_is_private(void) {
+    static pirr_world_buffers_t b1, b2;
+    pirr_sim_t a, b;
+    pirr_sim_init(&a, 7, &b1);
+    pirr_sim_init(&b, 7, &b2);
+    pirr_entity_t *pa = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
+    pirr_entity_t *pb = pirr_entity_get(&b.ents, PIRR_PLAYER_ID);
+    assert(pa && pb);
+    const int ida = pirr_entity_push(&a.ents, pa->base.x + 1, pa->base.y);
+    const int idb = pirr_entity_push(&b.ents, pb->base.x + 1, pb->base.y);
+    pirr_entity_t *ea = pirr_entity_get(&a.ents, ida);
+    pirr_entity_t *eb = pirr_entity_get(&b.ents, idb);
+    assert(ea && eb);
+    /* warm tile under the sleepers so the cut below is thirst-driven and
+     * lands on the same step in both sims; cold tile under the
+     * neighbours, where the bonus would show on warmth */
+    const int ipa = rlk_tilemap_index(&a.world.tm, pa->base.x, pa->base.y);
+    const int ipb = rlk_tilemap_index(&b.world.tm, pb->base.x, pb->base.y);
+    const int iea = rlk_tilemap_index(&a.world.tm, pa->base.x + 1, pa->base.y);
+    const int ieb = rlk_tilemap_index(&b.world.tm, pb->base.x + 1, pb->base.y);
+    b1.vals[ipa].temperature = 25.0f;
+    b2.vals[ipb].temperature = 25.0f;
+    b1.vals[iea].temperature = -10.0f;
+    b2.vals[ieb].temperature = -10.0f;
+    pa->needs.v[PIRR_NEED_THIRST] = 0.1505f;  /* the sleep cuts at P3, fast */
+    pb->needs.v[PIRR_NEED_THIRST] = 0.1505f;
+    pirr_item_t br[2] = { pirr_item_make(PIRR_ITEM_BRANCH),
+                          pirr_item_make(PIRR_ITEM_BRANCH) };
+    assert(pirr_entity_add(pa, br, 2) == 2);
+    const uint64_t ta = a.turn, tb = b.turn;
+    pirr_sim_step(&a, PIRR_ACTION_SLEEP);
+    pirr_sim_step(&b, PIRR_ACTION_SLEEP);
+    const uint64_t da = a.turn - ta, db = b.turn - tb;
+    assert(da > 0 && da < PIRR_COST_SLEEP_S);   /* cut at thirst P3 */
+    assert(da == db);
+    assert(pa->n_inv == 0);     /* the bed was laid */
+    assert(ea->needs.v[PIRR_NEED_WARMTH] < 1.0f);   /* the cold bit */
+    for (int k = 0; k < PIRR_NEED_COUNT; k++)
+        assert(ea->needs.v[k] == eb->needs.v[k]);
 }
 
 /* Wound roll: deterministic, bounded by 3, reopens the wound on a hit,
@@ -269,8 +314,8 @@ test_wound_on_risky_move(void) {
         p->needs.v[PIRR_NEED_FATIGUE] = 0.05f;   /* force P3 */
         int wounded = 0;
         for (int i = 0; i < 1000 && !wounded; i++) {
-            pirr_sim_apply(&s, MOVE(1, 0));
-            pirr_sim_apply(&s, MOVE(-1, 0));
+            pirr_sim_step(&s, MOVE(1, 0));
+            pirr_sim_step(&s, MOVE(-1, 0));
             wounded = p->wound.severity > 0;
         }
         assert(wounded);
@@ -291,7 +336,7 @@ test_needs_bounds_many_seeds(void) {
         pirr_sim_t s;
         pirr_sim_init(&s, seed, &wbuf);
         for (int i = 0; i < 256; i++) {
-            pirr_sim_apply(&s, acts[i % 6]);
+            pirr_sim_step(&s, acts[i % 6]);
             const pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
             assert(p->wound.severity <= 3 &&
                    p->wound.state < PIRR_WOUND_COUNT);
@@ -308,6 +353,7 @@ main(void) {
     test_entity_init_full();
     test_needs_drain_and_tiers();
     test_second_entity_drains();
+    test_bed_is_private();
     test_wound_roll();
     test_wound_update();
     test_death_cause_name();

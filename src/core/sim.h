@@ -2,8 +2,9 @@
 #define PIRR_SIM_H
 
 /* Simulation state: seed + world + entities + action clock.
- * Deterministic: final state = f(seed, action log). pirr_sim_apply is the
- * only mutator. No wall-clock time, no unseeded randomness. */
+ * Deterministic: final state = f(seed, action log). pirr_sim_step is
+ * the only mutator during play; pirr_sim_load restores a state produced
+ * the same way. No wall-clock time, no unseeded randomness. */
 
 #include <stdint.h>
 
@@ -16,7 +17,7 @@
 #define PIRR_MAX_ENTITIES 64
 #define PIRR_PLAYER_ID    0   /* the player is entity 0, no special casing */
 
-/* Action clock in seconds: each applied action advances it by its cost
+/* Action clock in seconds: each step advances it by its action cost
  * (pirr_action_cost), so the sum of the action costs equals
  * turn - PIRR_CLOCK_START_S -- except `sleep`, cut short at a P3 need, whose
  * effective advance can be smaller. */
@@ -28,7 +29,7 @@
  * explicitly, so these two never affect the state hash, the save format
  * or the action log. */
 typedef enum {
-    PIRR_RES_NONE = 0,   /* PIRR_ACT_NONE, or applied while dead */
+    PIRR_RES_NONE = 0,   /* PIRR_ACT_NONE, or stepped while dead */
     PIRR_RES_MOVED,
     PIRR_RES_MOVE_BLOCKED,
     PIRR_RES_WAIT,
@@ -52,9 +53,9 @@ typedef struct {
     uint64_t  turn;   /* action clock in seconds */
     pirr_world_t       world;
     pirr_entity_t      ents_buf[PIRR_MAX_ENTITIES];
-    pirr_entity_list_t ents;
-    uint8_t   last_result;  /* pirr_result_t of the last pirr_sim_apply */
-    uint32_t  result_seq;   /* bumped on each apply; lets the UI post once */
+    pirr_entity_list_t ents;   /* points into ents_buf (pirr_sim_init) */
+    uint8_t   last_result;  /* pirr_result_t of the last pirr_sim_step */
+    uint32_t  result_seq;   /* bumped on each step; lets the UI post once */
 } pirr_sim_t;
 
 /* Init: infinite chunked world from seed, player spawned via
@@ -62,34 +63,22 @@ typedef struct {
  * spawn chunk. buf is caller-provided and borrowed (see pirr_world_init). */
 void pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf);
 
-/* Apply one action: every action advances the clock by pirr_action_cost
- * (even a blocked one: drink without water, clean without a wound), except
- * SLEEP, cut short when a need reaches tier P3. A MOVE into water or
- * outside the loaded window is blocked (pirr_tile_enterable). PLACE poses
- * a marker trace on the player's tile; DRINK restores thirst if a
- * neighbour tile is water; TAKE picks up everything pickable on the
- * player's tile (and marks it harvested); CUT fells a forest tile to grass
- * and yields branches (and can wound when no stone is carried); EAT eats
- * inventory item a.arg if edible; CLEAN cleans a fresh wound if a
- * neighbour tile is water; REST/SLEEP only rest (a SLEEP lays branches
- * from the pack as an insulating bed). Every entity's needs then age by
- * the effective duration (pirr_needs_update, with the carried mass as
- * load) and its wound progresses (pirr_wound_update); a risky successful
- * MOVE can wound the player (pirr_move_risky, pirr_wound_roll). An entity
- * dies (dead flag + dead_cause) when a reservoir reaches 0 (cold, thirst,
- * hunger, exhaustion) or an infected wound at the severity cap
- * worsens. Once the
- * player is dead the clock still advances but nothing else happens.
- * PIRR_ACT_NONE is a no-op. Every applied action records its outcome in
- * last_result and bumps result_seq (transient UI feedback, see above).
- * Returns 1 if the player moved, else 0. */
-int pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a);
+/* Step the sim by one action -- the transition of the state model:
+ * state_n = step(state_n-1, action_n). The clock advances by
+ * pirr_action_cost (a blocked action costs its time too), except
+ * SLEEP, cut short when a need of the sleeper reaches tier P3. Every
+ * entity then ages by the effective duration; an entity dies when a
+ * reservoir empties or an infected wound at the severity cap worsens.
+ * Past the player's death only the clock advances. PIRR_ACT_NONE is a
+ * no-op. The effect of each action is documented in
+ * doc/architecture.md. Returns 1 if the player moved, else 0. */
+int pirr_sim_step(pirr_sim_t *sim, pirr_action_t a);
 
-/* Contextual action query (read-only): the action the contextual key would
+/* Contextual action query: the action the contextual key would
  * produce for entity ent_id standing here -- DRINK if a neighbour tile is
  * water, else CUT on a forest tile, else TAKE if the tile yields pickables,
  * else NONE. Same precedence as the interactive key. */
-pirr_action_t pirr_context_action(pirr_sim_t *sim, int ent_id);
+pirr_action_t pirr_context_action(const pirr_sim_t *sim, int ent_id);
 
 /* Deterministic state hash: folds seed, clock, entities (position, needs,
  * wound, dead flag and cause, inventory), tiles and values. */
@@ -105,7 +94,7 @@ uint64_t pirr_sim_hash(const pirr_sim_t *sim);
 rlk_err_t pirr_sim_save(const pirr_sim_t *sim, FILE *f);
 rlk_err_t pirr_sim_load(pirr_sim_t *sim, FILE *f);
 
-/* Debug invariants over the sim state, checked per applied action by the
+/* Debug invariants over the sim state, checked per step by the
  * binaries and the fuzz harness: every entity stands on a tile inside the
  * loaded window, and every need stays in [0,1] (needs may rise: drink/eat
  * restore thirst/hunger). */
@@ -123,8 +112,8 @@ typedef struct {
 
 /* Fold one applied action into the invariant flags of out: flags are
  * cleared on violation, init them all to 1 before the first step. a must
- * already be applied to sim; prev is the clock before the apply; prev_needs
- * holds every entity's needs before the apply (flat PIRR_MAX_ENTITIES *
+ * already be applied to sim; prev is the clock before the step; prev_needs
+ * holds every entity's needs before the step (flat PIRR_MAX_ENTITIES *
  * PIRR_NEED_COUNT array); *cost_sum accumulates the effective advances, so
  * the clock invariant is turn == start + *cost_sum. */
 void pirr_sim_check_step(const pirr_sim_t *sim, const pirr_action_t *a,

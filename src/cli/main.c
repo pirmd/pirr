@@ -602,7 +602,7 @@ main(int argc, char **argv) {
         for (int e = 0; e < sim.ents.n; e++)
             memcpy(prev_needs[e], sim.ents.ents[e].needs.v,
                    sizeof prev_needs[e]);
-        pirr_sim_apply(&sim, log.actions[i]);
+        pirr_sim_step(&sim, log.actions[i]);
         pirr_sim_check_step(&sim, &log.actions[i], prev, &prev_needs[0][0],
                             &cost_sum, &step);
         if ((i + 1) % CHECKPOINT_EVERY == 0) {

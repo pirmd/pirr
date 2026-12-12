@@ -44,9 +44,9 @@ fresh from a hit, cleaned at water, infected once the dirt festers.
   heals on its own
 - cleaned, resting: heals 50%/h, -1 severity, gone at 0
 - hits: a risky move (fatigue P2 on wet or steep ground, steep =
-  PIRR_ROUGH_SLOPE_M of altitude step) rolls WOUND_MOVE_PM (30), a
-  cut without a stone in the pack rolls WOUND_CUT_PM (20). A hit
-  reopens a non-infected wound
+  summed E/S altitude steps past ROUGH_SLOPE_M, 30 m) rolls
+  WOUND_MOVE_PM (30), a cut without a stone in the pack rolls
+  WOUND_CUT_PM (20). A hit reopens a non-infected wound
 
 ## Pack and forage
 

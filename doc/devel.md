@@ -45,8 +45,12 @@ only; this list says where.
   magic (action lines unchanged throughout).
 - Save (binary, little-endian via rlk serialize.h, portable): "PSIM" v8
   sim section, then the rlk world section and a "PSUM" v4 chunk summary
-  section. Contract in src/core/sim.h and src/core/world.h, used by
-  pirr-cli --save/--load.
+  section. Contract in src/core/sim.h and src/core/world.h, field
+  layout at the writers (src/core/sim.c, src/core/world.c), used by
+  pirr-cli --save/--load. Format history: v2 the clock in seconds, v3
+  entity needs and wounds, v4 the inventory, v5 the dead flag, v6 the
+  wound state machine and the death cause, v7 little-endian fields,
+  v8 the state + severity wound pair.
 - Shots: P6 PPM images (standard format), written by pirr --shots-dir.
 - Reports: JSON on stdout (standard format), written by pirr-cli
   --report-json (single run, "pirr-report v5") and by fuzz_pirr
@@ -61,7 +65,7 @@ Golden replays. Each test/golden/*.log is one self-contained case: a
 "# seed N" and a "# hash H" header (comment lines, ignored by the parser)
 carry the seed and the expected final state hash. make test replays each
 log and byte-compares the hash. A changed hash means a mechanics change,
-and it is never silent. When the change is intended (sim_apply, action
+and it is never silent. When the change is intended (sim_step, action
 format, worldgen), bump the action log magic and re-record the "# hash"
 lines in the same commit:
   for j in test/golden/*.log; do

@@ -89,7 +89,7 @@ test_take_action(void) {
                                        y, PIRR_INV_CAP);
     assert(expect >= 1);
     const uint64_t h0 = pirr_sim_hash(&s);
-    assert(pirr_sim_apply(&s, PIRR_ACTION_TAKE) == 0);   /* not a move */
+    assert(pirr_sim_step(&s, PIRR_ACTION_TAKE) == 0);   /* not a move */
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_TAKE_S);
     assert(p->n_inv == expect);
     assert(pirr_entity_mass(p) > 0.0f);
@@ -97,7 +97,7 @@ test_take_action(void) {
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
     assert(t && (t->flags & PIRR_TILE_FLAG_HARVESTED));
     /* harvested: a second take adds nothing but still costs its time */
-    assert(pirr_sim_apply(&s, PIRR_ACTION_TAKE) == 0);
+    assert(pirr_sim_step(&s, PIRR_ACTION_TAKE) == 0);
     assert(p->n_inv == expect);
     assert(s.turn == PIRR_CLOCK_START_S + 2 * PIRR_COST_TAKE_S);
 }
@@ -115,7 +115,7 @@ test_cut_action(void) {
     const int expect = pirr_tile_fell(&s.world, p->base.x, p->base.y,
                                       y, PIRR_INV_CAP);
     assert(expect >= 1);
-    assert(pirr_sim_apply(&s, PIRR_ACTION_CUT) == 0);
+    assert(pirr_sim_step(&s, PIRR_ACTION_CUT) == 0);
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_CUT_S);
     assert(p->n_inv == expect);
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
@@ -124,7 +124,7 @@ test_cut_action(void) {
     rlk_world_tile(&s.world.rw, p->base.x, p->base.y, &single);
     assert(single.kind == PIRR_TILE_GRASS);
     /* already grass: cut does nothing but costs */
-    assert(pirr_sim_apply(&s, PIRR_ACTION_CUT) == 0);
+    assert(pirr_sim_step(&s, PIRR_ACTION_CUT) == 0);
     assert(p->n_inv == expect);
     assert(s.turn == PIRR_CLOCK_START_S + 2 * PIRR_COST_CUT_S);
 }
@@ -145,7 +145,7 @@ test_drink_action(void) {
     pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
     assert(p);
     p->needs.v[PIRR_NEED_THIRST] = 0.5f;
-    assert(pirr_sim_apply(&s, PIRR_ACTION_DRINK) == 0);
+    assert(pirr_sim_step(&s, PIRR_ACTION_DRINK) == 0);
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_DRINK_S);
     /* no water: only the 60 s drain, no restore */
     assert(p->needs.v[PIRR_NEED_THIRST] < 0.5f);
@@ -158,7 +158,7 @@ test_drink_action(void) {
     assert(pirr_world_set(&s.world, p->base.x + 1, p->base.y, w) == RLK_OK);
     assert(pirr_world_water_adjacent(&s.world, p->base.x, p->base.y) == 1);
     p->needs.v[PIRR_NEED_THIRST] = 0.5f;
-    assert(pirr_sim_apply(&s, PIRR_ACTION_DRINK) == 0);
+    assert(pirr_sim_step(&s, PIRR_ACTION_DRINK) == 0);
     assert(p->needs.v[PIRR_NEED_THIRST] > 0.9f);   /* restored, clamped at 1 */
 }
 
@@ -178,18 +178,18 @@ test_eat_action(void) {
            p->inv[1].kind == PIRR_ITEM_BERRY);
     p->needs.v[PIRR_NEED_HUNGER] = 0.3f;
     /* eat the inedible stone: no restore (only the 300 s drain), costs */
-    assert(pirr_sim_apply(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
+    assert(pirr_sim_step(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
                                                .arg = 0 }) == 0);
     assert(s.turn == PIRR_CLOCK_START_S + PIRR_COST_EAT_S);
     assert(p->needs.v[PIRR_NEED_HUNGER] < 0.3f &&
            p->needs.v[PIRR_NEED_HUNGER] > 0.29f && p->n_inv == 2);
     /* eat the berries at index 1: hunger restored by the nutrition */
-    assert(pirr_sim_apply(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
+    assert(pirr_sim_step(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
                                                .arg = 1 }) == 0);
     assert(p->needs.v[PIRR_NEED_HUNGER] > 0.4f);
     assert(p->n_inv == 1 && p->inv[0].kind == PIRR_ITEM_STONE);
     /* out of range: no-op */
-    assert(pirr_sim_apply(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
+    assert(pirr_sim_step(&s, (pirr_action_t){ .kind = PIRR_ACT_EAT,
                                                .arg = 9 }) == 0);
     assert(p->n_inv == 1);
     assert(s.turn == PIRR_CLOCK_START_S + 3 * PIRR_COST_EAT_S);
@@ -216,7 +216,7 @@ test_pack_limit(void) {
                                   y, PIRR_INV_CAP);
     assert(n >= 1);
     const int before = p->n_inv;
-    pirr_sim_apply(&s, PIRR_ACTION_TAKE);
+    pirr_sim_step(&s, PIRR_ACTION_TAKE);
     assert(p->n_inv == before);   /* nothing fit: not harvested either */
     const rlk_tile_t *t = pirr_world_tile(&s.world, p->base.x, p->base.y);
     assert(t && !(t->flags & PIRR_TILE_FLAG_HARVESTED));
@@ -231,10 +231,10 @@ test_save_load_inventory(void) {
     pirr_entity_t *p = pirr_entity_get(&a.ents, PIRR_PLAYER_ID);
     assert(p);
     force_tile_kind(&a, PIRR_TILE_ROCK);
-    pirr_sim_apply(&a, PIRR_ACTION_TAKE);
+    pirr_sim_step(&a, PIRR_ACTION_TAKE);
     assert(p->n_inv >= 1);
-    pirr_sim_apply(&a, PIRR_ACTION_DRINK);
-    pirr_sim_apply(&a, PIRR_ACTION_CUT);
+    pirr_sim_step(&a, PIRR_ACTION_DRINK);
+    pirr_sim_step(&a, PIRR_ACTION_CUT);
     const uint64_t h = pirr_sim_hash(&a);
 
     FILE *f = tmpfile();

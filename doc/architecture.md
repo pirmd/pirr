@@ -19,7 +19,7 @@ Four modules, with a single direction of dependencies:
 - src/cli is a CLI over core and replay: action log replay, report,
   save/load, verify. It builds the pirr-cli binary.
 
-The strict flow is input -> actions -> sim_apply -> state -> rendering.
+The strict flow is input -> actions -> sim_step -> state -> rendering.
 Never the reverse. Build commands and the oracle workflow are in
 doc/devel.md.
 
@@ -106,8 +106,9 @@ harvested (another flag diff). `drink` restores thirst next to water,
 next to water.
 
 These are action log lines with their own time cost (action_log.h, log
-v9). A blocked action still costs its time, so the sum of the action
-costs always equals the clock advance.
+v9). A blocked action still costs its time, and the clock advance is
+the sum of the action costs -- except a sleep, cut short when a need
+reaches P3 ("Rest, sleep and cold").
 
 ## Rest, sleep and cold
 

@@ -83,7 +83,7 @@ main(void) {
     static pirr_sim_t sim;
     pirr_sim_init(&sim, 7, &wbuf);
     for (long i = 0; i < (long)log.n; i++)
-        pirr_sim_apply(&sim, buf[i]);
+        pirr_sim_step(&sim, buf[i]);
     check_log(&log, 7, pirr_sim_hash(&sim));
 
     /* dump/map at step K: byte-stable output, hash line matches, and the

@@ -368,7 +368,7 @@ main(int argc, char **argv) {
                     if (view.zoom > PIRR_ZOOM_MIN)
                         view.zoom--;   /* - zoom out, no sim action */
                 }
-                pirr_sim_apply(&sim, a);
+                pirr_sim_step(&sim, a);
                 if (a.kind == PIRR_ACT_MOVE && a.dx != 0)
                     view.facing = a.dx > 0 ? 1 : -1;   /* app-side facing */
             }

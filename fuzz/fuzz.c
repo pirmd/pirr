@@ -6,7 +6,7 @@
  * batch lives in credibility.c), and three single-case stdin modes for
  * AFL/zzuf: stdin replays a v9 action log (parser on the path), stdin-raw
  * feeds raw u32 words straight to the sim (no parser, so mutation cycles
- * explore sim_apply, not the parser), and save-stdin loads a raw pirr
+ * explore sim_step, not the parser), and save-stdin loads a raw pirr
  * save
  * (crash = signal, parse/load error = exit 3, invariant violation =
  * exit 4 so AFL records it with AFL_CRASH_EXITCODE=4; the raw input is
@@ -107,7 +107,7 @@ pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
         for (int e = 0; e < sim->ents.n; e++)
             memcpy(prev_needs[e], sim->ents.ents[e].needs.v,
                    sizeof prev_needs[e]);
-        pirr_sim_apply(sim, acts[i]);
+        pirr_sim_step(sim, acts[i]);
         pirr_sim_check_step(sim, &acts[i], prev, &prev_needs[0][0], &cost_sum,
                             &step);
     }

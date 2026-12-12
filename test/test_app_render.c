@@ -81,14 +81,14 @@ test_render_marker(void) {
         pirr_entity_t *p = pirr_entity_get(&s.ents, PIRR_PLAYER_ID);
         assert(p);
         int ox = p->base.x, oy = p->base.y;
-        assert(pirr_sim_apply(&s, PIRR_ACTION_PLACE) == 0);
+        assert(pirr_sim_step(&s, PIRR_ACTION_PLACE) == 0);
         const rlk_tile_t *t = pirr_world_tile(&s.world, ox, oy);
         assert(t && (t->flags & PIRR_TILE_FLAG_MARKED));
 
         int moved = 0;
         for (int d = 0; d < 4 && !moved; d++) {
             int x0 = p->base.x, y0 = p->base.y;
-            pirr_sim_apply(&s, dirs[d]);
+            pirr_sim_step(&s, dirs[d]);
             moved = (p->base.x != x0 || p->base.y != y0);
         }
         if (!moved)
@@ -231,7 +231,7 @@ test_render_action_message(void) {
     assert(p);
     const int water = pirr_world_water_adjacent(&s.world, p->base.x, p->base.y);
 
-    pirr_sim_apply(&s, PIRR_ACTION_DRINK);
+    pirr_sim_step(&s, PIRR_ACTION_DRINK);
     assert(s.last_result == (water ? PIRR_RES_DRUNK : PIRR_RES_DRINK_BLOCKED));
     draw_frame(&r, &s);
     assert(strcmp(r.msg, water ? "You drink." : "No water nearby.") == 0);
@@ -242,7 +242,7 @@ test_render_action_message(void) {
     assert(r.msg[0] == '\0');
 
     /* wait has no message of its own */
-    pirr_sim_apply(&s, PIRR_ACTION_WAIT);
+    pirr_sim_step(&s, PIRR_ACTION_WAIT);
     assert(s.last_result == PIRR_RES_WAIT);
     draw_frame(&r, &s);
     assert(r.msg[0] == '\0');
@@ -346,7 +346,7 @@ test_render_message_repeat(void) {
     while ((r.frame % 120u) != 119u)
         draw_frame(&r, &s);
     const int water = pirr_world_water_adjacent(&s.world, p->base.x, p->base.y);
-    pirr_sim_apply(&s, PIRR_ACTION_DRINK);
+    pirr_sim_step(&s, PIRR_ACTION_DRINK);
     draw_frame(&r, &s);                     /* frame % 120 == 0 */
     assert(strcmp(r.msg, water ? "You drink." : "No water nearby.") == 0);
 }
@@ -421,7 +421,7 @@ test_render_zoom(void) {
     pirr_render_init(&r, &s);
     assert(r.zoom == 2);   /* default zoom = middle of the 1..4 range */
 
-    pirr_sim_apply(&s, PIRR_ACTION_DRINK);   /* posts a message */
+    pirr_sim_step(&s, PIRR_ACTION_DRINK);   /* posts a message */
     assert(r.msg[0] == '\0');                /* not posted until drawn */
 
     for (int z = 1; z <= 4; z++) {

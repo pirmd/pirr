@@ -6,7 +6,15 @@
 
 #include "sim.h"
 
-#define DRINK_RESTORE 0.5f   /* thirst restored by one drink */
+/* Action-side tuning knobs; drain rates live in entity.c, the game
+ * effect in doc/entity.md. */
+#define DRINK_RESTORE   0.5f   /* thirst restored by one drink */
+#define BED_BRANCHES    2      /* branches laid as a sleep bed */
+#define BED_COVER_BONUS 0.30f  /* bed insulation on the sleep */
+#define WOUND_MOVE_PM   30u    /* risky-move wound roll, per mille */
+#define WOUND_CUT_PM    20u    /* toolless-cut wound roll, per mille */
+#define ROUGH_SLOPE_M   30.0f  /* steep ground: summed E/S altitude steps */
+#define SLEEP_STEP_S    60u    /* probe step of the sleep cut, s */
 
 void
 pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
@@ -15,16 +23,14 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
     *sim = (pirr_sim_t){0};
     sim->seed = seed;
     sim->turn = PIRR_CLOCK_START_S;
-    /* window not loaded by init: the spawn scan below probes fields
-     * only, then the single sync loads the window on the spawn chunk
-     * (one fill, not two) */
     pirr_world_init(&sim->world, seed, buf);
 
     sim->ents.ents = sim->ents_buf;
     sim->ents.cap  = PIRR_MAX_ENTITIES;
     sim->ents.n    = 0;
-    /* Spawn on the coarse layer (flat land near water); fallback to the
-     * world origin if the scan finds nothing. */
+    /* Spawn on the coarse layer (flat land near water, the origin as
+     * fallback), then load the window on the spawn tile; the visit
+     * clock stays empty until the first apply. */
     int sx = 0, sy = 0;
     (void)pirr_world_spawn(&sim->world, &sx, &sy);
     pirr_world_sync(&sim->world, sx, sy, 0);
@@ -32,10 +38,8 @@ pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf) {
     assert(id == PIRR_PLAYER_ID);
 }
 
-/* Ground roughness at (x, y): max altitude step to the E/S neighbors
- * above PIRR_ROUGH_SLOPE_M m per tile counts as steep. */
-#define PIRR_ROUGH_SLOPE_M 30.0f
-
+/* Steep ground at (x, y) for the risky-move roll (pirr_move_risky):
+ * the summed altitude steps to the E and S neighbours, in m. */
 static int
 ground_rough(const pirr_world_t *w, int x, int y) {
     const pirr_tile_vals_t *v = pirr_world_vals(w, x, y);
@@ -52,22 +56,7 @@ ground_rough(const pirr_world_t *w, int x, int y) {
         float d = v->altitude - s->altitude;
         g += d < 0.0f ? -d : d;
     }
-    return g >= PIRR_ROUGH_SLOPE_M;
-}
-
-/* Move entity id by (dx, dy). All-or-nothing: 1 if moved, 0 if the target
- * tile is outside the tilemap (blocked, position kept). */
-static int
-entity_move(const rlk_tilemap_t *tm, pirr_entity_list_t *l, int id,
-            int dx, int dy) {
-    assert(tm && l);
-    pirr_entity_t *e = pirr_entity_get(l, id);
-    assert(e);
-    if (!rlk_tilemap_get(tm, e->base.x + dx, e->base.y + dy))
-        return 0;
-    e->base.x += dx;
-    e->base.y += dy;
-    return 1;
+    return g >= ROUGH_SLOPE_M;
 }
 
 /* Write a modified copy of the tile under the player through the diff
@@ -78,19 +67,6 @@ set_player_tile(pirr_sim_t *sim, const pirr_entity_t *p, rlk_tile_t t) {
     const rlk_err_t se = pirr_world_set(&sim->world, p->base.x, p->base.y, t);
     assert(se == RLK_OK);
 }
-
-/* Branch bed: branches laid under a `sleep` give insulation -- a condition
- * on the action, not a recipe. */
-#define BED_BRANCHES    2
-#define BED_COVER_BONUS 0.30f
-
-/* Wound acquisition rolls (per-mille): a risky move under fatigue, or
- * felling hard wood with no stone (tool) in the pack. */
-#define WOUND_MOVE_PM 30u
-#define WOUND_CUT_PM  20u
-
-/* Probe granularity (s) for the sleep cut at a P3 need. */
-#define SLEEP_STEP_S 60u
 
 static int
 any_need_p3(const pirr_needs_t *n) {
@@ -147,9 +123,11 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
     if (a.kind == PIRR_ACT_MOVE) {
         const rlk_tile_t *t =
             pirr_world_tile(&sim->world, p->base.x + a.dx, p->base.y + a.dy);
-        if (t && pirr_tile_enterable(t->kind))
-            *did_move = entity_move(&sim->world.tm, &sim->ents, PIRR_PLAYER_ID,
-                                    a.dx, a.dy);
+        if (t && pirr_tile_enterable(t->kind)) {
+            p->base.x += a.dx;
+            p->base.y += a.dy;
+            *did_move = 1;
+        }
         sim->last_result = *did_move ? PIRR_RES_MOVED : PIRR_RES_MOVE_BLOCKED;
     } else if (a.kind == PIRR_ACT_WAIT) {
         sim->last_result = PIRR_RES_WAIT;
@@ -236,22 +214,21 @@ apply_action(pirr_sim_t *sim, pirr_action_t a, pirr_entity_t *p,
     }
 }
 
-/* Every entity ages by dt_eff: needs drain, wounds progress (fresh ->
- * infected -> worse), and an entity dies when a reservoir hits 0 (cold,
- * thirst, hunger, exhaustion) or an infected wound at the severity cap
- * worsens.
- * The player's activity is the action itself, and the pack weighs on the
- * mover. */
+/* Age every entity by dt_eff; the ctx is built per entity: its own tile
+ * and load, player-only activity, rest and bed. */
 static void
-age_entities(pirr_sim_t *sim, uint64_t dt_eff, const pirr_needs_ctx_t *ctx,
-             int resting, int did_move) {
+age_entities(pirr_sim_t *sim, uint64_t dt_eff, int resting, int did_move,
+             int have_bed) {
     for (int i = 0; i < sim->ents.n; i++) {
         pirr_entity_t *e = &sim->ents.ents[i];
-        pirr_needs_ctx_t ec = *ctx;
-        ec.tile = pirr_world_vals(&sim->world, e->base.x, e->base.y);
-        ec.active = i == PIRR_PLAYER_ID && did_move;
-        ec.resting = i == PIRR_PLAYER_ID && resting;
-        ec.load01 = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG;
+        const int is_player = i == PIRR_PLAYER_ID;
+        pirr_needs_ctx_t ec = {
+            .tile = pirr_world_vals(&sim->world, e->base.x, e->base.y),
+            .active = is_player && did_move,
+            .resting = is_player && resting,
+            .load01 = pirr_entity_mass(e) / PIRR_CARRY_LIMIT_KG,
+            .cover_bonus = is_player && have_bed ? BED_COVER_BONUS : 0.0f,
+        };
         pirr_needs_update(&e->needs, &e->wound, dt_eff, &ec);
         if (!e->dead) {
             uint8_t cause = pirr_wound_update(&e->wound, sim->seed,
@@ -276,7 +253,7 @@ age_entities(pirr_sim_t *sim, uint64_t dt_eff, const pirr_needs_ctx_t *ctx,
 }
 
 int
-pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
+pirr_sim_step(pirr_sim_t *sim, pirr_action_t a) {
     assert(sim);
 
     if (a.kind == PIRR_ACT_NONE)
@@ -292,24 +269,25 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
         return 0;
     }
 
-    /* Rest/sleep context; a sleep lays BED_BRANCHES pack branches as a bed
-     * for BED_COVER_BONUS insulation (only if the sleep actually happens). */
+    /* A sleep lays BED_BRANCHES pack branches as a bed (only when the
+     * sleep actually happens) and is cut short when a need reaches P3;
+     * every other action is atomic and always costs its full time. */
     const int resting = a.kind == PIRR_ACT_REST || a.kind == PIRR_ACT_SLEEP;
     const int have_bed = a.kind == PIRR_ACT_SLEEP &&
                          count_kind(p, PIRR_ITEM_BRANCH) >= BED_BRANCHES;
-    pirr_needs_ctx_t ctx = {
-        .tile = pirr_world_vals(&sim->world, p->base.x, p->base.y),
-        .active = 0,
-        .resting = resting,
-        .load01 = pirr_entity_mass(p) / PIRR_CARRY_LIMIT_KG,
-        .cover_bonus = have_bed ? BED_COVER_BONUS : 0.0f,
-    };
-
-    /* A sleep is cut short when a need reaches P3; every other action is
-     * atomic and always costs its full time. */
     uint64_t dt_eff = dt;
-    if (a.kind == PIRR_ACT_SLEEP)
-        dt_eff = sleep_effective_dt(p, &ctx, dt);
+    if (a.kind == PIRR_ACT_SLEEP) {
+        /* the sleeper's own probe context: the bed counts, it is laid
+         * right below when the sleep happens */
+        const pirr_needs_ctx_t probe = {
+            .tile = pirr_world_vals(&sim->world, p->base.x, p->base.y),
+            .active = 0,
+            .resting = 1,
+            .load01 = pirr_entity_mass(p) / PIRR_CARRY_LIMIT_KG,
+            .cover_bonus = have_bed ? BED_COVER_BONUS : 0.0f,
+        };
+        dt_eff = sleep_effective_dt(p, &probe, dt);
+    }
     if (a.kind == PIRR_ACT_SLEEP && dt_eff > 0 && have_bed)
         take_kind(p, PIRR_ITEM_BRANCH, BED_BRANCHES);
     sim->turn += dt_eff;
@@ -328,7 +306,7 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
     }
     /* Every entity ages by the effective duration. */
     if (dt_eff > 0)
-        age_entities(sim, dt_eff, &ctx, resting, did_move);
+        age_entities(sim, dt_eff, resting, did_move, have_bed);
 
     /* Sync the window on the player and stamp the visit time on the clock
      * (cheap no-op when the window does not move). */
@@ -337,7 +315,7 @@ pirr_sim_apply(pirr_sim_t *sim, pirr_action_t a) {
 }
 
 pirr_action_t
-pirr_context_action(pirr_sim_t *sim, int ent_id) {
+pirr_context_action(const pirr_sim_t *sim, int ent_id) {
     assert(sim);
     if (ent_id < 0 || ent_id >= sim->ents.n)
         return PIRR_ACTION_NONE;
@@ -355,14 +333,69 @@ pirr_context_action(pirr_sim_t *sim, int ent_id) {
     return PIRR_ACTION_NONE;
 }
 
+static uint64_t
+fold_f32(uint64_t h, float f) {
+    uint32_t bits;
+    memcpy(&bits, &f, sizeof(bits));
+    return rlk_hash_sub(h, bits);
+}
+
+uint64_t
+pirr_sim_hash(const pirr_sim_t *sim) {
+    assert(sim);
+
+    uint64_t h = rlk_hash_sub(sim->seed, 0x51ULL);
+    h = rlk_hash_sub(h, sim->turn);
+    h = rlk_hash_sub(h, (uint64_t)sim->ents.n);
+    for (int i = 0; i < sim->ents.n; i++) {
+        const pirr_entity_t *e = &sim->ents.ents[i];
+        h = rlk_hash_sub(h, (uint64_t)(uint32_t)e->base.x);
+        h = rlk_hash_sub(h, (uint64_t)(uint32_t)e->base.y);
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            h = fold_f32(h, e->needs.v[k]);
+        h = rlk_hash_sub(h, e->wound.state);
+        h = rlk_hash_sub(h, e->wound.severity);
+        h = rlk_hash_sub(h, e->dead);
+        h = rlk_hash_sub(h, e->dead_cause);
+        h = rlk_hash_sub(h, e->n_inv);
+        for (int k = 0; k < e->n_inv; k++) {
+            h = rlk_hash_sub(h, e->inv[k].kind);
+            h = fold_f32(h, e->inv[k].mass_kg);
+            h = fold_f32(h, e->inv[k].nutrition);
+        }
+    }
+
+    /* The loaded window is a pure function of the player position, so
+     * folding its origin, tiles and values keeps the hash a pure function
+     * of (seed, action log). */
+    const rlk_tilemap_t *tm = &sim->world.tm;
+    h = rlk_hash_sub(h, (uint64_t)(uint32_t)tm->origin_x);
+    h = rlk_hash_sub(h, (uint64_t)(uint32_t)tm->origin_y);
+    const int n = tm->w * tm->h;
+    const rlk_tile_t *t = tm->tiles;
+    for (int i = 0; i < n; i++) {
+        h = rlk_hash_sub(h, t[i].kind);
+        h = rlk_hash_sub(h, t[i].flags);
+        h = rlk_hash_sub(h, t[i].biome);
+        h = rlk_hash_sub(h, t[i].variant);
+        h = rlk_hash_sub(h, t[i].depth);
+    }
+
+    const pirr_tile_vals_t *v = sim->world.vals;
+    for (int i = 0; i < n; i++) {
+        h = fold_f32(h, v[i].altitude);
+        h = fold_f32(h, v[i].humidity);
+        h = fold_f32(h, v[i].temperature);
+        h = fold_f32(h, v[i].fertility);
+        h = fold_f32(h, v[i].cover);
+    }
+    return h;
+}
+
 /* Sim save section, written before the world sections: magic, version,
  * seed, clock, entity count, then per entity (x, y, needs, wound, dead,
- * dead_cause, inventory). Little-endian via rlk serialize.h,
- * portable across machines. v2: the clock is in seconds (v1 stored action
- * counts). v3: entities carry needs and wounds. v4: entities carry an
- * inventory. v5: entities carry a dead flag. v6: the wound is a
- * severity/dirty/infected state and the death cause is stored. v7:
- * little-endian fields. v8: the wound is a state + severity pair. */
+ * dead_cause, inventory). Contract in sim.h, format history in
+ * doc/devel.md. */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
 #define SIM_SAVE_VERSION 8u
 
@@ -457,65 +490,6 @@ pirr_sim_load(pirr_sim_t *sim, FILE *f) {
     assert(p);
     pirr_world_sync(&sim->world, p->base.x, p->base.y, sim->turn);
     return RLK_OK;
-}
-
-static uint64_t
-fold_f32(uint64_t h, float f) {
-    uint32_t bits;
-    memcpy(&bits, &f, sizeof(bits));
-    return rlk_hash_sub(h, bits);
-}
-
-uint64_t
-pirr_sim_hash(const pirr_sim_t *sim) {
-    assert(sim);
-
-    uint64_t h = rlk_hash_sub(sim->seed, 0x51ULL);
-    h = rlk_hash_sub(h, sim->turn);
-    h = rlk_hash_sub(h, (uint64_t)sim->ents.n);
-    for (int i = 0; i < sim->ents.n; i++) {
-        const pirr_entity_t *e = &sim->ents.ents[i];
-        h = rlk_hash_sub(h, (uint64_t)(uint32_t)e->base.x);
-        h = rlk_hash_sub(h, (uint64_t)(uint32_t)e->base.y);
-        for (int k = 0; k < PIRR_NEED_COUNT; k++)
-            h = fold_f32(h, e->needs.v[k]);
-        h = rlk_hash_sub(h, e->wound.state);
-        h = rlk_hash_sub(h, e->wound.severity);
-        h = rlk_hash_sub(h, e->dead);
-        h = rlk_hash_sub(h, e->dead_cause);
-        h = rlk_hash_sub(h, e->n_inv);
-        for (int k = 0; k < e->n_inv; k++) {
-            h = rlk_hash_sub(h, e->inv[k].kind);
-            h = fold_f32(h, e->inv[k].mass_kg);
-            h = fold_f32(h, e->inv[k].nutrition);
-        }
-    }
-
-    /* The loaded window is a pure function of the player position, so
-     * folding its origin, tiles and values keeps the hash a pure function
-     * of (seed, action log). */
-    const rlk_tilemap_t *tm = &sim->world.tm;
-    h = rlk_hash_sub(h, (uint64_t)(uint32_t)tm->origin_x);
-    h = rlk_hash_sub(h, (uint64_t)(uint32_t)tm->origin_y);
-    const int n = tm->w * tm->h;
-    const rlk_tile_t *t = tm->tiles;
-    for (int i = 0; i < n; i++) {
-        h = rlk_hash_sub(h, t[i].kind);
-        h = rlk_hash_sub(h, t[i].flags);
-        h = rlk_hash_sub(h, t[i].biome);
-        h = rlk_hash_sub(h, t[i].variant);
-        h = rlk_hash_sub(h, t[i].depth);
-    }
-
-    const pirr_tile_vals_t *v = sim->world.vals;
-    for (int i = 0; i < n; i++) {
-        h = fold_f32(h, v[i].altitude);
-        h = fold_f32(h, v[i].humidity);
-        h = fold_f32(h, v[i].temperature);
-        h = fold_f32(h, v[i].fertility);
-        h = fold_f32(h, v[i].cover);
-    }
-    return h;
 }
 
 int

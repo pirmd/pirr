@@ -62,7 +62,7 @@ long
 pirr_replay_step(pirr_replay_t *j) {
     assert(j);
     if (j->pos < j->n) {
-        pirr_sim_apply(&j->sim, j->acts[j->pos]);
+        pirr_sim_step(&j->sim, j->acts[j->pos]);
         j->pos++;
         if (j->pos % PIRR_REPLAY_CHECKPOINT == 0)
             (void)snapshot(j);

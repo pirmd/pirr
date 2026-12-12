@@ -23,7 +23,7 @@
 
 typedef enum {
     PIRR_ACT_NONE,   /* zero value: a zero-init pirr_action_t is NONE;
-                        never in action logs, pirr_sim_apply ignores it */
+                        never in action logs, pirr_sim_step ignores it */
     PIRR_ACT_MOVE,
     PIRR_ACT_WAIT,
     PIRR_ACT_PLACE,
