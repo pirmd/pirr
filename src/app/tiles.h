@@ -1,25 +1,21 @@
 #ifndef PIRR_TILES_H
 #define PIRR_TILES_H
 
-/* Tileset built from the palette and the world tile types: flat fill at
- * the kind's palette color, 3 deterministic variants per kind (brightness
- * noise from the world seed), each in PIRR_N_SHADES brightness levels for
- * hillshading, plus the character sprite as the last tile. 16x16 pixels
- * per tile, 4 tiles per atlas row. */
+/* Procedural tileset: one flat tile per world kind in 3 variants and
+ * PIRR_N_SHADES brightness levels (hillshading), sprite last. */
 
 #include "pxl.h"
 
-#include "pirr.h"   /* umbrella: core headers resolve regardless of -I order */
+#include "pirr.h"
 
 #define PIRR_TILE_PX     16
 #define PIRR_TILES_PER_ROW 4
 #define PIRR_N_VARIANTS  3
 #define PIRR_N_SHADES    5
 
-/* Shade levels: brightness factor of level s (0 = darkest ..
- * PIRR_N_SHADES-1 = brightest) and its inverse. tiles.c bakes
- * pirr_shade_factor(s) into the atlas, render.c maps a brightness back
- * with pirr_shade_level(f): one contract, the two sides cannot drift. */
+/* Shade brightness factor and its inverse. tiles.c bakes pirr_shade_factor
+ * into the atlas, render.c maps a brightness back with pirr_shade_level:
+ * one contract, both sides. */
 #define PIRR_SHADE_MIN  0.55f
 #define PIRR_SHADE_SPAN 0.70f   /* brightest factor = MIN + SPAN */
 
@@ -39,8 +35,8 @@ pirr_shade_level(float f) {
     return s;
 }
 
-/* Atlas layout: tile ((kind * PIRR_N_VARIANTS + variant) * PIRR_N_SHADES
- * + shade), sprite last. Shade 0 is the darkest level. */
+/* Atlas layout: (kind * PIRR_N_VARIANTS + variant) * PIRR_N_SHADES
+ * + shade, sprite last. */
 #define PIRR_SPRITE_TILE (PIRR_TILE_COUNT * PIRR_N_VARIANTS * PIRR_N_SHADES)
 #define PIRR_ATLAS_TILES (PIRR_SPRITE_TILE + 1)
 #define PIRR_ATLAS_W     (PIRR_TILES_PER_ROW * PIRR_TILE_PX)

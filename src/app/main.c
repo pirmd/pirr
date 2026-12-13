@@ -1,32 +1,10 @@
-/* pirr - game binary: pxl window, input -> actions -> sim.
- *
- * pirr [-h|--help] [--seed N] [--width W --height H]
- *                                    interactive window
- * pirr --log J --frames K --shots-dir D     offscreen replay: K evenly
- *   spaced P6 PPM frames, no display needed; the log carries its seed.
- *
- * Without --seed the interactive game starts on seed 1, no terminal
- * prompt. The window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
- * --width/--height override it and F11 toggles fullscreen (the render
- * follows the actual canvas size). F2 toggles the dev HUD, ? the help
- * overlay, +/- zoom the view (1..4). On death the
- * death screen offers r (replay the same seed), n (next seed, no prompt)
- * and escape (quit).
- *
- * -h/--help: usage on stdout, exit 0; unknown argument or invalid value:
- * usage on stderr, exit 2. Shots mode: 0 ok, 1 write error, 3 action log
- * error.
- */
-
-#define _POSIX_C_SOURCE 200809L   /* mkdir, sys/stat.h */
+/* pirr - game binary: pxl window, input -> actions -> sim. */
 
 #include <assert.h>
-#include <errno.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/stat.h>
 
 #include "pxl.h"
 
@@ -34,20 +12,13 @@
 #include "replay.h"
 #include "render.h"
 
-/* UX config: CLI defaults and bounds. Window size is in render.h, tile and
- * sprite geometry in tiles.h/sprite.h, colors in palette.h. */
-#define PIRR_WIN_MIN       320
-#define PIRR_WIN_MAX       7680
-#define PIRR_ZOOM_MIN      1
-#define PIRR_ZOOM_MAX      4
 #define PIRR_SEED_DEFAULT  1u
 
 static pirr_world_buffers_t wbuf;
 
 static pxl_t fb[PIRR_WIN_W * PIRR_WIN_H];
 
-/* Movement keys: arrows, numpad diagonals, vim hjkl cardinal + yubn
- * diagonal. First triggered key wins, same order as the old if-chain. */
+/* Movement keys; the first triggered one wins. */
 static const struct { pxl_input_code_t key; int8_t dx, dy; } move_keys[] = {
     { PXL_KEYB_UP, 0, -1 },    { PXL_KEYB_DOWN, 0, 1 },
     { PXL_KEYB_RIGHT, 1, 0 },  { PXL_KEYB_LEFT, -1, 0 },
@@ -59,7 +30,6 @@ static const struct { pxl_input_code_t key; int8_t dx, dy; } move_keys[] = {
     { PXL_KEYB_B, -1, 1 },     { PXL_KEYB_N, 1, 1 },
 };
 
-/* Bind a move action if one of the movement keys was triggered. */
 static int
 move_key(pxl_app_t *app, pirr_action_t *a) {
     for (size_t k = 0; k < sizeof move_keys / sizeof *move_keys; k++)
@@ -72,116 +42,17 @@ move_key(pxl_app_t *app, pirr_action_t *a) {
     return 0;
 }
 
-/* Write one frame offscreen as dir/shot-%04d.ppm. */
-static int
-capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
-    pxl_buf_t pb = { .data = fb, .width = PIRR_WIN_W, .height = PIRR_WIN_H,
-                     .stride = PIRR_WIN_W };
-    pxl_canvas_t cnv;
-    pxl_canvas_init(&cnv, &pb);
-    memset(fb, 0, sizeof(fb));
-    pirr_render_draw(view, sim, &cnv);
-    char path[1024];
-    snprintf(path, sizeof(path), "%s/shot-%04d.ppm", dir, k);
-    FILE *f = fopen(path, "wb");
-    if (!f)
-        return -1;
-    int rc = pxl_buf_write_ppm(&pb, f);
-    fclose(f);
-    return rc;
-}
-
-/* Offscreen replay of an action log: capture `frames` PPM shots evenly
- * spaced over the action sequence, the last being the final state. The
- * log defaults to stdin, like pirr-cli. */
-static int
-shots_main(const char *prog, const char *log_path, long frames,
-           const char *dir) {
-    const char *jname = log_path ? log_path : "<stdin>";
-    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    const pirr_action_log_err_t lr =
-        log_path ? pirr_action_log_load_path(log_path, &log)
-                 : pirr_action_log_load(stdin, &log);
-    if (lr == PIRR_ACTION_LOG_E_OPEN) {
-        fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_HEADER) {
-        fprintf(stderr, "%s: %s: missing \"%s\" header\n", prog, jname,
-                PIRR_ACTION_LOG_MAGIC);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_SEED) {
-        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, jname);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_LINE) {
-        fprintf(stderr, "%s: %s: malformed line: %s", prog, jname,
-                log.err_line);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_CAP) {
-        fprintf(stderr, "%s: action log too large\n", prog);
-        return 3;
-    }
-    const uint64_t seed = log.seed;
-    const long n = (long)log.n;
-
-    if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
-        fprintf(stderr, "%s: cannot create %s: %s\n", prog, dir,
-                strerror(errno));
-        return 1;
-    }
-    if (frames < 1)
-        frames = 1;
-    if (n == 0)
-        frames = 1;          /* empty log: capture the initial state */
-    else if (frames > n)
-        frames = n;
-
-    /* linear shots: the shared replay engine applies the log exactly
-     * like pirr-cli does */
-    static pirr_replay_t rp;
-    pirr_replay_open(&rp, &log, seed);
-    static pirr_render_t view;
-    pirr_render_init(&view, &rp.sim);
-
-    for (long k = 0; k < frames; k++) {
-        const long target = n > 0 ? (k + 1) * n / frames : 0;
-        while (rp.step < target) {
-            pirr_replay_step(&rp);
-            const pirr_action_t *a = &rp.actions[rp.step - 1];
-            if (a->kind == PIRR_ACT_MOVE && a->dx != 0)
-                view.facing = a->dx > 0 ? 1 : -1;
-        }
-        if (capture(&view, &rp.sim, dir, (int)k) != 0) {
-            fprintf(stderr, "%s: cannot write shot %ld in %s\n", prog, k, dir);
-            return 1;
-        }
-    }
-    return 0;
-}
-
 static void
 usage(const char *prog, FILE *out) {
     fprintf(out,
-            "usage: %s [-h|--help] [--seed N] [--width W] [--height H]"
-            " [--log FILE] [--frames K] [--shots-dir DIR]\n"
-            "  interactive: window %dx%d by default, seed %u without --seed,"
-            " F11 fullscreen, F2 dev HUD, ? help\n",
-            prog, PIRR_WIN_W, PIRR_WIN_H, PIRR_SEED_DEFAULT);
+            "usage: %s [-h|--help] [--seed N]\n"
+            "       %s shots [STEP] [log]\n"
+            "  interactive: window %dx%d, drag or F11 to resize;"
+            " seed %u by default\n"
+            "  shots: one PPM frame on stdout; STEP = state after STEP"
+            " actions (default: the whole log); [log] '-' reads stdin\n",
+            prog, prog, PIRR_WIN_W, PIRR_WIN_H, PIRR_SEED_DEFAULT);
 }
-
-/* CLI state filled by parse_args. */
-typedef struct {
-    uint64_t seed;
-    int have_seed;             /* --seed was given */
-    const char *log_path;
-    const char *shots_dir;
-    long frames;
-    long win_w, win_h;
-} cli_cfg_t;
 
 static int
 bad_usage(const char *prog) {
@@ -189,27 +60,115 @@ bad_usage(const char *prog) {
     return 2;
 }
 
-/* Parse argv into cfg, one table row per option. Returns 0 to continue,
- * 1 when -h/--help was printed, 2 on a usage error. Numeric values must
- * parse fully and stay within their row bounds. */
+/* Strict base-agnostic long parse within [lo..hi]; -1 on any mismatch. */
 static int
-parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
-    enum { OPT_U64 = 'u', OPT_LONG = 'l', OPT_STR = 's', OPT_FLAG = 'f' };
+parse_long(const char *s, long lo, long hi, long *out) {
+    char *end = NULL;
+    const long v = strtol(s, &end, 0);
+    if (end == s || *end != '\0' || v < lo || v > hi)
+        return -1;
+    *out = v;
+    return 0;
+}
+
+/* shots [STEP] [log]: one PPM frame on stdout. */
+static int
+cmd_shots(const char *prog, int argc, char **argv) {
+    long step = -1;                 /* -1 = the whole log */
+    const char *log_path = NULL;
+    int have_log = 0;
+    for (int i = 1; i < argc; i++) {
+        const char *a = argv[i];
+        if (strcmp(a, "--seed") == 0) {
+            fprintf(stderr, "%s: --seed is interactive-only; the action"
+                    " log carries its seed\n", prog);
+            return 2;
+        }
+        if (a[0] == '-' && a[1] != '\0') {
+            usage(prog, stderr);
+            return 2;
+        }
+        long v;
+        if (step < 0 && parse_long(a, 0, LONG_MAX, &v) == 0) {
+            step = v;
+            continue;
+        }
+        if (have_log) {
+            usage(prog, stderr);
+            return 2;
+        }
+        have_log = 1;
+        if (strcmp(a, "-") != 0)
+            log_path = a;
+    }
+    const char *logname = log_path ? log_path : "<stdin>";
+    static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
+    pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
+    const pirr_action_log_err_t lr =
+        log_path ? pirr_action_log_load_path(log_path, &log)
+                 : pirr_action_log_load(stdin, &log);
+    if (lr == PIRR_ACTION_LOG_E_OPEN) {
+        fprintf(stderr, "%s: cannot open action log %s\n", prog, logname);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_HEADER) {
+        fprintf(stderr, "%s: %s: missing \"%s\" header\n", prog, logname,
+                PIRR_ACTION_LOG_MAGIC);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_SEED) {
+        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, logname);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_LINE) {
+        fprintf(stderr, "%s: %s: malformed line: %s", prog, logname,
+                log.err_line);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_CAP) {
+        fprintf(stderr, "%s: action log too large\n", prog);
+        return 3;
+    }
+    const long n = (long)log.n;
+    if (step > n) {
+        fprintf(stderr, "%s: step %ld out of range [0..%ld]\n", prog, step, n);
+        return 2;
+    }
+    if (step < 0)
+        step = n;
+
+    /* the shared replay engine: the log replays exactly like pirr-cli */
+    static pirr_replay_t rp;
+    pirr_replay_open(&rp, &log, log.seed);
+    static pirr_render_t view;
+    pirr_render_init(&view, &rp.sim);
+    while (rp.step < step) {
+        pirr_replay_step(&rp);
+        pirr_render_face(&view, &rp.actions[rp.step - 1]);
+    }
+
+    pxl_buf_t pb = { .data = fb, .width = PIRR_WIN_W, .height = PIRR_WIN_H,
+                     .stride = PIRR_WIN_W };
+    pxl_canvas_t cnv;
+    pxl_canvas_init(&cnv, &pb);
+    memset(fb, 0, sizeof(fb));
+    pirr_render_draw(&view, &rp.sim, &cnv);
+    return pxl_buf_write_ppm(&pb, stdout);
+}
+
+/* Parse argv into the interactive seed. Returns 0 to continue, 1 when
+ * -h/--help was printed, 2 on a usage error. */
+static int
+parse_args(int argc, char **argv, const char *prog, uint64_t *seed) {
+    enum { OPT_U64 = 'u', OPT_FLAG = 'f' };
     typedef struct {
         const char *name;
         int kind;               /* OPT_* */
         void *dst;
-        int *flag;              /* set to 1 when the option is given */
-        long lo, hi;            /* OPT_LONG bounds */
     } opt_t;
     const opt_t opts[] = {
-        { "-h", OPT_FLAG, NULL, NULL, 0, 0 },     { "--help", OPT_FLAG, NULL, NULL, 0, 0 },
-        { "--seed", OPT_U64, &cfg->seed, &cfg->have_seed, 0, 0 },
-        { "--width", OPT_LONG, &cfg->win_w, NULL, PIRR_WIN_MIN, PIRR_WIN_MAX },
-        { "--height", OPT_LONG, &cfg->win_h, NULL, PIRR_WIN_MIN, PIRR_WIN_MAX },
-        { "--log", OPT_STR, &cfg->log_path, NULL, 0, 0 },
-        { "--frames", OPT_LONG, &cfg->frames, NULL, 1, LONG_MAX },
-        { "--shots-dir", OPT_STR, &cfg->shots_dir, NULL, 0, 0 },
+        { "-h", OPT_FLAG, NULL },     { "--help", OPT_FLAG, NULL },
+        { "--seed", OPT_U64, seed },
     };
     for (int i = 1; i < argc; i++) {
         const opt_t *o = NULL;
@@ -224,55 +183,35 @@ parse_args(int argc, char **argv, const char *prog, cli_cfg_t *cfg) {
             usage(prog, stdout);
             return 1;
         }
-        const char *v = argv[++i];
         char *end = NULL;
-        if (o->kind == OPT_STR)
-            *(const char **)o->dst = v;
-        else if (o->kind == OPT_U64) {
-            const uint64_t n = strtoull(v, &end, 0);
-            if (end == v || *end != '\0')
-                return bad_usage(prog);
-            *(uint64_t *)o->dst = n;
-        } else {
-            const long n = strtol(v, &end, 0);
-            if (end == v || *end != '\0' || n < o->lo || n > o->hi)
-                return bad_usage(prog);
-            *(long *)o->dst = n;
-        }
-        if (o->flag)
-            *o->flag = 1;
+        const uint64_t n = strtoull(argv[++i], &end, 0);
+        if (end == argv[i] || *end != '\0')
+            return bad_usage(prog);
+        *(uint64_t *)o->dst = n;
     }
     return 0;
 }
 
 int
 main(int argc, char **argv) {
-    /* Program name for the usage line: basename of argv[0]. */
     const char *slash = strrchr(argv[0], '/');
     const char *prog = slash ? slash + 1 : argv[0];
 
-    /* Defaults match pirr-cli: seed 1, no prompt without --seed. */
-    cli_cfg_t cfg = { .seed = PIRR_SEED_DEFAULT, .frames = 8,
-                      .win_w = PIRR_WIN_W, .win_h = PIRR_WIN_H };
-    const int prc = parse_args(argc, argv, prog, &cfg);
+    if (argc >= 2 && strcmp(argv[1], "shots") == 0)
+        return cmd_shots(prog, argc - 1, argv + 1);
+
+    uint64_t seed = PIRR_SEED_DEFAULT;
+    const int prc = parse_args(argc, argv, prog, &seed);
     if (prc == 1)
-        return 0;               /* -h/--help printed on stdout */
+        return 0;
     if (prc != 0)
         return 2;
 
-    if (cfg.shots_dir) {
-        if (cfg.have_seed) {
-            fprintf(stderr, "%s: --seed is interactive-only; the action log"
-                    " carries its seed\n", prog);
-            return 2;
-        }
-        return shots_main(prog, cfg.log_path, cfg.frames, cfg.shots_dir);
-    }
-
     pxl_app_cfg_t app_cfg = {
         .title = "pirr",
-        .width = (int)cfg.win_w,
-        .height = (int)cfg.win_h,
+        .width = PIRR_WIN_W,
+        .height = PIRR_WIN_H,
+        .backend_flags = PXL_BACKEND_RESIZABLE,
     };
     pxl_app_t app;
     const pxl_err_t ae = pxl_app_init(&app, &app_cfg);
@@ -287,7 +226,7 @@ main(int argc, char **argv) {
     int quit = 0;
     while (!quit) {
         static pirr_sim_t sim;
-        pirr_sim_init(&sim, cfg.seed, &wbuf);
+        pirr_sim_init(&sim, seed, &wbuf);
         static pirr_render_t view;
         pirr_render_init(&view, &sim);
 
@@ -299,9 +238,8 @@ main(int argc, char **argv) {
                 quit = 1;
                 break;
             }
-            /* F11 toggles fullscreen; the next frame's backend buffer has
-             * the new size and the render follows it. F2 toggles the dev
-             * HUD (raw numbers); neither costs sim time. */
+            /* F11 fullscreen and F2 dev HUD never cost sim time; the
+             * render picks up the new window size on the next frame. */
             if (pxl_app_was_triggered(&app, PXL_KEYB_F11))
                 (void)pxl_backend_toggle_fullscreen();
             if (pxl_app_was_triggered(&app, PXL_KEYB_F2))
@@ -313,7 +251,7 @@ main(int argc, char **argv) {
                 if (pxl_app_was_triggered(&app, PXL_KEYB_R))
                     next = 1;
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_N)) {
-                    cfg.seed++;   /* new seed without prompt */
+                    seed++;
                     next = 1;
                 }
             } else {
@@ -325,10 +263,8 @@ main(int argc, char **argv) {
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_P))
                     a = PIRR_ACTION_PLACE;
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_F)) {
-                    /* contextual: drink at water, cut forest, take pickables */
                     a = pirr_context_action(&sim, PIRR_PLAYER_ID);
                 } else if (pxl_app_was_triggered(&app, PXL_KEYB_E)) {
-                    /* eat the first edible item in the pack */
                     for (int i = 0; i < pl->n_inv; i++)
                         if (pl->inv[i].nutrition > 0.0f) {
                             a = (pirr_action_t){ .kind = PIRR_ACT_EAT,
@@ -355,17 +291,15 @@ main(int argc, char **argv) {
                         view.zoom--;   /* - zoom out, no sim action */
                 }
                 pirr_sim_step(&sim, a);
-                if (a.kind == PIRR_ACT_MOVE && a.dx != 0)
-                    view.facing = a.dx > 0 ? 1 : -1;   /* app-side facing */
+                pirr_render_face(&view, &a);
             }
 
             pxl_buf_t pb;
             if (pxl_backend_begin_frame(&pb) == PXL_SUCCESS) {
                 pxl_canvas_t cnv;
                 pxl_canvas_init(&cnv, &pb);
-                /* opaque black; raw pxl_t literals are endianness-dependent,
-                 * always go through pxl_argb (see pxl/color.h) */
-                pxl_canvas_set_color(&cnv, pxl_argb(0xFF, 0, 0, 0));
+                /* opaque black */
+                pxl_canvas_set_color(&cnv, PXL_ARGB(0xFF, 0, 0, 0));
                 pxl_canvas_clear(&cnv);
                 pirr_render_draw(&view, &sim, &cnv);
                 (void)pxl_backend_end_frame();

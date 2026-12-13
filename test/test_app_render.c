@@ -48,7 +48,7 @@ test_render_offscreen(void) {
     /* camera centers the player: the sprite's cloth pixel lands at the
      * screen center (sprite grid row 8, col 8 = 'C') */
     assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] ==
-           pirr_palette[PAL_CLOTH]);
+           PIRR_PALETTE[PAL_CLOTH]);
     /* the sprite is drawn alpha-aware: its transparent corner cell
      * (grid 0,0 = '.') leaves the ground visible, no black box */
     assert(fb[(PIRR_WIN_H / 2 - 8) * PIRR_WIN_W + (PIRR_WIN_W / 2 - 8)] != 0);
@@ -59,13 +59,13 @@ test_render_offscreen(void) {
     const int z = r.zoom;
     const int ex = PIRR_WIN_W / 2 - PIRR_TILE_PX * z / 2 + 8 * z;
     const int ey = PIRR_WIN_H / 2 - PIRR_TILE_PX * z / 2 + 5 * z;
-    assert(fb[ey * PIRR_WIN_W + ex] == pirr_palette[PAL_EYE]);
+    assert(fb[ey * PIRR_WIN_W + ex] == PIRR_PALETTE[PAL_EYE]);
     r.facing = -1;
     draw_frame(&r, &s);
-    assert(fb[ey * PIRR_WIN_W + ex] == pirr_palette[PAL_SKIN]);
+    assert(fb[ey * PIRR_WIN_W + ex] == PIRR_PALETTE[PAL_SKIN]);
     r.facing = 1;
     draw_frame(&r, &s);
-    assert(fb[ey * PIRR_WIN_W + ex] == pirr_palette[PAL_EYE]);
+    assert(fb[ey * PIRR_WIN_W + ex] == PIRR_PALETTE[PAL_EYE]);
 }
 
 /* The posed marker is an outlined accent diamond on the tile: draw one,
@@ -104,9 +104,9 @@ test_render_marker(void) {
         int mx = PIRR_WIN_W / 2 + (ox - p->base.x) * PIRR_TILE_PX;
         int my = PIRR_WIN_H / 2 + (oy - p->base.y) * PIRR_TILE_PX;
         assert(mx >= 0 && mx + 4 < PIRR_WIN_W && my >= 0 && my < PIRR_WIN_H);
-        assert(fb[my * PIRR_WIN_W + mx] == pirr_palette[PAL_ACCENT]);
-        assert(fb[my * PIRR_WIN_W + mx + 4] == pirr_palette[PAL_OUTLINE]);
-        assert(fb[my * PIRR_WIN_W + mx + 5] != pirr_palette[PAL_OUTLINE]);
+        assert(fb[my * PIRR_WIN_W + mx] == PIRR_PALETTE[PAL_ACCENT]);
+        assert(fb[my * PIRR_WIN_W + mx + 4] == PIRR_PALETTE[PAL_OUTLINE]);
+        assert(fb[my * PIRR_WIN_W + mx + 5] != PIRR_PALETTE[PAL_OUTLINE]);
         return;
     }
     assert(0);   /* no seed in 1..64 with a walkable spawn neighbor */
@@ -131,7 +131,7 @@ test_render_death_screen(void) {
     int accent = 0;
     for (int y = y0; y < y0 + 8 && !accent; y++)
         for (int x = 48; x < 48 + 8 * 10; x++)
-            if (fb[y * PIRR_WIN_W + x] == pirr_palette[PAL_ACCENT]) {
+            if (fb[y * PIRR_WIN_W + x] == PIRR_PALETTE[PAL_ACCENT]) {
                 accent = 1;
                 break;
             }
@@ -139,11 +139,11 @@ test_render_death_screen(void) {
     /* the world is not drawn: the sprite's cloth pixel at screen center
      * is background, not PAL_CLOTH */
     assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] !=
-           pirr_palette[PAL_CLOTH]);
+           PIRR_PALETTE[PAL_CLOTH]);
 }
 
 /* The layout follows the actual canvas size, not the PIRR_WIN_W/H default
- * (window resized via --width/--height or fullscreen): drawing into a
+ * (window resized by drag or fullscreen): drawing into a
  * smaller buffer still centers the player on that buffer. */
 static void
 test_render_follows_canvas_size(void) {
@@ -159,7 +159,7 @@ test_render_follows_canvas_size(void) {
     pxl_canvas_init(&cnv, &buf);
     memset(small, 0, sizeof(small));
     pirr_render_draw(&r, &s, &cnv);
-    assert(small[H / 2 * W + W / 2] == pirr_palette[PAL_CLOTH]);
+    assert(small[H / 2 * W + W / 2] == PIRR_PALETTE[PAL_CLOTH]);
 }
 
 /* Odd canvas size (as in fullscreen on a non-multiple-of-16 resolution):
@@ -183,7 +183,7 @@ test_render_covers_odd_canvas(void) {
     assert(odd[W - 1] != 0);                   /* top-right */
     assert(odd[(H - 1) * W] != 0);             /* bottom-left */
     assert(odd[H * W - 1] != 0);               /* bottom-right */
-    assert(odd[H / 2 * W + W / 2] == pirr_palette[PAL_CLOTH]);
+    assert(odd[H / 2 * W + W / 2] == PIRR_PALETTE[PAL_CLOTH]);
 }
 
 /* Screen larger than the loaded 96x96 window (fullscreen): the lookup is
@@ -214,7 +214,7 @@ test_render_covers_screen_larger_than_window(void) {
         assert(big[W - 1] != 0);
         assert(big[(H - 1) * W] != 0);
         assert(big[H * W - 1] != 0);
-        assert(big[H / 2 * W + W / 2] == pirr_palette[PAL_CLOTH]);
+        assert(big[H / 2 * W + W / 2] == PIRR_PALETTE[PAL_CLOTH]);
     }
 }
 
@@ -273,7 +273,7 @@ test_render_dev_hud_toggle_and_outline(void) {
         for (int x = 0; x < X1; x++) {
             pxl_t c = fb[y * PIRR_WIN_W + x];
             blk_off[y * X1 + x] = c;
-            if (c == pirr_palette[PAL_HUD])
+            if (c == PIRR_PALETTE[PAL_HUD])
                 hud_off++;
         }
 
@@ -282,7 +282,7 @@ test_render_dev_hud_toggle_and_outline(void) {
     draw_frame(&r, &s);
     for (int y = 0; y < Y1; y++)
         for (int x = 0; x < X1; x++)
-            if (fb[y * PIRR_WIN_W + x] == pirr_palette[PAL_HUD])
+            if (fb[y * PIRR_WIN_W + x] == PIRR_PALETTE[PAL_HUD])
                 hud_on++;
     assert(hud_on > hud_off);   /* dev lines add HUD-colored text */
 
@@ -306,7 +306,7 @@ test_render_dev_hud_toggle_and_outline(void) {
     int outline = 0;
     for (int y = y0 - 2; y < y0 + 10; y++)
         for (int x = 46; x < 48 + 9 * 14; x++)
-            if (fb[y * PIRR_WIN_W + x] == pirr_palette[PAL_OUTLINE])
+            if (fb[y * PIRR_WIN_W + x] == PIRR_PALETTE[PAL_OUTLINE])
                 outline++;
     assert(outline > 20);   /* "You are dead." has a dark edge */
 }
@@ -372,28 +372,28 @@ test_render_help_overlay(void) {
         for (int x = CX0; x < CX1; x++) {
             pxl_t c = fb[y * PIRR_WIN_W + x];
             blk[(y - CY0) * (CX1 - CX0) + (x - CX0)] = c;
-            if (c == pirr_palette[PAL_OUTLINE])
+            if (c == PIRR_PALETTE[PAL_OUTLINE])
                 out_off++;
-            else if (c == pirr_palette[PAL_HUD])
+            else if (c == PIRR_PALETTE[PAL_HUD])
                 hud_off++;
         }
 
     r.show_help = 1;
     int out_on = 0, hud_on = 0, acc_on = 0, acc_off = 0;
     for (int i = 0; i < PIRR_WIN_W * PIRR_WIN_H; i++)
-        if (fb[i] == pirr_palette[PAL_ACCENT])
+        if (fb[i] == PIRR_PALETTE[PAL_ACCENT])
             acc_off++;   /* the [f] context hint under the sprite */
     draw_frame(&r, &s);
     for (int y = CY0; y < CY1; y++)
         for (int x = CX0; x < CX1; x++) {
             pxl_t c = fb[y * PIRR_WIN_W + x];
-            if (c == pirr_palette[PAL_OUTLINE])
+            if (c == PIRR_PALETTE[PAL_OUTLINE])
                 out_on++;
-            else if (c == pirr_palette[PAL_HUD])
+            else if (c == PIRR_PALETTE[PAL_HUD])
                 hud_on++;
         }
     for (int i = 0; i < PIRR_WIN_W * PIRR_WIN_H; i++)
-        if (fb[i] == pirr_palette[PAL_ACCENT])
+        if (fb[i] == PIRR_PALETTE[PAL_ACCENT])
             acc_on++;    /* panel border + centered title over the panel */
     assert(out_on > out_off + 5000);   /* the panel covers the block center */
     assert(hud_on > hud_off);          /* the key lines are drawn */
@@ -433,7 +433,7 @@ test_render_zoom(void) {
         assert(fb[(PIRR_WIN_H - 1) * PIRR_WIN_W] != 0);
         assert(fb[PIRR_WIN_H * PIRR_WIN_W - 1] != 0);
         assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] ==
-               pirr_palette[PAL_CLOTH]);
+               PIRR_PALETTE[PAL_CLOTH]);
         /* the message line is drawn scaled near the bottom (the scan is
          * clamped to the canvas width: 300*z overflows fb at z=4) */
         int hud = 0;
@@ -442,7 +442,7 @@ test_render_zoom(void) {
             xw = PIRR_WIN_W;
         for (int y = PIRR_WIN_H - 13 * z; y < PIRR_WIN_H; y++)
             for (int x = 0; x < xw; x++)
-                if (fb[y * PIRR_WIN_W + x] == pirr_palette[PAL_HUD])
+                if (fb[y * PIRR_WIN_W + x] == PIRR_PALETTE[PAL_HUD])
                     hud++;
         assert(hud > 0);
     }
@@ -451,7 +451,7 @@ test_render_zoom(void) {
     draw_frame(&r, &s);
     assert(fb[0] != 0 && fb[PIRR_WIN_H * PIRR_WIN_W - 1] != 0);
     assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] ==
-           pirr_palette[PAL_CLOTH]);
+           PIRR_PALETTE[PAL_CLOTH]);
 
     r.zoom = 1;   /* back to 1x: two consecutive frames are identical */
     draw_frame(&r, &s);
@@ -484,14 +484,14 @@ test_render_all_entities(void) {
      * the player, 1x zoom): center + (delta tiles) * 16 */
     const int sx = PIRR_WIN_W / 2 + (e->base.x - p->base.x) * PIRR_TILE_PX;
     const int sy = PIRR_WIN_H / 2 + (e->base.y - p->base.y) * PIRR_TILE_PX;
-    assert(fb[sy * PIRR_WIN_W + sx] == pirr_palette[PAL_CLOTH]);
+    assert(fb[sy * PIRR_WIN_W + sx] == PIRR_PALETTE[PAL_CLOTH]);
     /* the player is still at the screen center */
     assert(fb[PIRR_WIN_H / 2 * PIRR_WIN_W + PIRR_WIN_W / 2] ==
-           pirr_palette[PAL_CLOTH]);
+           PIRR_PALETTE[PAL_CLOTH]);
 
     e->dead = 1;
     draw_frame(&r, &s);
-    assert(fb[sy * PIRR_WIN_W + sx] != pirr_palette[PAL_CLOTH]);
+    assert(fb[sy * PIRR_WIN_W + sx] != PIRR_PALETTE[PAL_CLOTH]);
 }
 
 int

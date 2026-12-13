@@ -1,9 +1,8 @@
 #ifndef PIRR_SPRITE_H
 #define PIRR_SPRITE_H
 
-/* Character sprite: one 16x16 grid of palette indices, '.' = transparent.
- * Line 15 stays empty: the ground shadow is generated in code, never
- * drawn into the sprite. */
+/* Character sprite: 16x16 palette indices, '.' = transparent. The
+ * ground shadow is drawn in code, so the last row stays empty. */
 
 #include "palette.h"
 

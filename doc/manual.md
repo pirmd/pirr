@@ -5,10 +5,11 @@ in-game shows the same keys; the rest is discovered by playing.
 
 ## Launch
 
-    ./pirr [--seed N] [--width W] [--height H]
+    ./pirr [--seed N]
 
---seed sets the game seed (1 by default). --width and --height set the
-window size (960x720 by default).
+--seed sets the game seed (1 by default). The window opens at 960x720
+and resizes freely: drag its border, or F11 for fullscreen; the view
+follows the window.
 
 ## Screen
 

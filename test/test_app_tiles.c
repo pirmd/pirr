@@ -30,25 +30,8 @@ tile_lum(const pirr_tileset_t *t, int idx) {
 }
 
 static void
-test_palette(void) {
-    assert(PAL_COUNT == (int)(sizeof(PIRR_PALETTE_RGB) / sizeof(PIRR_PALETTE_RGB[0])));
-    pirr_palette_init();
-    for (int i = 0; i < PAL_COUNT; i++) {
-        assert(pxl_a(pirr_palette[i]) == 0xFF);
-        assert(pxl_r(pirr_palette[i]) == PIRR_PALETTE_RGB[i][0]);
-        assert(pxl_g(pirr_palette[i]) == PIRR_PALETTE_RGB[i][1]);
-        assert(pxl_b(pirr_palette[i]) == PIRR_PALETTE_RGB[i][2]);
-    }
-    pxl_t copy[PAL_COUNT];
-    memcpy(copy, pirr_palette, sizeof(copy));
-    pirr_palette_init();
-    assert(memcmp(copy, pirr_palette, sizeof(copy)) == 0);   /* idempotent */
-}
-
-static void
 test_tileset_geometry(void) {
     static pirr_tileset_t t;
-    pirr_palette_init();
     pirr_tileset_build(&t, 42);
     assert(PIRR_SPRITE_TILE == PIRR_TILE_COUNT * PIRR_N_VARIANTS * PIRR_N_SHADES);
     assert(t.atlas.data == t.pixels);
@@ -63,7 +46,6 @@ test_tileset_geometry(void) {
 static void
 test_tileset_determinism(void) {
     static pirr_tileset_t a, b;
-    pirr_palette_init();
     pirr_tileset_build(&a, 42);
     pirr_tileset_build(&b, 42);
     assert(memcmp(a.pixels, b.pixels, sizeof(a.pixels)) == 0);
@@ -74,7 +56,6 @@ test_tileset_determinism(void) {
 static void
 test_tileset_content(void) {
     static pirr_tileset_t t;
-    pirr_palette_init();
     pirr_tileset_build(&t, 42);
 
     /* every terrain pixel is opaque; only the sprite tile may be
@@ -126,11 +107,11 @@ test_tileset_content(void) {
             nonzero++;
             int in_pal = 0;
             for (int i = 0; i < PAL_COUNT; i++)
-                if (c == pirr_palette[i])
+                if (c == PIRR_PALETTE[i])
                     in_pal = 1;
             assert(in_pal);
-            if (c == pirr_palette[PAL_OUTLINE]) outline = 1;
-            if (c == pirr_palette[PAL_ACCENT])  accent = 1;
+            if (c == PIRR_PALETTE[PAL_OUTLINE]) outline = 1;
+            if (c == PIRR_PALETTE[PAL_ACCENT])  accent = 1;
         }
     assert(nonzero > 0 && outline && accent);
 }
@@ -156,7 +137,6 @@ test_tile_index(void) {
 
 int
 main(void) {
-    test_palette();
     test_tileset_geometry();
     test_tileset_determinism();
     test_tileset_content();

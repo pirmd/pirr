@@ -35,25 +35,25 @@ static int
 load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
     if (log_path && strcmp(log_path, "-") == 0)
         log_path = NULL;            /* "-" = stdin */
-    const char *jname = log_path ? log_path : "<stdin>";
+    const char *logname = log_path ? log_path : "<stdin>";
     const pirr_action_log_err_t lr =
         log_path ? pirr_action_log_load_path(log_path, log)
                  : pirr_action_log_load(stdin, log);
     if (lr == PIRR_ACTION_LOG_E_OPEN) {
-        fprintf(stderr, "%s: cannot open action log %s\n", prog, jname);
+        fprintf(stderr, "%s: cannot open action log %s\n", prog, logname);
         return 3;
     }
     if (lr == PIRR_ACTION_LOG_E_HEADER) {
         fprintf(stderr, "%s: %s: missing \"%s\" header\n",
-                prog, jname, PIRR_ACTION_LOG_MAGIC);
+                prog, logname, PIRR_ACTION_LOG_MAGIC);
         return 3;
     }
     if (lr == PIRR_ACTION_LOG_E_SEED) {
-        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, jname);
+        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, logname);
         return 3;
     }
     if (lr == PIRR_ACTION_LOG_E_LINE) {
-        fprintf(stderr, "%s: %s: malformed line: %s", prog, jname,
+        fprintf(stderr, "%s: %s: malformed line: %s", prog, logname,
                 log->err_line);
         return 3;
     }

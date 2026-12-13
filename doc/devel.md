@@ -30,7 +30,7 @@ banner is in fuzz/main.c. The root gate reaches fuzz/ through make fuzz.
 Crash repro under gdb: rebuild sanitized first (CFLAGS_SAN on the
 command line, so the rlk/pxl sub-makes are instrumented too via
 MAKEFLAGS), bmake clean clean-deps check, then:
-    gdb -batch -ex run -ex bt --args ./fuzz/fuzz_pirr stdin < /tmp/j.log
+    gdb -batch -ex run -ex bt --args ./fuzz/fuzz_pirr stdin < /tmp/a.log
 
 ## File formats
 
@@ -38,7 +38,7 @@ pirr reads and writes a few files. Each format is specified in one place
 only; this list says where.
 
 - Action log (text, magic "pirr-action-log v9", LF line endings): grammar
-  in src/core/action_log.h. Replayed by pirr-cli and pirr --log,
+  in src/core/action_log.h. Replayed by pirr-cli and `pirr shots`,
   produced by fuzz_pirr log, kept as golden replays in test/golden/.
   Format history: v2 infinite chunked world, v3 `place`, v4 the action
   clock in seconds (lines unchanged), v5 `drink`, `take`, `cut`,
@@ -53,7 +53,7 @@ only; this list says where.
   the clock in seconds, v3 entity needs and wounds, v4 the inventory,
   v5 the dead flag, v6 the wound state machine and the death cause,
   v7 little-endian fields, v8 the state + severity wound pair.
-- Shots: P6 PPM images (standard format), written by pirr --shots-dir.
+- Shots: P6 PPM images (standard format), written by `pirr shots`.
 - Reports: JSON on stdout (standard format), written by pirr-cli --json
   (single run, "pirr-report v5") and by fuzz_pirr
   robustness/credibility (mass "pirr-fuzz-*" reports, byte-stable,
@@ -102,10 +102,11 @@ The first checkpoint whose hash differs brackets the divergence in a
 code states, then read the state at the first divergent step:
   ./pirr-cli dump K test/golden/x.log
 A fuzz log is self-contained too:
-  ./fuzz/fuzz_pirr log SEED [STEPS] > /tmp/j.log && ./pirr-cli /tmp/j.log
+  ./fuzz/fuzz_pirr log SEED [STEPS] > /tmp/a.log && ./pirr-cli /tmp/a.log
 
 ## Devlog captures
 
-./pirr --log F --frames K --shots-dir /tmp/pirr-shots writes P6 PPM
-frames offscreen, with no display. The shots dir is a scratch dir outside
-the repo (ephemeral, regenerable): nothing in the repo is gitignored for it.
+`./pirr shots [STEP] LOG > shot.ppm` writes one P6 PPM frame
+offscreen, with no display: the state after STEP actions, the whole log
+(final state) by default. The output goes where the shell redirects it:
+nothing in the repo is gitignored for it.

@@ -8,17 +8,6 @@
 #include "sprite.h"
 #include "tiles.h"
 
-pxl_t pirr_palette[PAL_COUNT];
-
-void
-pirr_palette_init(void) {
-    for (int i = 0; i < PAL_COUNT; i++)
-        pirr_palette[i] = pxl_argb(0xFF,
-                                   PIRR_PALETTE_RGB[i][0],
-                                   PIRR_PALETTE_RGB[i][1],
-                                   PIRR_PALETTE_RGB[i][2]);
-}
-
 /* Scale a color's rgb by f, keeping alpha. */
 static pxl_t
 shade(pxl_t c, float f) {
@@ -26,7 +15,7 @@ shade(pxl_t c, float f) {
     uint8_t r = (uint8_t)(pxl_r(c) * f);
     uint8_t g = (uint8_t)(pxl_g(c) * f);
     uint8_t b = (uint8_t)(pxl_b(c) * f);
-    return pxl_argb(pxl_a(c), r, g, b);
+    return PXL_ARGB(pxl_a(c), r, g, b);
 }
 
 static int
@@ -44,6 +33,9 @@ kind_pal(int kind) {
 void
 pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
     assert(t);
+    /* PIRR_ATLAS_H divides and would truncate the last row, and the
+     * topmost tiles with it. */
+    assert(PIRR_ATLAS_TILES % PIRR_TILES_PER_ROW == 0);
 
     memset(t->pixels, 0, sizeof(t->pixels));
     t->atlas = (pxl_buf_t){ .data = t->pixels, .width = PIRR_ATLAS_W,
@@ -54,15 +46,12 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
     t->sprite = (pxl_sprite_t){ .base_idx = PIRR_SPRITE_TILE,
                                 .frame_count = 1, .frames = NULL };
 
-    /* Terrain tiles: flat fill + deterministic per-pixel brightness noise,
-     * per variant (from the seed and the tile position in the atlas) and
-     * per shade level (hillshading baked into the atlas). */
     for (int idx = 0; idx < PIRR_SPRITE_TILE; idx++) {
         int base_idx = idx / PIRR_N_SHADES;
         int shade_lvl = idx % PIRR_N_SHADES;
         int kind = base_idx / PIRR_N_VARIANTS;
         int variant = base_idx % PIRR_N_VARIANTS;
-        pxl_t base = pirr_palette[kind_pal(kind)];
+        pxl_t base = PIRR_PALETTE[kind_pal(kind)];
         float vf = (0.85f + 0.15f * (float)variant) * pirr_shade_factor(shade_lvl);
         int col = idx % PIRR_TILES_PER_ROW, row = idx / PIRR_TILES_PER_ROW;
         for (int py = 0; py < PIRR_TILE_PX; py++) {
@@ -85,7 +74,7 @@ pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
             if (pal < 0)
                 continue;
             t->pixels[(row * PIRR_TILE_PX + py) * PIRR_ATLAS_W +
-                      (col * PIRR_TILE_PX + px)] = pirr_palette[pal];
+                      (col * PIRR_TILE_PX + px)] = PIRR_PALETTE[pal];
         }
     }
 }
