@@ -64,7 +64,6 @@ pirr_fuzz_gen_policy(uint64_t seed, long steps, pirr_action_log_t *log) {
         }
         log->actions[log->n++] = a;
     }
-    log->have_seed = 1;
     log->seed = seed;
     return 0;
 }
@@ -210,8 +209,7 @@ replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
 }
 
 int
-pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
-                FILE *out) {
+pirr_fuzz_stdin(FILE *in, const char *dump_dir, FILE *out) {
     size_t len = 0;
     char *buf = read_all(in, &len);
     if (!buf)
@@ -236,22 +234,9 @@ pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
         return 3;
     }
 
-    uint64_t seed = seed_arg;
-    if (log.have_seed) {
-        if (seed_arg && seed_arg != log.seed) {
-            fprintf(stderr, "pirr-fuzz: --seed %" PRIu64 " conflicts with the"
-                    " log \"# seed %" PRIu64 "\"\n", seed_arg, log.seed);
-            free(buf);
-            return 2;
-        }
-        seed = log.seed;
-    } else if (!seed) {
-        seed = fnv1a(buf, len);   /* distinct world per distinct input */
-    }
-
     dump_input(buf, len, dump_dir, "log");
     free(buf);
-    return replay_check(&log, seed, out);
+    return replay_check(&log, log.seed, out);
 }
 
 /* Low byte of v as int8: narrowing an out-of-range value to a signed type
@@ -310,7 +295,7 @@ pirr_fuzz_stdin_raw(FILE *in, const char *dump_dir, FILE *out) {
     free(buf);
     pirr_action_log_t log = { .actions = actions,
                               .cap = PIRR_ACTION_LOG_CAP_MAX,
-                              .n = n, .have_seed = 1, .seed = seed };
+                              .n = n, .seed = seed };
     return replay_check(&log, seed, out);
 }
 

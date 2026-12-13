@@ -5,9 +5,9 @@
  * first line, then one action per line, LF only (any CR byte is
  * rejected as malformed). A line is a bare action word, "move DIR"
  * (N E S W NE NW SE SW) or "eat INDEX"; blank lines and '#' comments
- * are ignored, and one "# seed N" comment line (N unsigned decimal)
- * carries the replay seed. Words and costs: action.h. Any new action
- * or changed semantics bumps the version and the magic. */
+ * are ignored, and one "# seed N" comment line (N unsigned decimal,
+ * required) carries the replay seed. Words and costs: action.h. Any
+ * new action or changed semantics bumps the version and the magic. */
 
 #include <stddef.h>
 #include <stdint.h>
@@ -27,6 +27,7 @@ typedef enum {
     PIRR_ACTION_LOG_E_LINE,     /* malformed action line (see err_line) */
     PIRR_ACTION_LOG_E_CAP,      /* more actions than cap */
     PIRR_ACTION_LOG_E_OPEN,     /* path cannot be opened for reading */
+    PIRR_ACTION_LOG_E_SEED,     /* no "# seed N" line */
 } pirr_action_log_err_t;
 
 /* Whole-log loader state. Caller sets actions + cap before the call; the
@@ -35,8 +36,7 @@ typedef struct {
     pirr_action_t *actions;   /* caller-provided buffer */
     size_t n;                 /* out: number of actions read */
     size_t cap;               /* capacity of actions, in entries */
-    int    have_seed;         /* out: a "# seed N" comment was read */
-    uint64_t seed;            /* out: that seed */
+    uint64_t seed;            /* out: the "# seed N" value */
     char   err_line[256];     /* out: offending line */
 } pirr_action_log_t;
 
@@ -48,14 +48,6 @@ int pirr_action_log_parse(const char *line, pirr_action_t *out);
  * Returns the number of characters written (excluding the NUL), or -1 if
  * buf is too small. Round-trip: parse(format(a)) == a for valid actions. */
 int pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap);
-
-/* Fork a log: write header + "# seed" (when present) + the first k actions
- * of src + n_extra extra actions to out, as an ordinary v9 log (readable
- * by any consumer). src is never mutated. Returns 0, -1 on bad k or
- * write error. */
-int pirr_action_log_fork(const pirr_action_log_t *src, long k,
-                         const pirr_action_t *extra, size_t n_extra,
-                         FILE *out);
 
 /* Load a whole action log from f (already opened, not closed by the
  * callee). Returns PIRR_ACTION_LOG_OK and fills log, or an error code

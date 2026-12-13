@@ -30,8 +30,9 @@ pirr_replay_hash(const pirr_replay_t *rp) {
     return pirr_sim_hash(&rp->sim);
 }
 
-int
-pirr_cond_holds(const pirr_replay_t *rp, const pirr_cond_t *c) {
+/* Does cond hold at the current state? */
+static int
+cond_holds(const pirr_replay_t *rp, const pirr_cond_t *c) {
     assert(rp && c);
     const pirr_entity_t *pl = &rp->sim.ents.ents[PIRR_PLAYER_ID];
     switch (c->kind) {
@@ -55,8 +56,8 @@ pirr_replay_first(pirr_replay_t *rp, const pirr_cond_t *c) {
     assert(rp && c);
     pirr_sim_init(&rp->sim, rp->seed, &rp->wbuf);
     rp->step = 0;
-    while (rp->step < rp->n && !pirr_cond_holds(rp, c))
+    while (rp->step < rp->n && !cond_holds(rp, c))
         pirr_replay_step(rp);
-    return pirr_cond_holds(rp, c) ? rp->step : -1;
+    return cond_holds(rp, c) ? rp->step : -1;
 }
 

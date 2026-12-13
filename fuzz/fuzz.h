@@ -18,7 +18,7 @@
 /* Deterministic robustness policy: Park-Miller LCG, walk in 8 directions
  * (10% wait, 2% rest, 1% sleep, 5% place, 1% clean). Byte-identical to the
  * original awk gen_log driver. Fills log->actions (caller buffer) and sets
- * log->n/have_seed/seed. Returns 0, -1 when steps > cap. */
+ * log->n/seed. Returns 0, -1 when steps > cap. */
 int pirr_fuzz_gen_policy(uint64_t seed, long steps, pirr_action_log_t *log);
 
 /* The policy log of seed as a v9 action log on out (repro helper:
@@ -45,14 +45,13 @@ typedef struct {
 int pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
                   pirr_fuzz_run_t *out, int want_hash);
 
-/* stdin mode (AFL/zzuf): replay the v9 action log read from in. The seed
- * is --seed when given, else the log's "# seed" comment, else the FNV-1a
- * hash of the raw input. When dump_dir is non-NULL, the raw input is saved
+/* stdin mode (AFL/zzuf): replay the v9 action log read from in; the log
+ * carries its "# seed" comment (required by the loader, a mutation
+ * breaking it exits 3). When dump_dir is non-NULL, the raw input is saved
  * as <dump_dir>/in-<fnv1a>.log before the replay (the crash repro). Prints
  * the final hash line on out. Returns 0 ok, 2 usage/IO, 3 log parse error,
  * 4 invariant violated (AFL_CRASH_EXITCODE=4). */
-int pirr_fuzz_stdin(FILE *in, uint64_t seed_arg, const char *dump_dir,
-                    FILE *out);
+int pirr_fuzz_stdin(FILE *in, const char *dump_dir, FILE *out);
 
 /* stdin-raw mode (AFL/zzuf on the sim alone, no log parser): read raw
  * little-endian u32 words from in -- word 0 is the seed, every later

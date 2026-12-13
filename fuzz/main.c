@@ -8,7 +8,7 @@
 static void
 usage(const char *prog, FILE *out) {
     fprintf(out,
-            "usage: %s stdin [--seed N]\n"
+            "usage: %s stdin\n"
             "       %s stdin-raw\n"
             "       %s save-stdin\n"
             "       %s log SEED [STEPS]\n"
@@ -68,19 +68,11 @@ main(int argc, char **argv) {
     const char *cmd = argv[1];
 
     if (strcmp(cmd, "stdin") == 0) {
-        uint64_t seed = 0;
-        for (int i = 2; i < argc; i++) {
-            if (strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
-                if (parse_u64(argv[++i], &seed)) {
-                    usage(prog, stderr);
-                    return 2;
-                }
-            } else {
-                usage(prog, stderr);
-                return 2;
-            }
+        if (argc != 2) {
+            usage(prog, stderr);
+            return 2;
         }
-        return pirr_fuzz_stdin(stdin, seed, getenv("PIRR_FUZZ_DUMP"), stdout);
+        return pirr_fuzz_stdin(stdin, getenv("PIRR_FUZZ_DUMP"), stdout);
     }
     if (strcmp(cmd, "stdin-raw") == 0) {
         if (argc != 2) {

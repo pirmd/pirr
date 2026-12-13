@@ -11,13 +11,13 @@ Four modules, with a single direction of dependencies:
   full-capacity log replays in well under a second), plus state
   inspection at a step (dump, map, conditions) and the
   byte-stable run report (pirr-report v5 JSON) shared by
-  pirr-cli --report-json and the fuzz credibility report. It depends
-  on core only. Pure log-text operations (fork) live in core's
+  pirr-cli --json and the fuzz credibility report. It depends
+  on core only. Action-word parsing and formatting live in core's
   action_log.c instead.
 - src/app is the glue between core and the screen: pxl, input, rendering.
   It builds the pirr binary.
 - src/cli is a CLI over core and replay: action log replay, report,
-  save/load. It builds the pirr-cli binary.
+  state hash. It builds the pirr-cli binary.
 
 The strict flow is input -> actions -> sim_step -> state -> rendering.
 Never the reverse. Build commands and the oracle workflow are in

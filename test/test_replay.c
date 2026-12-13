@@ -31,7 +31,6 @@ main(void) {
     /* Synthetic 200-action log over seed 7. */
     pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     log.n = 200;
-    log.have_seed = 1;
     log.seed = 7;
     for (long i = 0; i < (long)log.n; i++) {
         switch (i % 8) {
@@ -102,39 +101,44 @@ main(void) {
         assert(pirr_replay_hash(&rp) == h);   /* map probes are read-only */
     }
 
-    /* Stop conditions: an all-wait log on seed 5 dies of thirst; the
-     * first step where "dead" holds must agree with a manual scan. */
+    /* Stop conditions: an all-wait log on seed 5 dies of thirst. The
+     * manual scan re-derives each predicate from the raw state (not
+     * from the engine's own evaluator), so first() is checked against
+     * an independent truth. */
     {
         pirr_action_log_t wl = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
         wl.n = 100000;   /* thirst death needs ~2.5 days of 10 s waits */
-        wl.have_seed = 1;
         wl.seed = 5;
         for (long i = 0; i < (long)wl.n; i++)
             buf[i] = PIRR_ACTION_WAIT;
         static pirr_replay_t rp;
         pirr_replay_open(&rp, &wl, 5);
-        pirr_cond_t dead = { .kind = PIRR_COND_DEAD };
-        assert(!pirr_cond_holds(&rp, &dead));
+        const pirr_entity_t *pl = &rp.sim.ents.ents[PIRR_PLAYER_ID];
+        assert(!pl->dead);
         long scan = -1;
         while (rp.step < rp.n) {
             pirr_replay_step(&rp);
-            if (pirr_cond_holds(&rp, &dead)) {
+            if (pl->dead) {
                 scan = rp.step;
                 break;
             }
         }
         assert(scan > 0);
         /* first() restarts from step 0 and must land on the same step */
+        pirr_cond_t dead = { .kind = PIRR_COND_DEAD };
         assert(pirr_replay_first(&rp, &dead) == scan);
-        assert(pirr_cond_holds(&rp, &dead));
+        assert(pl->dead);
         /* a never-true condition: needs are clamped at 0, never below */
         pirr_cond_t never = { .kind = PIRR_COND_NEED_LT,
                               .need = PIRR_NEED_THIRST, .thresh = 0.0f };
         assert(pirr_replay_first(&rp, &never) == -1);
+        assert(pl->needs.v[PIRR_NEED_THIRST] >= 0.0f);
         pirr_cond_t tile_w = { .kind = PIRR_COND_TILE_EQ,
                                .tile_kind = PIRR_TILE_WATER };
-        assert(pirr_replay_first(&rp, &tile_w) == -1 ||
-               pirr_cond_holds(&rp, &tile_w));
+        const long wstep = pirr_replay_first(&rp, &tile_w);
+        assert(wstep == -1 ||
+               pirr_world_tile(&rp.sim.world, pl->base.x, pl->base.y)->kind
+                   == PIRR_TILE_WATER);
         printf("ok: dead at step %ld (first agrees)\n", scan);
     }
 
@@ -174,7 +178,6 @@ main(void) {
         FILE *f = fopen(goldens[g], "r");
         assert(f);
         assert(pirr_action_log_load(f, &gl) == PIRR_ACTION_LOG_OK);
-        assert(gl.have_seed);
         char line[256];
         uint64_t want = 0;
         rewind(f);

@@ -2,13 +2,11 @@
  *
  * pirr [-h|--help] [--seed N] [--width W --height H]
  *                                    interactive window
- * pirr [--seed N] --log J --frames K --shots-dir D     offscreen replay:
- *   K evenly spaced P6 PPM frames, no display needed. The seed comes
- *   from --seed or the log's "# seed N" (both, with different values,
- *   is an error), like pirr-cli.
+ * pirr --log J --frames K --shots-dir D     offscreen replay: K evenly
+ *   spaced P6 PPM frames, no display needed; the log carries its seed.
  *
- * Without --seed the game starts on seed 1, no terminal prompt. The
- * window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
+ * Without --seed the interactive game starts on seed 1, no terminal
+ * prompt. The window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
  * --width/--height override it and F11 toggles fullscreen (the render
  * follows the actual canvas size). F2 toggles the dev HUD, ? the help
  * overlay, +/- zoom the view (1..4). On death the
@@ -24,7 +22,6 @@
 
 #include <assert.h>
 #include <errno.h>
-#include <inttypes.h>
 #include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -96,11 +93,10 @@ capture(pirr_render_t *view, pirr_sim_t *sim, const char *dir, int k) {
 
 /* Offscreen replay of an action log: capture `frames` PPM shots evenly
  * spaced over the action sequence, the last being the final state. The
- * log defaults to stdin, like pirr-cli; the seed merges like pirr-cli
- * too (--seed or the log's "# seed N", conflict is an error). */
+ * log defaults to stdin, like pirr-cli. */
 static int
-shots_main(const char *prog, int have_seed, uint64_t seed,
-           const char *log_path, long frames, const char *dir) {
+shots_main(const char *prog, const char *log_path, long frames,
+           const char *dir) {
     const char *jname = log_path ? log_path : "<stdin>";
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
@@ -116,6 +112,10 @@ shots_main(const char *prog, int have_seed, uint64_t seed,
                 PIRR_ACTION_LOG_MAGIC);
         return 3;
     }
+    if (lr == PIRR_ACTION_LOG_E_SEED) {
+        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, jname);
+        return 3;
+    }
     if (lr == PIRR_ACTION_LOG_E_LINE) {
         fprintf(stderr, "%s: %s: malformed line: %s", prog, jname,
                 log.err_line);
@@ -125,20 +125,7 @@ shots_main(const char *prog, int have_seed, uint64_t seed,
         fprintf(stderr, "%s: action log too large\n", prog);
         return 3;
     }
-    if (log.have_seed) {
-        if (have_seed && seed != log.seed) {
-            fprintf(stderr, "%s: --seed %" PRIu64 " conflicts with action log"
-                    " \"# seed %" PRIu64 "\"\n", prog, seed, log.seed);
-            return 3;
-        }
-        seed = log.seed;
-        have_seed = 1;
-    }
-    if (!have_seed) {
-        fprintf(stderr, "%s: no seed: pass --seed N or use a log with a"
-                " \"# seed N\" line\n", prog);
-        return 3;
-    }
+    const uint64_t seed = log.seed;
     const long n = (long)log.n;
 
     if (mkdir(dir, 0777) != 0 && errno != EEXIST) {
@@ -273,9 +260,14 @@ main(int argc, char **argv) {
     if (prc != 0)
         return 2;
 
-    if (cfg.shots_dir)
-        return shots_main(prog, cfg.have_seed, cfg.seed, cfg.log_path,
-                          cfg.frames, cfg.shots_dir);
+    if (cfg.shots_dir) {
+        if (cfg.have_seed) {
+            fprintf(stderr, "%s: --seed is interactive-only; the action log"
+                    " carries its seed\n", prog);
+            return 2;
+        }
+        return shots_main(prog, cfg.log_path, cfg.frames, cfg.shots_dir);
+    }
 
     pxl_app_cfg_t app_cfg = {
         .title = "pirr",

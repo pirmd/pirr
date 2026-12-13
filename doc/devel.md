@@ -17,7 +17,7 @@ The contributor reference: commands, file formats, oracles, debugging.
 
 Single-run CLI and log inspection over core and replay: plain replay
 with report and state hash, dump and map at a step, stop on a
-condition, fork a log. Full usage and exit
+condition. Full usage and exit
 codes: `pirr-cli -h` (source of truth: src/cli/main.c).
 
 ## Fuzz
@@ -48,14 +48,14 @@ only; this list says where.
 - Save (binary, little-endian via rlk serialize.h, portable): "PSIM" v8
   sim section, then the rlk world section and a "PSUM" v4 chunk summary
   section. Contract in src/core/sim.h and src/core/world.h, field
-  layout at the writers (src/core/sim.c, src/core/world.c), used by
-  pirr-cli --save/--load. Format history: v2 the clock in seconds, v3
-  entity needs and wounds, v4 the inventory, v5 the dead flag, v6 the
-  wound state machine and the death cause, v7 little-endian fields,
-  v8 the state + severity wound pair.
+  layout at the writers (src/core/sim.c, src/core/world.c), exercised by
+  the fuzz save-restore oracle and the core tests. Format history: v2
+  the clock in seconds, v3 entity needs and wounds, v4 the inventory,
+  v5 the dead flag, v6 the wound state machine and the death cause,
+  v7 little-endian fields, v8 the state + severity wound pair.
 - Shots: P6 PPM images (standard format), written by pirr --shots-dir.
-- Reports: JSON on stdout (standard format), written by pirr-cli
-  --report-json (single run, "pirr-report v5") and by fuzz_pirr
+- Reports: JSON on stdout (standard format), written by pirr-cli --json
+  (single run, "pirr-report v5") and by fuzz_pirr
   robustness/credibility (mass "pirr-fuzz-*" reports, byte-stable,
   tracked in fuzz/golden/).
 - DEPS: provenance stamp of the rlk/pxl commits the tracked oracles were
@@ -96,7 +96,7 @@ Replay one golden (the log carries its seed):
   ./pirr-cli test/golden/x.log
 
 To localize the first divergent action, compare old and new code:
-  ./pirr-cli --report-json - test/golden/x.log
+  ./pirr-cli --json test/golden/x.log
 The first checkpoint whose hash differs brackets the divergence in a
 64-step window; bisect inside it with --steps K --hash-only under both
 code states, then read the state at the first divergent step:
@@ -106,6 +106,6 @@ A fuzz log is self-contained too:
 
 ## Devlog captures
 
-./pirr --seed N --log F --frames K --shots-dir /tmp/pirr-shots writes P6 PPM
+./pirr --log F --frames K --shots-dir /tmp/pirr-shots writes P6 PPM
 frames offscreen, with no display. The shots dir is a scratch dir outside
 the repo (ephemeral, regenerable): nothing in the repo is gitignored for it.

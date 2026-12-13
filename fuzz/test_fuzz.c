@@ -31,7 +31,7 @@ static void
 check_policy(void) {
     pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     assert(pirr_fuzz_gen_policy(7, 256, &log) == 0);
-    assert(log.n == 256 && log.have_seed && log.seed == 7);
+    assert(log.n == 256 && log.seed == 7);
     char line[64];
     for (size_t i = 0; i < sizeof POLICY7 / sizeof *POLICY7; i++) {
         assert(pirr_action_log_format(&log.actions[i], line, sizeof line) > 0);
@@ -47,7 +47,7 @@ check_policy(void) {
                                .cap = PIRR_ACTION_LOG_CAP_MAX };
     assert(pirr_action_log_load(f, &log2) == PIRR_ACTION_LOG_OK);
     fclose(f);
-    assert(log2.n == log.n && log2.have_seed && log2.seed == 7);
+    assert(log2.n == log.n && log2.seed == 7);
     for (size_t i = 0; i < log.n; i++)
         assert(log2.actions[i].kind == log.actions[i].kind
                && log2.actions[i].arg == log.actions[i].arg
@@ -85,7 +85,7 @@ check_stdin(void) {
     rewind(f);
     FILE *out = tmpfile();
     assert(out);
-    assert(pirr_fuzz_stdin(f, 0, NULL, out) == 0);
+    assert(pirr_fuzz_stdin(f, NULL, out) == 0);
     fclose(f);
     rewind(out);
     char line[64];
@@ -99,7 +99,7 @@ check_stdin(void) {
     rewind(bad);
     FILE *out2 = tmpfile();
     assert(out2);
-    assert(pirr_fuzz_stdin(bad, 0, NULL, out2) == 3);
+    assert(pirr_fuzz_stdin(bad, NULL, out2) == 3);
     fclose(bad);
     fclose(out2);
     printf("ok: stdin mode (valid rc 0, garbage rc 3)\n");
@@ -191,7 +191,7 @@ check_ref(void) {
 
 /* Feed text to the stdin mode; returns its exit code. */
 static int
-stdin_rc(const char *text, size_t len, uint64_t seed, const char *dump) {
+stdin_rc(const char *text, size_t len, const char *dump) {
     FILE *f = tmpfile();
     assert(f);
     if (len && fwrite(text, 1, len, f) != len)
@@ -199,7 +199,7 @@ stdin_rc(const char *text, size_t len, uint64_t seed, const char *dump) {
     rewind(f);
     FILE *out = tmpfile();
     assert(out);
-    const int rc = pirr_fuzz_stdin(f, seed, dump, out);
+    const int rc = pirr_fuzz_stdin(f, dump, out);
     fclose(f);
     fclose(out);
     return rc;
@@ -232,29 +232,28 @@ check_stdin_cases(void) {
         "pirr-action-log v9\n# seed 99999999999999999999999\nwait\n";
     const char nul[] = "pirr-action-log v9\nwait\0wait\n";
     const char *padded = "pirr-action-log v9\n  # seed 42\nwait\n";
-    assert(stdin_rc(crlf, strlen(crlf), 0, NULL) == 3);
-    assert(stdin_rc("", 0, 0, NULL) == 3);
-    assert(stdin_rc(bad_act, strlen(bad_act), 0, NULL) == 3);
-    assert(stdin_rc(ovf, strlen(ovf), 0, NULL) == 3);
-    assert(stdin_rc(nul, sizeof nul - 1, 0, NULL) == 3);
-    assert(stdin_rc(padded, strlen(padded), 0, NULL) == 0);
-    /* --seed conflicting with the log's "# seed" -> rc 2; matching -> 0 */
+    assert(stdin_rc(crlf, strlen(crlf), NULL) == 3);
+    assert(stdin_rc("", 0, NULL) == 3);
+    assert(stdin_rc(bad_act, strlen(bad_act), NULL) == 3);
+    assert(stdin_rc(ovf, strlen(ovf), NULL) == 3);
+    assert(stdin_rc(nul, sizeof nul - 1, NULL) == 3);
+    assert(stdin_rc(padded, strlen(padded), NULL) == 0);
+    /* a log without a "# seed" line is rejected: rc 3 */
+    assert(stdin_rc("pirr-action-log v9\nwait\n", 25, NULL) == 3);
     FILE *f = tmpfile();
     assert(f);
     assert(pirr_fuzz_print_policy_log(7, 8, f) == 0);
     rewind(f);
     FILE *out = tmpfile();
     assert(out);
-    assert(pirr_fuzz_stdin(f, 5, NULL, out) == 2);
-    rewind(f);
-    assert(pirr_fuzz_stdin(f, 7, NULL, out) == 0);
+    assert(pirr_fuzz_stdin(f, NULL, out) == 0);
     fclose(f);
     fclose(out);
     /* PIRR_FUZZ_DUMP: the raw input is saved under the dump dir */
     char dir[] = "/tmp/pirr-fuzz-dump.XXXXXX";
     assert(mkdtemp(dir));
-    const char *ok = "pirr-action-log v9\nwait\n";
-    assert(stdin_rc(ok, strlen(ok), 0, dir) == 0);
+    const char *ok = "pirr-action-log v9\n# seed 1\nwait\n";
+    assert(stdin_rc(ok, strlen(ok), dir) == 0);
     DIR *d = opendir(dir);
     assert(d);
     struct dirent *de;

@@ -41,8 +41,6 @@ typedef struct {
     pirr_tile_kind_t tile_kind;  /* PIRR_COND_TILE_EQ */
 } pirr_cond_t;
 
-int pirr_cond_holds(const pirr_replay_t *rp, const pirr_cond_t *c);
-
 /* First step in [0..n] where cond holds, scanning from step 0 (the
  * replay restarts). Returns -1 when never true; the replay is left at
  * the returned step (or at n). */
@@ -70,6 +68,7 @@ typedef struct {
     int invariant_ok;
     int clock_ok;
     int needs_ok;
+    int needs_mono_ok;
     int cred_ok;
     int in_largest;
     const pirr_metrics_t *met;

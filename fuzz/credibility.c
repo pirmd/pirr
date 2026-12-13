@@ -110,7 +110,7 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
                               .hash = cp_h[0], .cp_hash = cp_h,
                               .cp_step = cp_s, .n_cp = 2,
                               .invariant_ok = 1, .clock_ok = 1, .needs_ok = 1,
-                              .met = &met };
+                              .needs_mono_ok = 1, .met = &met };
         rep.cred_ok = pirr_metrics_plausible(&met);
         const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
         rep.in_largest = pirr_metrics_in_largest(&sim.world, &met, &scr,

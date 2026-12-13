@@ -20,8 +20,8 @@ libm in the metrics path -- rlk_log2f_det). The oracle gate is
 tracked one (rc=1 on any diff; silently skipped when the oracle's
 "seeds" field != N), and `make fuzz` discards the report (>/dev/null).
 
-Single-case / AFL modes: `fuzz_pirr stdin [--seed N]` reads one v9 action
-log from stdin and replays it; `fuzz_pirr stdin-raw` feeds raw words
+Single-case / AFL modes: `fuzz_pirr stdin` reads one v9 action log (seed
+line included, required) from stdin and replays it; `fuzz_pirr stdin-raw`
 straight to the sim; `fuzz_pirr save-stdin` reads a raw pirr save
 (pirr_sim_save format) and loads it. Common contract: crash = signal,
 bad input = exit 3 (never returned by stdin-raw: every input decodes),

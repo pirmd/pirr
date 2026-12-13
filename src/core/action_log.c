@@ -94,32 +94,6 @@ pirr_action_log_format(const pirr_action_t *a, char *buf, size_t cap) {
     return fmt(buf, cap, "%s", pirr_act_kind_name(a->kind));
 }
 
-int
-pirr_action_log_fork(const pirr_action_log_t *src, long k,
-                     const pirr_action_t *extra, size_t n_extra, FILE *out) {
-    assert(src && out);
-    if (k < 0 || k > (long)src->n)
-        return -1;
-    if (fprintf(out, "%s\n", PIRR_ACTION_LOG_MAGIC) < 0)
-        return -1;
-    if (src->have_seed && fprintf(out, "# seed %" PRIu64 "\n", src->seed) < 0)
-        return -1;
-    char line[32];
-    for (long i = 0; i < k; i++) {
-        if (pirr_action_log_format(&src->actions[i], line, sizeof line) < 0)
-            return -1;
-        if (fprintf(out, "%s\n", line) < 0)
-            return -1;
-    }
-    for (size_t i = 0; i < n_extra; i++) {
-        if (pirr_action_log_format(&extra[i], line, sizeof line) < 0)
-            return -1;
-        if (fprintf(out, "%s\n", line) < 0)
-            return -1;
-    }
-    return ferror(out) ? -1 : 0;
-}
-
 /* Read one line into buf (cap bytes incl. NUL). Returns the line
  * length, -1 on EOF before any byte, -2 when the line does not fit
  * (the tail would be re-read as a new line and could parse as a valid
@@ -152,9 +126,9 @@ pirr_action_log_err_t
 pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
     assert(f && log && log->actions && log->cap > 0);
     log->n = 0;
-    log->have_seed = 0;
     log->seed = 0;
     log->err_line[0] = '\0';
+    int have_seed = 0;
 
     char line[256];
     long r = read_line(f, line, sizeof(line));
@@ -182,7 +156,7 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
             while (*p == ' ' || *p == '\t')
                 p++;
             if (strncmp(p, "# seed ", 7) == 0) {
-                if (log->have_seed) {   /* one seed line per log */
+                if (have_seed) {   /* one seed line per log */
                     snprintf(log->err_line, sizeof(log->err_line), "%s", line);
                     return PIRR_ACTION_LOG_E_LINE;
                 }
@@ -201,10 +175,12 @@ pirr_action_log_load(FILE *f, pirr_action_log_t *log) {
                     return PIRR_ACTION_LOG_E_LINE;
                 }
                 log->seed = v;
-                log->have_seed = 1;
+                have_seed = 1;
             }
         }
     }
+    if (!have_seed)
+        return PIRR_ACTION_LOG_E_SEED;
     return PIRR_ACTION_LOG_OK;
 }
 

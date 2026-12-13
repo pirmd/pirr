@@ -297,52 +297,9 @@ test_action_log_format_roundtrip(void) {
     assert(pirr_action_log_format(&bad, buf, sizeof buf) == -1);
 }
 
-/* Log fork: header + seed comment + k actions + extra, readable back. */
-static void
-test_action_log_fork(void) {
-    static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    log.n = 200;
-    log.have_seed = 1;
-    log.seed = 7;
-    for (long i = 0; i < (long)log.n; i++) {
-        switch (i % 8) {
-        case 0: case 3: case 5:
-            buf[i] = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = 1 };
-            break;
-        case 1:
-            buf[i] = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dy = 1 };
-            break;
-        case 2: buf[i] = PIRR_ACTION_WAIT; break;
-        case 4: buf[i] = PIRR_ACTION_REST; break;
-        case 6: buf[i] = PIRR_ACTION_DRINK; break;
-        default:
-            buf[i] = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .dx = -1 };
-            break;
-        }
-    }
-
-    pirr_action_t extra[2] = {
-        { .kind = PIRR_ACT_MOVE, .dx = 0, .dy = -1 },
-        PIRR_ACTION_DRINK,
-    };
-    FILE *f = tmpfile();
-    assert(f);
-    assert(pirr_action_log_fork(&log, 100, extra, 2, f) == 0);
-    assert(pirr_action_log_fork(&log, -1, NULL, 0, f) == -1);
-    assert(pirr_action_log_fork(&log, (long)log.n + 1, NULL, 0, f) == -1);
-    rewind(f);
-    static pirr_action_t buf2[PIRR_ACTION_LOG_CAP_MAX];
-    pirr_action_log_t fl = { .actions = buf2, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    assert(pirr_action_log_load(f, &fl) == PIRR_ACTION_LOG_OK);
-    fclose(f);
-    assert(fl.n == 102 && fl.have_seed && fl.seed == 7);
-    assert(memcmp(fl.actions, buf, 100 * sizeof(pirr_action_t)) == 0);
-    assert(memcmp(fl.actions + 100, extra, sizeof extra) == 0);
-}
-
 /* Whole-log loader: header check, seed comment, action count, and each
- * error code (bad header, malformed line with err_line, cap exceeded). */
+ * error code (bad header, missing seed, malformed line with err_line,
+ * cap exceeded). */
 static void
 test_action_log_load(void) {
     static pirr_action_t acts[4];
@@ -354,7 +311,7 @@ test_action_log_load(void) {
     rewind(f);
     assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
     fclose(f);
-    assert(log.n == 3 && log.have_seed && log.seed == 42);
+    assert(log.n == 3 && log.seed == 42);
     assert(acts[0].kind == PIRR_ACT_MOVE && acts[0].dy == -1);
     assert(acts[1].kind == PIRR_ACT_WAIT && acts[2].kind == PIRR_ACT_MOVE &&
            acts[2].dx == 1 && acts[2].dy == -1);
@@ -382,6 +339,15 @@ test_action_log_load(void) {
     rewind(f);
     assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
     assert(strstr(log.err_line, "# seed abc") != NULL);
+    fclose(f);
+
+    /* a log without any "# seed N" line is rejected: the format
+     * mandates the seed */
+    f = tmpfile();
+    assert(f);
+    fputs("pirr-action-log v9\nwait\n", f);
+    rewind(f);
+    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_SEED);
     fclose(f);
 
     f = tmpfile();
@@ -439,7 +405,7 @@ test_action_log_load(void) {
     fputs("pirr-action-log v9\n# seed 052\nwait\n", f);  /* not octal */
     rewind(f);
     assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
-    assert(log.have_seed && log.seed == 52 && log.n == 1);
+    assert(log.seed == 52 && log.n == 1);
     fclose(f);
 
     f = tmpfile();
@@ -500,7 +466,7 @@ test_action_log_load(void) {
     /* a final line without trailing newline still loads */
     f = tmpfile();
     assert(f);
-    fputs("pirr-action-log v9\nwait", f);
+    fputs("pirr-action-log v9\n# seed 1\nwait", f);
     rewind(f);
     assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
     assert(log.n == 1 && acts[0].kind == PIRR_ACT_WAIT);
@@ -521,7 +487,7 @@ test_action_log_load_path(void) {
     assert(fputs("pirr-action-log v9\n# seed 42\nmove N\nwait\n", f) >= 0);
     assert(fclose(f) == 0);
     assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_OK);
-    assert(log.n == 2 && log.have_seed && log.seed == 42);
+    assert(log.n == 2 && log.seed == 42);
     assert(acts[0].kind == PIRR_ACT_MOVE && acts[1].kind == PIRR_ACT_WAIT);
     assert(unlink(path) == 0);
     assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_E_OPEN);
@@ -1083,7 +1049,6 @@ main(void) {
     test_act_kind_name();
     test_action_log_parse();
     test_action_log_format_roundtrip();
-    test_action_log_fork();
     test_action_log_load();
     test_action_log_load_path();
     test_sim_place_marks_tile();
