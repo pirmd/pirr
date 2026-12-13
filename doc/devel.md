@@ -1,5 +1,7 @@
 # Development
 
+The contributor reference: commands, file formats, oracles, debugging.
+
 ## Commands
 
 - make            build pirr + pirr-cli at the repo root
@@ -61,13 +63,15 @@ only; this list says where.
 
 ## Oracles
 
+An oracle is a tracked reference output compared on every run; a diff
+means a mechanics change, never silent.
+
 Golden replays. Each test/golden/*.log is one self-contained case: a
 "# seed N" and a "# hash H" header (comment lines, ignored by the parser)
 carry the seed and the expected final state hash. make test replays each
-log and byte-compares the hash. A changed hash means a mechanics change,
-and it is never silent. When the change is intended (sim_step, action
-format, worldgen), bump the action log magic and re-record the "# hash"
-lines in the same commit:
+log and byte-compares the hash. When the change is intended (sim_step,
+action format, worldgen), bump the action log magic and re-record the
+"# hash" lines in the same commit:
   for j in test/golden/*.log; do
     h=$(./pirr-cli --hash-only "$j")
     sed "s/^# hash .*/# hash $h/" "$j" > "$j.new" && mv "$j.new" "$j"

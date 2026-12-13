@@ -168,8 +168,7 @@ typedef struct {
 /* Advance the needs of one entity by dt seconds of action clock,
  * clamped to [0,1]. Warmth is not a drain: it relaxes toward an
  * equilibrium of felt temperature, cover and effort -- negative on a
- * cold night, so warmth sinks to 0 and the caller flags death. The
- * drain model and rates: doc/entity.md. */
+ * cold night, so warmth sinks to 0 and the caller flags death. */
 void pirr_needs_update(pirr_needs_t *n, const pirr_wound_t *wound,
                        uint64_t dt, const pirr_needs_ctx_t *ctx);
 

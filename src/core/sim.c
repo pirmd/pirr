@@ -6,8 +6,7 @@
 
 #include "sim.h"
 
-/* Action-side tuning knobs; drain rates live in entity.c, the game
- * effect in doc/entity.md. */
+/* Action-side tuning knobs; drain rates live in entity.c. */
 #define DRINK_RESTORE   0.5f   /* thirst restored by one drink */
 #define BED_BRANCHES    2      /* branches laid as a sleep bed */
 #define BED_COVER_BONUS 0.30f  /* bed insulation on the sleep */
@@ -394,8 +393,7 @@ pirr_sim_hash(const pirr_sim_t *sim) {
 
 /* Sim save section, written before the world sections: magic, version,
  * seed, clock, entity count, then per entity (x, y, needs, wound, dead,
- * dead_cause, inventory). Contract in sim.h, format history in
- * doc/devel.md. */
+ * dead_cause, inventory). Contract in sim.h. */
 #define SIM_SAVE_MAGIC   0x5053494Du   /* "PSIM" */
 #define SIM_SAVE_VERSION 8u
 

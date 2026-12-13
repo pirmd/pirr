@@ -1,5 +1,5 @@
 /* pirr-cli - deterministic CLI over the pirr core (no rendering).
- * Full flag list (doc/devel.md summarizes the common ones):
+ * Full flag list:
  *   pirr-cli [-h|--help] [--seed N] [--steps K] [--report-json out.json|-]
  *             [--hash-only] [--load in.bin] [--save out.bin] [log]
  *

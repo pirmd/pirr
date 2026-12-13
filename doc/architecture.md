@@ -75,8 +75,7 @@ equilibrium. The full cascade is the contract in entity.h.
 
 Wounds progress on their own clock (pirr_wound_update), on deterministic
 rolls hashed from seed, clock and id; the progression contract is in
-entity.h. A risky move under fatigue, or felling wood with no stone in
-the pack, can wound the mover.
+entity.h. Some actions can wound the mover (doc/entity.md).
 
 An entity dies when a reservoir reaches 0 (cold, thirst, hunger,
 exhaustion) or an infected wound at the severity cap worsens. The cause is
@@ -85,10 +84,9 @@ else happens. Needs, wounds, the dead flag and cause are folded into
 pirr_sim_hash and stored in saves.
 
 Needs are continuous reservoirs; the tiers P0..P3 (pirr_need_tier)
-double as the sim's discrete thresholds (sleep cut at P3, risky move
-at fatigue P2, drain cascade at P2) and drive the keywords and
+double as the sim's discrete thresholds and drive the keywords and
 messages of the app, never bars. The wound follows the same ramp on
-its severity. The knobs and their game effect are documented in
+its severity. The thresholds and their game effect are in
 doc/entity.md.
 
 ## Items and forage
@@ -98,24 +96,17 @@ stones: kind, mass in kg, nutrition). The pack is bounded by a total mass
 limit (PIRR_CARRY_LIMIT_KG). Carried mass tires the mover.
 
 What grows on a tile is a pure function of the seed and the tile (kind
-and values). Fertile grass or sand grows berries, rock holds stones, and
-a forest tile is felled by `cut` into branches (a tile diff turning it to
-grass). `take` picks up everything pickable on a tile and marks it
-harvested (another flag diff). `drink` restores thirst next to water,
-`eat <index>` eats an edible pack item, `clean` cleans a fresh wound
-next to water.
-
-These are action log lines with their own time cost (action_log.h, log
-v9). A blocked action still costs its time, and the clock advance is
-the sum of the action costs -- except a sleep, cut short when a need
-reaches P3 ("Rest, sleep and cold").
+and values); the forage rules and yields are entity knobs
+(doc/entity.md). `take`, `drink`, `eat <index>`, `clean` and `cut` are
+action log lines with their own time cost (action_log.h, log v9). A
+blocked action still costs its time, and the clock advance is the sum
+of the action costs -- except a sleep ("Rest, sleep and cold").
 
 ## Rest, sleep and cold
 
-`rest` (10 min) and `sleep` (up to 8 h) are log lines too. Resting
-recovers fatigue and halves the other drains. Warmth relaxes toward an
-equilibrium set by the felt temperature (air minus an altitude lapse),
-sheltered by the tile cover and raised by metabolic heat when moving.
+`rest` and `sleep` are log lines too. Resting recovers fatigue and
+halves the other drains; the warmth equilibrium is entity side
+(doc/entity.md).
 
 A `sleep` lays branches from the pack as an insulating bed. That is a
 condition on the action, not a recipe. A sleep is cut short when a need
@@ -133,27 +124,23 @@ reads in days, tiles and kilos:
   so play time grows with the number of actions, not with the wall
   clock. Three simulated days (259200 s) are nine sleeps (nine key
   presses) or 129600 moves.
-- Distance is the tile. There is no meters-per-tile constant: meters exist
-  only for altitude (PIRR_ALT_SCALE_M maps the altitude field to
-  0..1200 m, sea level at 480 m, lapse 0.0065 C/m). The 2 s move cost is a
-  game pace, not a physical speed, and the latitude temperature gradient
-  (world.c, 512 tiles per 22 C) is a worldgen gradient, not a geographic
-  scale. A chunk is 32 tiles, the loaded window 96x96 tiles, and the
-  spawn guarantees water within a Chebyshev radius of 4 tiles.
-- Needs are ratios against the clock: thirst empties in 2.5 days, hunger
-  in 10 days, idle fatigue in 2 days, walking fatigue in 8 h. One drink
-  restores 0.5 thirst, one berry 0.2 hunger: one 8 h sleep covers about a
-  day of walking, one drink 1.25 days, one berry 2 days. These ratios, not
-  the absolute seconds, are the design contract.
-- Mass is in kg: berry 0.2, branch 1.5, stone 2.0. The pack holds 32 items
-  and 15 kg, and the carried load adds up to 50% fatigue drain on moves.
+- Distance is the tile. There is no meters-per-tile constant: meters
+  exist only for altitude, and the altitude scale and the latitude
+  temperature gradient are worldgen tuning (doc/worldgen.md). The 2 s
+  move cost is a game pace, not a physical speed. A chunk is 32 tiles,
+  the loaded window 96x96 tiles.
+- Needs are ratios against the clock -- the ratios, not the absolute
+  seconds, are the design contract; drain and restore rates are entity
+  knobs (doc/entity.md).
+- Mass is in kg; item masses, pack caps and the carried-load drain are
+  entity knobs (doc/entity.md).
 - On screen a tile is 16 px times the zoom (1..4, default 2): the default
   960x720 window shows 30x22 tiles, camera centered on the player.
 
 ## Determinism
 
 The final state is a pure function of the seed and the action log; the
-fold is pirr_sim_hash (concepts.md, "State hash"). Reference hashes
+fold is pirr_sim_hash (doc/concepts.md, "State hash"). Reference hashes
 live in test/golden/, replayed by make test; the never-silent rule for a
 moved hash is in doc/devel.md, "Oracles".
 

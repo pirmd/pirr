@@ -6,9 +6,8 @@
  * rejected as malformed). A line is a bare action word, "move DIR"
  * (N E S W NE NW SE SW) or "eat INDEX"; blank lines and '#' comments
  * are ignored, and one "# seed N" comment line (N unsigned decimal)
- * carries the replay seed. Words and costs: action.h; format history:
- * doc/devel.md. Any new action or changed semantics bumps the version
- * and the magic. */
+ * carries the replay seed. Words and costs: action.h. Any new action
+ * or changed semantics bumps the version and the magic. */
 
 #include <stddef.h>
 #include <stdint.h>

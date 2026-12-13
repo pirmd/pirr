@@ -1,4 +1,4 @@
-# PIRR - Naming conventions
+# Naming conventions
 
 Base C conventions (verbs, counts and sizes, argument order) live in
 rlk/doc/conventions.md, which pirr follows; this file lists only

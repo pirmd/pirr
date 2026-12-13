@@ -1,4 +1,4 @@
-# pirr -- Pitch
+# Pitch
 
 ## In one sentence
 
@@ -86,7 +86,7 @@ They provide material and knowledge, never ready-made work.
 
 ## Scale
 
-At the start, the human scale: a 1 m tile, time in actions, a territory of a
+At the start, the human scale: the tile, time in actions, a territory of a
 few km2. Semantic zoom (territory-scale management, time in days or seasons)
 is a considered extension, not an initial goal.
 

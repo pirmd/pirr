@@ -4,42 +4,48 @@ pirr
 Survival and rebuilding roguelike in a rural world emptied of its people:
 a few simple rules let the player and the world write the story.
 
-Solo, desktop. One game = one character's life, ending at death without an
-heir; the world, however, persists. Survive first (eat, drink, keep warm,
-rest, heal), then settle, build, farm, learn, and meet the rare other
-characters. No levels, no quests: variety comes from the world (random
-events, ecology, decay), never from tasks to repeat.
+Solo, desktop. One game = one character's life, ending at death without
+an heir; the world, however, persists.
+
+Playable today: the survival loop -- walk, drink, forage, eat, rest,
+sleep, wounds, death. The rest -- settling, building, farming, the
+rare others -- is the road ahead, told entry by entry in devlog/.
+
+![pirr gameplay, zoom 2](devlog/img/022-zoom2-full.png)
 
 Play:
   ./pirr [--seed N] [--width W] [--height H]
-                      # --seed: game seed (1 by default)
-                      # --width, --height: window size (960x720 by default)
-                      # keys: ? in-game help overlay; doc/manual.md lists them
+                          # options and keys: ? overlay, doc/manual.md
 
 Binaries:
   pirr       the game (pxl window, keyboard input, turn-by-turn)
   pirr-cli   CLI over the core simulation (log replay, report + state hash)
 
-Build & dev:
+Build (the Makefiles use BSD make; `bmake` or `pmake` on Linux):
+  Requires sibling checkouts of the rlk and pxl libraries. Copy
+  config.mk.example to config.mk to customize CFLAGS (sanitizers) or
+  their paths; the pxl backend is set on the pxl side.
+
   make              # pirr + pirr-cli binaries at the repo root
   make test         # unit tests + golden replays
-  make lint         # shellcheck + static analysis (-Werror)
-  make fuzz         # fuzz oracles, byte-compared to fuzz/golden/
-  make check        # full gate, slow: lint + test + fuzz + deps stamp
+  # lint, fuzz, the full gate, debugging: doc/devel.md
 
-  Copy config.mk.example to config.mk to customize CFLAGS (sanitizers) or
-  the rlk/pxl paths; the pxl backend is set on the pxl side.
+Player docs:
+  doc/pitch.md          # the pitch: what the game wants to be
+  doc/manual.md         # the player manual: launch, screen, keys
+  doc/concepts.md       # the game's vocabulary, one definition each
 
-  Note: the Makefiles use BSD make (on Linux, run `bmake` or `pmake` instead of
-        GNU make).
+Developer docs:
+  doc/architecture.md   # modules, world model, scales, determinism
+  doc/devel.md          # commands, file formats, oracles, debugging
+  doc/entity.md         # entity knobs, in game terms
+  doc/worldgen.md       # worldgen knobs, in game terms
+  doc/conventions.md    # pirr naming, on top of rlk's
+  fuzz/README           # the fuzz oracle gate
+  devlog/               # dated entries: what the game can do
 
-Documentation:
-  doc/pitch.md          # the pitch
-  doc/manual.md         # the player manual: launch and keys
-  doc/concepts.md       # game concepts, one definition each, as they land
-  doc/architecture.md   # module layering + world model
-  doc/devel.md          # build/test commands, oracles, debugging
-  devlog/               # dated entries telling what the game can now do
+Sibling libraries, as in-repo directories: rlk (procedural world
+generation), pxl (pixels, window, input).
 
 License:
   MIT. See LICENSE.

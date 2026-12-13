@@ -7,8 +7,8 @@
  *   from --seed or the log's "# seed N" (both, with different values,
  *   is an error), like pirr-cli.
  *
- * Without --seed the game starts on seed 1 (same default as pirr-cli), no
- * terminal prompt. The window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
+ * Without --seed the game starts on seed 1, no terminal prompt. The
+ * window defaults to PIRR_WIN_W x PIRR_WIN_H (960x720);
  * --width/--height override it and F11 toggles fullscreen (the render
  * follows the actual canvas size). F2 toggles the dev HUD, ? the help
  * overlay, +/- zoom the view (1..4). On death the

@@ -66,8 +66,8 @@ void pirr_sim_init(pirr_sim_t *sim, uint64_t seed, pirr_world_buffers_t *buf);
 /* Step the sim by one action: state_n = step(state_n-1, action_n).
  * The clock advances by pirr_action_cost (blocked actions cost their
  * time too, SLEEP is cut short at tier P3, PIRR_ACT_NONE is a no-op);
- * the per-action effects, aging and death live in doc/architecture.md.
- * Returns 1 if the player moved, else 0. */
+ * applied actions age all entities and can kill them. Returns 1 if
+ * the player moved, else 0. */
 int pirr_sim_step(pirr_sim_t *sim, pirr_action_t a);
 
 /* Contextual action query: the action the contextual key would
