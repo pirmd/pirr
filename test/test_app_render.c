@@ -1,5 +1,4 @@
-/* App-layer render tests, headless: offscreen pxl canvas over a plain
- * pixel buffer -- no window, no display. Links tiles.c + render.c + libpxl. */
+/* Headless render tests: offscreen pxl canvas, no window, no display. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -113,7 +112,7 @@ test_render_marker(void) {
 }
 
 /* Death screen: a dead player gets the 3-line record (title in accent
- * color, cause + seed lines) instead of the world. */
+ * color) instead of the world. */
 static void
 test_render_death_screen(void) {
     pirr_sim_t s;
@@ -142,9 +141,8 @@ test_render_death_screen(void) {
            PIRR_PALETTE[PAL_CLOTH]);
 }
 
-/* The layout follows the actual canvas size, not the PIRR_WIN_W/H default
- * (window resized by drag or fullscreen): drawing into a
- * smaller buffer still centers the player on that buffer. */
+/* The layout follows the actual canvas size, not the PIRR_WIN_W/H
+ * default (window resized by drag or fullscreen). */
 static void
 test_render_follows_canvas_size(void) {
     pirr_sim_t s;
@@ -162,9 +160,8 @@ test_render_follows_canvas_size(void) {
     assert(small[H / 2 * W + W / 2] == PIRR_PALETTE[PAL_CLOTH]);
 }
 
-/* Odd canvas size (as in fullscreen on a non-multiple-of-16 resolution):
- * the tile field must cover the whole canvas -- no uncovered band on any
- * edge -- while the player stays centered. */
+/* Odd canvas size (fullscreen on a non-multiple-of-16 resolution): the
+ * tile field must cover the whole canvas, player centered. */
 static void
 test_render_covers_odd_canvas(void) {
     pirr_sim_t s;
@@ -186,10 +183,9 @@ test_render_covers_odd_canvas(void) {
     assert(odd[H / 2 * W + W / 2] == PIRR_PALETTE[PAL_CLOTH]);
 }
 
-/* Screen larger than the loaded 96x96 window (fullscreen): the lookup is
- * clamped to the window, so every pixel stays covered no matter where the
- * camera stands inside the window -- no band, no variability. Walk the
- * player across a chunk boundary (window slides) and re-check. */
+/* Screen larger than the loaded 96x96 window (fullscreen): the lookup
+ * is clamped to the window, so every pixel stays covered while the
+ * window slides (walk across a chunk boundary and re-check). */
 static void
 test_render_covers_screen_larger_than_window(void) {
     pirr_sim_t s;
@@ -219,8 +215,7 @@ test_render_covers_screen_larger_than_window(void) {
 }
 
 /* The message line carries the action result, posted once per applied
- * action: a drink attempt posts its outcome, the next frame without a new
- * action does not repost, and a wait (no message) leaves the line alone. */
+ * action; a wait (no message) leaves the line alone. */
 static void
 test_render_action_message(void) {
     pirr_sim_t s;
@@ -248,13 +243,9 @@ test_render_action_message(void) {
     assert(r.msg[0] == '\0');
 }
 
-/* The dev HUD (clock included) is hidden by default: with show_dev off the
- * top-left block is pure terrain, and toggling back off restores the exact
- * same pixels -- the clock is not a special case. Toggling on adds the
- * HUD-colored lines over the same terrain (no sim action between frames, so
- * any new HUD pixel comes from the dev text). Text over the map carries a
- * dark outline -- checked on the death screen, where the buffer was cleared
- * to 0 and the world is not drawn, so outline pixels there can only come
+/* The dev HUD is hidden by default: toggling it off restores the exact
+ * same pixels. Text over the map carries a dark outline, checked on the
+ * death screen over a cleared buffer where outline pixels can only come
  * from the text edge. */
 static void
 test_render_dev_hud_toggle_and_outline(void) {
@@ -311,9 +302,8 @@ test_render_dev_hud_toggle_and_outline(void) {
     assert(outline > 20);   /* "You are dead." has a dark edge */
 }
 
-/* While a need sits at P2/P3, the message line insists: the top alert is
- * re-posted every MSG_REPEAT_FRAMES frames, not only on tier entry. An
- * action result on the repeat frame still wins. */
+/* While a need sits at P2/P3, the top alert is re-posted every
+ * MSG_REPEAT_FRAMES frames, not only on tier entry. */
 static void
 test_render_message_repeat(void) {
     pirr_sim_t s;
@@ -351,10 +341,9 @@ test_render_message_repeat(void) {
     assert(strcmp(r.msg, water ? "You drink." : "No water nearby.") == 0);
 }
 
-/* The help overlay (?) is a modal dark panel over the map: toggled on, the
- * central block gains panel (PAL_OUTLINE) and text (PAL_HUD) pixels over the
- * same terrain; toggled back off, the block is pixel-identical to the first
- * frame. */
+/* The help overlay (?) is a modal dark panel over the map: toggled on,
+ * the block gains panel and text pixels; toggled back off, the block is
+ * pixel-identical to the first frame. */
 static void
 test_render_help_overlay(void) {
     pirr_sim_t s;
@@ -407,9 +396,7 @@ test_render_help_overlay(void) {
                    blk[(y - CY0) * (CX1 - CX0) + (x - CX0)]);
 }
 
-/* Zoom z scales tiles, sprite and text together (base tile stays 16 px):
- * at z=2 the canvas is still fully covered, the player stays centered, and
- * the message line is drawn scaled at the bottom. The zoom factor is
+/* Zoom z scales tiles, sprite and text together; the zoom factor is
  * clamped to 1..4. */
 static void
 test_render_zoom(void) {
@@ -461,9 +448,8 @@ test_render_zoom(void) {
     assert(memcmp(ref, fb, sizeof fb) == 0);
 }
 
-/* Every living entity is drawn, not just the player: a second entity
- * pushed next to the player gets its sprite at the expected screen
- * position; a dead entity is skipped. */
+/* Every living entity is drawn, not just the player; a dead entity is
+ * skipped. */
 static void
 test_render_all_entities(void) {
     pirr_sim_t s;

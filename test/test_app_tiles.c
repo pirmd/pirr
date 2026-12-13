@@ -1,5 +1,5 @@
-/* App-layer tileset tests: palette, atlas generation, tile index mapping.
- * Links tiles.c only -- pxl headers suffice, no libpxl symbols needed. */
+/* Tileset producer: atlas geometry, determinism, baked content, index
+ * bijection. */
 #include <assert.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -70,9 +70,8 @@ test_tileset_content(void) {
         }
 
     /* hillshading baked in the atlas: mean luminance is non-decreasing
-     * with the shade level and strictly darker at level 0 than at the
-     * brightest level, for every kind and variant (top levels can clamp
-     * to the base color, hence non-strict) */
+     * with the shade level and strictly darker at level 0 (top levels
+     * can clamp to the base color, hence non-strict) */
     for (int kind = 0; kind < PIRR_TILE_COUNT; kind++)
         for (int v = 0; v < PIRR_N_VARIANTS; v++) {
             long prev = -1, first = -1;
@@ -95,8 +94,8 @@ test_tileset_content(void) {
                   PIRR_TILE_PX * PIRR_TILE_PX * sizeof(pxl_t)) != 0
            || tile_lum(&t, i0) != tile_lum(&t, i1));
 
-    /* sprite tile: opaque pixels use palette colors only, and it carries
-     * both the outline and the accent of the marker scheme */
+    /* sprite tile: opaque pixels use palette colors only, with both the
+     * outline and the accent of the marker scheme */
     int nonzero = 0, outline = 0, accent = 0;
     const pxl_t *sp = tile_pixels(&t, PIRR_SPRITE_TILE);
     for (int py = 0; py < PIRR_TILE_PX; py++)

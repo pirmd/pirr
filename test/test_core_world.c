@@ -103,9 +103,8 @@ test_world_accessor_bounds(void) {
 }
 
 /* Seam coherence: every loaded window tile is exactly the single-tile
- * evaluation of the chunked world -- no artefact at chunk or window
- * borders. Also, the macro layer (field slot 0 = altitude) agrees with the
- * fine vals. */
+ * evaluation of the chunked world; the macro layer (field slot 0 =
+ * altitude) agrees with the fine vals. */
 static void
 test_world_window_matches_single_tile_eval(void) {
     static pirr_world_buffers_t b1;
@@ -196,10 +195,9 @@ test_world_spawn_plausible(void) {
     }
 }
 
-/* Traces: pirr_world_set records a diff, updates the loaded window tile
- * immediately and is visible to single-tile evaluation. Setting the same
- * tile twice replaces the diff (ndiffs does not grow); setting outside
- * the window only records the diff. */
+/* Traces: pirr_world_set updates the loaded window tile, is visible to
+ * single-tile evaluation, replaces the diff on a re-set, and records
+ * outside the window. */
 static void
 test_world_set_applies_everywhere(void) {
     static pirr_world_buffers_t b1;
@@ -238,8 +236,7 @@ test_world_set_applies_everywhere(void) {
 }
 
 /* Save/load: a marker posed in one world is found after save + load into
- * a fresh world of the same seed, and every other window tile is exactly
- * the pure regeneration. A save from another seed is rejected. */
+ * a fresh world of the same seed; a save from another seed is rejected. */
 static void
 test_world_save_load_roundtrip(void) {
     static pirr_world_buffers_t b1, b2, b3;
@@ -289,8 +286,8 @@ test_world_save_load_roundtrip(void) {
 }
 
 /* Corrupted save: a diff with an out-of-range tile kind or an undefined
- * flag bit is rejected before any regen (no out-of-bounds table access),
- * and the failed load leaves the diff list empty. */
+ * flag bit is rejected before any regen; the failed load leaves the diff
+ * list empty. */
 static void
 test_world_load_rejects_bad_diff(void) {
     static pirr_world_buffers_t b1, b2;
@@ -342,9 +339,8 @@ test_world_load_rejects_bad_diff(void) {
 }
 
 /* Chunk summary: the stored summaries of the loaded window match a
- * brute-force recomputation from single-tile evaluation + macro fields
- * (debug invariant: summary consistent with regenerated content), with the
- * future fields present and zero. */
+ * brute-force recomputation from single-tile evaluation + macro fields,
+ * with the future fields present and zero. */
 static void
 test_world_summary_matches_recompute(void) {
     static pirr_world_buffers_t b1;
@@ -427,10 +423,8 @@ test_world_summary_set_updates(void) {
 }
 
 /* Visit timestamps + save/load: sync stamps last_visit on the visited
- * chunk; after save + load into a fresh same-seed world the record is
- * identical (including last_visit, which the post-load regen does not
- * clobber); an on-demand summary of a never-loaded chunk matches the
- * stored one bit for bit once the window moves there. */
+ * chunk, survives save + load, and an on-demand summary of a never-loaded
+ * chunk matches the stored one once the window moves there. */
 static void
 test_world_summary_visit_save_load(void) {
     static pirr_world_buffers_t b1, b2;
@@ -490,10 +484,8 @@ test_world_summary_visit_save_load(void) {
     fclose(f);
 }
 
-/* tile_anywhere / alt_anywhere outside the window: evaluated on the
- * spot (pure worldgen + diffs), identical to the window tile once
- * the window slides onto it; inside, alt_anywhere equals the vals
- * altitude. */
+/* tile_anywhere / alt_anywhere outside the window: pure worldgen + diffs,
+ * identical to the window tile once the window slides onto it. */
 static void
 test_world_tile_anywhere_outside_window(void) {
     static pirr_world_buffers_t b1;

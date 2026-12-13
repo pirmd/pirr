@@ -4,8 +4,8 @@ PIRR_ROOT = ${.CURDIR:H:H}
 
 LIB = libpirr-core.a
 
-SRC = action_log.c world.c metrics.c sim.c entity.c
-HDR = pirr.h action.h action_log.h world.h metrics.h sim.h entity.h
+SRC = action_log.c world.c metrics.c sim.c entity.c item.c
+HDR = pirr.h action.h action_log.h world.h metrics.h sim.h entity.h item.h
 
 -include $(PIRR_ROOT)/config.mk
 .include "$(PIRR_ROOT)/Makefile.inc"

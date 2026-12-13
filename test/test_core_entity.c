@@ -39,8 +39,8 @@ test_entity_init_full(void) {
 }
 
 /* Over long waits the draining needs decrease monotonically, stay in
- * [0,1], their tier never decreases, and thirst reaches P3 (20000 waits
- * = 200000 s > 0.85 * 2.5 days even at the slowest drain). */
+ * [0,1], and thirst reaches P3 (20000 waits = 200000 s even at the
+ * slowest drain). */
 static void
 test_needs_drain_and_tiers(void) {
     pirr_sim_t s;

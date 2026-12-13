@@ -4,7 +4,7 @@ Four modules, with a single direction of dependencies:
 
 - src/core is the headless simulation. It depends on rlk only. It runs
   with no display, no input and no wall clock. Its modules are action,
-  action_log, entity, world, metrics and sim. Consumers include core
+  action_log, item, entity, world, metrics and sim. Consumers include core
   only through the pirr.h umbrella header.
 - src/replay is the linear replay engine over an action log: state at
   step K is f(seed, log[0..K]), reached by plain forward replay (a
@@ -96,7 +96,7 @@ stones: kind, mass in kg, nutrition). The pack is bounded by a total mass
 limit (PIRR_CARRY_LIMIT_KG). Carried mass tires the mover.
 
 What grows on a tile is a pure function of the seed and the tile (kind
-and values); the forage rules and yields are entity knobs
+and values); the forage rules and yields are item knobs
 (doc/entity.md). `take`, `drink`, `eat <index>`, `clean` and `cut` are
 action log lines with their own time cost (action_log.h, log v9). A
 blocked action still costs its time, and the clock advance is the sum
@@ -132,8 +132,8 @@ reads in days, tiles and kilos:
 - Needs are ratios against the clock -- the ratios, not the absolute
   seconds, are the design contract; drain and restore rates are entity
   knobs (doc/entity.md).
-- Mass is in kg; item masses, pack caps and the carried-load drain are
-  entity knobs (doc/entity.md).
+- Mass is in kg; item masses are item knobs, pack caps and the
+  carried-load drain are entity knobs (doc/entity.md).
 - On screen a tile is 16 px times the zoom (1..4, default 2): the default
   960x720 window shows 30x22 tiles, camera centered on the player.
 

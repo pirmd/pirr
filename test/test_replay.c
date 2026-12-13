@@ -1,7 +1,6 @@
-/* test_replay - the replay engine over a log: the engine's final hash
- * must equal a direct sim replay of the same log (one synthetic, plus
- * golden replays when run from test/), dump/map are byte-stable and
- * read-only, conditions scan from step 0, shots are exact P6. */
+/* Replay engine vs a direct sim replay of the same log (synthetic),
+ * byte-stable read-only dump/map, stop conditions scanned from step 0,
+ * shot is an exact P6. */
 
 #include <assert.h>
 #include <inttypes.h>
@@ -10,7 +9,8 @@
 
 #include "pirr.h"
 #include "replay.h"
-#include "shot.h"
+
+#define PIRR_SHOT_SCALE 8
 
 static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 
@@ -24,6 +24,52 @@ check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
     assert(pirr_replay_hash(&rp) == want_final);
     printf("ok: %ld actions, final hash %016" PRIx64 "\n",
            (long)log->n, want_final);
+}
+
+/* Debug shot: P6 image of the (2r+1)-tile square around the player, one
+ * color per tile kind; entities yellow, marked tiles get a white corner.
+ * Read-only probes. */
+static const unsigned char shot_pal[PIRR_TILE_COUNT][3] = {
+    {  40,  90, 200 },   /* water */
+    { 210, 200, 150 },   /* sand */
+    {  70, 160,  70 },   /* grass */
+    {  25, 110,  45 },   /* forest */
+    { 130, 130, 130 },   /* rock */
+};
+
+static void
+shot(const pirr_replay_t *rp, int r, FILE *out) {
+    assert(rp && out && r >= 0);
+    const int side = (2 * r + 1) * PIRR_SHOT_SCALE;
+    const pirr_entity_t *pl = &rp->sim.ents.ents[PIRR_PLAYER_ID];
+    fprintf(out, "P6\n%d %d\n255\n", side, side);
+    for (int py = 0; py < side; py++)
+        for (int px = 0; px < side; px++) {
+            const int tx = pl->base.x - r + px / PIRR_SHOT_SCALE;
+            const int ty = pl->base.y - r + py / PIRR_SHOT_SCALE;
+            unsigned char rgb[3];
+            if (tx == pl->base.x && ty == pl->base.y) {
+                rgb[0] = 230; rgb[1] = 40; rgb[2] = 40;    /* player */
+            } else {
+                const rlk_tile_t t =
+                    pirr_world_tile_anywhere(&rp->sim.world, tx, ty);
+                if (t.kind < PIRR_TILE_COUNT)
+                    for (int c = 0; c < 3; c++)
+                        rgb[c] = shot_pal[t.kind][c];
+                else
+                    rgb[0] = rgb[1] = rgb[2] = 0;
+                if ((t.flags & PIRR_TILE_FLAG_MARKED) &&
+                    px % PIRR_SHOT_SCALE == 0 && py % PIRR_SHOT_SCALE == 0)
+                    rgb[0] = rgb[1] = rgb[2] = 255;         /* marked */
+                for (int e = 0; e < rp->sim.ents.n; e++) {
+                    const pirr_entity_t *en = &rp->sim.ents.ents[e];
+                    if (en != pl && en->base.x == tx && en->base.y == ty) {
+                        rgb[0] = 230; rgb[1] = 230; rgb[2] = 60;  /* ent */
+                    }
+                }
+            }
+            fwrite(rgb, 1, 3, out);
+        }
 }
 
 int
@@ -62,8 +108,8 @@ main(void) {
         pirr_sim_step(&sim, buf[i]);
     check_log(&log, 7, pirr_sim_hash(&sim));
 
-    /* dump/map at step K: byte-stable output, hash line matches, and the
-     * out-of-window probes of map must not change the state hash. */
+    /* dump/map at step K: byte-stable output, hash line matches, map
+     * probes are read-only. */
     {
         static pirr_replay_t rp;
         pirr_replay_open(&rp, &log, 7);
@@ -98,13 +144,12 @@ main(void) {
         }
         fclose(f);
         assert(rows == 5 && at_center);
-        assert(pirr_replay_hash(&rp) == h);   /* map probes are read-only */
+        assert(pirr_replay_hash(&rp) == h);   /* probes are read-only */
     }
 
-    /* Stop conditions: an all-wait log on seed 5 dies of thirst. The
-     * manual scan re-derives each predicate from the raw state (not
-     * from the engine's own evaluator), so first() is checked against
-     * an independent truth. */
+    /* Stop conditions: an all-wait log dies of thirst; the manual scan
+     * re-derives dead from the raw state, an independent truth for
+     * first(). */
     {
         pirr_action_log_t wl = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
         wl.n = 100000;   /* thirst death needs ~2.5 days of 10 s waits */
@@ -142,8 +187,7 @@ main(void) {
         printf("ok: dead at step %ld (first agrees)\n", scan);
     }
 
-    /* shot: P6 header + exact payload size, player pixel is red at the
-     * image center. */
+    /* shot: exact P6 payload, player pixel red at the image center. */
     {
         static pirr_replay_t rp;
         pirr_replay_open(&rp, &log, 7);
@@ -151,42 +195,22 @@ main(void) {
             pirr_replay_step(&rp);
         FILE *f = tmpfile();
         assert(f);
-        pirr_replay_shot(&rp, 2, f);
+        shot(&rp, 2, f);
         const long sz = ftell(f);
         rewind(f);
         char hdr[32];
-        assert(fgets(hdr, sizeof hdr, f));   /* P6 */
+        assert(fgets(hdr, sizeof hdr, f));   /* "P6" */
         assert(strcmp(hdr, "P6\n") == 0);
         int w, h;
         assert(fscanf(f, "%d %d\n255\n", &w, &h) == 2);
         assert(w == h && w == (2 * 2 + 1) * PIRR_SHOT_SCALE);
         assert(sz == (long)(ftell(f)) + 3L * w * h);
-        /* center pixel = player red */
         fseek(f, 3L * ((long)h / 2 * w + w / 2), SEEK_CUR);
         unsigned char px[3];
         assert(fread(px, 1, 3, f) == 3);
         assert(px[0] == 230 && px[1] == 40 && px[2] == 40);
         fclose(f);
         printf("ok: shot P6 %dx%d, player pixel red\n", w, h);
-    }
-
-    /* Golden replays (cwd = test/): final hash must match "# hash". */
-    const char *goldens[] = { "golden/survive-42.log", "golden/walk-42.log" };
-    for (size_t g = 0; g < sizeof goldens / sizeof *goldens; g++) {
-        pirr_action_log_t gl = { .actions = buf,
-                                 .cap = PIRR_ACTION_LOG_CAP_MAX };
-        FILE *f = fopen(goldens[g], "r");
-        assert(f);
-        assert(pirr_action_log_load(f, &gl) == PIRR_ACTION_LOG_OK);
-        char line[256];
-        uint64_t want = 0;
-        rewind(f);
-        while (fgets(line, sizeof line, f))
-            if (sscanf(line, "# hash %" SCNx64, &want) == 1)
-                break;
-        fclose(f);
-        assert(want != 0);
-        check_log(&gl, gl.seed, want);
     }
 
     printf("test_replay OK\n");

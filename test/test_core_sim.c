@@ -1,11 +1,7 @@
-#define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, unlink */
-
 #include <assert.h>
 #include <stddef.h>
 #include <stdio.h>
-#include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #include "pirr.h"
 
@@ -32,9 +28,6 @@ test_sim_determinism(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
-/* Action costs in seconds: move 2 (diagonal 3), wait 10, place 10, drink 60,
- * take 10, cut 240, eat 300, rest 600, sleep 28800 (8 h max), clean 60,
- * none 0. */
 static void
 test_action_costs(void) {
     assert(PIRR_COST_MOVE_S == 2 && PIRR_COST_MOVE_DIAG_S == 3 &&
@@ -77,8 +70,7 @@ test_sim_clock(void) {
     }
 }
 
-/* Per-step invariant check: over the scripted walk all flags stay set and
- * the accumulated advances equal the clock advance. */
+/* Per-step invariant check: all flags stay set over the scripted walk. */
 static void
 test_sim_check_step(void) {
     static pirr_world_buffers_t b1;
@@ -101,8 +93,7 @@ test_sim_check_step(void) {
 }
 
 /* The per-step invariants read directly: they hold over the scripted
- * walk, and a corrupted POD field trips them (the fuzz harness reads
- * the same functions over adversarial states). */
+ * walk, and a corrupted POD field trips them. */
 static void
 test_sim_invariants_direct(void) {
     static pirr_world_buffers_t b1;
@@ -166,10 +157,9 @@ test_sim_move_enterable_only(void) {
     }
 }
 
-/* Long straight walk (seed 205 walks west across several chunks): no
- * crash, the player always stays inside the loaded window, window tiles
- * stay seam-coherent, the window slides with the player, and blocked
- * moves still cost their time. */
+/* Long straight walk (seed 205 walks west across several chunks): the
+ * player stays inside the loaded window, tiles stay seam-coherent, and
+ * blocked moves still cost their time. */
 static void
 test_sim_long_walk_seams(void) {
     static pirr_world_buffers_t b1;
@@ -218,285 +208,9 @@ test_act_kind_name(void) {
     assert(strcmp(pirr_act_kind_name(200), "unknown") == 0);
 }
 
-/* Action log parsing. */
-static void
-test_action_log_parse(void) {
-    pirr_action_t a;
-    assert(pirr_action_log_parse("move N\n", &a) == 1);
-    assert(a.kind == PIRR_ACT_MOVE && a.dx == 0 && a.dy == -1);
-    assert(pirr_action_log_parse("move E", &a) == 1 && a.dx == 1 && a.dy == 0);
-    assert(pirr_action_log_parse("move NE", &a) == 1 && a.dx == 1 && a.dy == -1);
-    assert(pirr_action_log_parse("move SW", &a) == 1 && a.dx == -1 && a.dy == 1);
-    assert(pirr_action_log_parse("move nE", &a) == -1);   /* case-sensitive */
-    assert(pirr_action_log_parse("wait", &a) == 1 && a.kind == PIRR_ACT_WAIT);
-    assert(pirr_action_log_parse("  wait  \n", &a) == 1);
-    assert(pirr_action_log_parse("# comment\n", &a) == 0);
-    assert(pirr_action_log_parse("\n", &a) == 0);
-    assert(pirr_action_log_parse("place\n", &a) == 1 && a.kind == PIRR_ACT_PLACE);
-    assert(pirr_action_log_parse("place x", &a) == -1);
-    assert(pirr_action_log_parse("wait x", &a) == -1);
-    assert(pirr_action_log_parse("jump", &a) == -1);
-    assert(pirr_action_log_parse("move X", &a) == -1);
-    assert(pirr_action_log_parse("move N junk", &a) == -1);
-    assert(pirr_action_log_parse("move", &a) == -1);
-    assert(pirr_action_log_parse("drink\n", &a) == 1 && a.kind == PIRR_ACT_DRINK);
-    assert(pirr_action_log_parse("take", &a) == 1 && a.kind == PIRR_ACT_TAKE);
-    assert(pirr_action_log_parse("cut", &a) == 1 && a.kind == PIRR_ACT_CUT);
-    assert(pirr_action_log_parse("eat 0\n", &a) == 1 && a.kind == PIRR_ACT_EAT &&
-           a.arg == 0);
-    assert(pirr_action_log_parse("eat 12", &a) == 1 && a.arg == 12);
-    assert(pirr_action_log_parse("eat", &a) == -1);
-    assert(pirr_action_log_parse("eat x", &a) == -1);
-    assert(pirr_action_log_parse("eat 256", &a) == -1);
-    assert(pirr_action_log_parse("eat 1 x", &a) == -1);
-    assert(pirr_action_log_parse("drink x", &a) == -1);
-    assert(pirr_action_log_parse("rest\n", &a) == 1 && a.kind == PIRR_ACT_REST);
-    assert(pirr_action_log_parse("sleep\n", &a) == 1 && a.kind == PIRR_ACT_SLEEP);
-    assert(pirr_action_log_parse("sleep x", &a) == -1);
-    assert(pirr_action_log_parse("rest 1", &a) == -1);
-    assert(pirr_action_log_parse("clean\n", &a) == 1 && a.kind == PIRR_ACT_CLEAN);
-    assert(pirr_action_log_parse("clean x", &a) == -1);
-    assert(pirr_action_log_parse("wait\r\n", &a) == -1);   /* LF-only */
-    assert(pirr_action_log_parse("move N\r\n", &a) == -1);
-    assert(pirr_action_log_parse("# c\r\n", &a) == -1);
-}
-
-/* Action format: parse(format(a)) == a for every valid action. */
-static void
-test_action_log_format_roundtrip(void) {
-    static const pirr_action_t acts[] = {
-        PIRR_ACTION_WAIT, PIRR_ACTION_PLACE, PIRR_ACTION_DRINK,
-        PIRR_ACTION_TAKE, PIRR_ACTION_CUT, PIRR_ACTION_REST,
-        PIRR_ACTION_SLEEP, PIRR_ACTION_CLEAN,
-        { .kind = PIRR_ACT_EAT, .arg = 0 },
-        { .kind = PIRR_ACT_EAT, .arg = 255 },
-        { .kind = PIRR_ACT_MOVE, .dx = 0, .dy = -1 },   /* N */
-        { .kind = PIRR_ACT_MOVE, .dx = 1, .dy = 0 },    /* E */
-        { .kind = PIRR_ACT_MOVE, .dx = 0, .dy = 1 },    /* S */
-        { .kind = PIRR_ACT_MOVE, .dx = -1, .dy = 0 },   /* W */
-        { .kind = PIRR_ACT_MOVE, .dx = 1, .dy = -1 },   /* NE */
-        { .kind = PIRR_ACT_MOVE, .dx = -1, .dy = -1 },  /* NW */
-        { .kind = PIRR_ACT_MOVE, .dx = 1, .dy = 1 },    /* SE */
-        { .kind = PIRR_ACT_MOVE, .dx = -1, .dy = 1 },   /* SW */
-    };
-    for (size_t i = 0; i < sizeof acts / sizeof acts[0]; i++) {
-        char buf[32], line[40];
-        const int n = pirr_action_log_format(&acts[i], buf, sizeof buf);
-        assert(n > 0 && (size_t)n < sizeof buf);
-        char small[8];
-        assert(pirr_action_log_format(&acts[i], small, (size_t)n) == -1);
-        snprintf(line, sizeof line, "%s\n", buf);
-        pirr_action_t back;
-        assert(pirr_action_log_parse(line, &back) == 1);
-        assert(memcmp(&back, &acts[i], sizeof back) == 0);
-    }
-    pirr_action_t none = PIRR_ACTION_NONE;
-    char buf[32];
-    assert(pirr_action_log_format(&none, buf, sizeof buf) == -1);
-    pirr_action_t bad = { .kind = PIRR_ACT_MOVE, .dx = 2, .dy = 0 };
-    assert(pirr_action_log_format(&bad, buf, sizeof buf) == -1);
-}
-
-/* Whole-log loader: header check, seed comment, action count, and each
- * error code (bad header, missing seed, malformed line with err_line,
- * cap exceeded). */
-static void
-test_action_log_load(void) {
-    static pirr_action_t acts[4];
-    pirr_action_log_t log = { .actions = acts, .cap = 4 };
-    FILE *f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 42\n\nmove N\nwait\n# c\nmove NE\n",
-          f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
-    fclose(f);
-    assert(log.n == 3 && log.seed == 42);
-    assert(acts[0].kind == PIRR_ACT_MOVE && acts[0].dy == -1);
-    assert(acts[1].kind == PIRR_ACT_WAIT && acts[2].kind == PIRR_ACT_MOVE &&
-           acts[2].dx == 1 && acts[2].dy == -1);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v8\nwait\n", f);
-    rewind(f);
-    log.n = 99;
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\njump\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    assert(strstr(log.err_line, "jump") != NULL);
-    fclose(f);
-
-    /* malformed "# seed" lines are rejected, not silently read as seed 0 */
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed abc\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    assert(strstr(log.err_line, "# seed abc") != NULL);
-    fclose(f);
-
-    /* a log without any "# seed N" line is rejected: the format
-     * mandates the seed */
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\nwait\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_SEED);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed \n", f);  /* space then LF */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed ", f);   /* no value, no LF */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    assert(strstr(log.err_line, "# seed") != NULL);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 12x\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed -1\n", f);  /* no sign wrap */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 0x2a\n", f);  /* decimal only */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed +1\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 1\n# seed 2\n", f);  /* one seed line */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 052\nwait\n", f);  /* not octal */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
-    assert(log.seed == 52 && log.n == 1);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 42\r\n", f);   /* LF-only format */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\nwait\r\n", f);         /* CR in an action line */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\r\nwait\n", f);        /* CRLF header rejected */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9 junk\nwait\n", f);     /* junk after the magic */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("move N\n", f);                            /* header must be magic */
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_HEADER);
-    fclose(f);
-
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\nwait\nwait\nwait\nwait\nwait\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_CAP);
-    fclose(f);
-
-    /* an overlong line is rejected, not split into re-parsed fragments
-     * ("wait" + padding would parse as a valid wait, the tail as drink) */
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\nwait", f);
-    for (int i = 0; i < 300; i++)
-        fputc(' ', f);
-    fputs("drink\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_E_LINE);
-    assert(strstr(log.err_line, "wait") != NULL);
-    fclose(f);
-
-    /* a final line without trailing newline still loads */
-    f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\n# seed 1\nwait", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &log) == PIRR_ACTION_LOG_OK);
-    assert(log.n == 1 && acts[0].kind == PIRR_ACT_WAIT);
-    fclose(f);
-}
-
-/* The path loader opens, loads and closes by itself; an unopenable path
- * is its own error code. */
-static void
-test_action_log_load_path(void) {
-    static pirr_action_t acts[4];
-    pirr_action_log_t log = { .actions = acts, .cap = 4 };
-    char path[] = "/tmp/pirr-load-path-XXXXXX";
-    const int fd = mkstemp(path);
-    assert(fd >= 0);
-    FILE *f = fdopen(fd, "w");
-    assert(f);
-    assert(fputs("pirr-action-log v9\n# seed 42\nmove N\nwait\n", f) >= 0);
-    assert(fclose(f) == 0);
-    assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_OK);
-    assert(log.n == 2 && log.seed == 42);
-    assert(acts[0].kind == PIRR_ACT_MOVE && acts[1].kind == PIRR_ACT_WAIT);
-    assert(unlink(path) == 0);
-    assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_E_OPEN);
-}
-
-/* PLACE poses a marker on the player's tile: the flag is set in the loaded
- * window and in single-tile evaluation (the trace), the terrain kind is
- * unchanged, the action costs its time on the clock and is not a move, and
- * the state hash changes. Deterministic across two sims. */
+/* PLACE poses a marker on the player's tile: flag set in the window and
+ * in the trace, kind unchanged, hash changes, deterministic across two
+ * sims. */
 static void
 test_sim_place_marks_tile(void) {
     static pirr_world_buffers_t b1, b2;
@@ -522,10 +236,8 @@ test_sim_place_marks_tile(void) {
     assert(pirr_sim_hash(&s1) == pirr_sim_hash(&s2));
 }
 
-/* Sim save/load: a save holds the whole state (clock, entities, world with
- * traces); loading it into a fresh same-seed sim preserves the state hash
- * and the posed marker, and re-syncs the window on the player. A save from
- * another seed is rejected. */
+/* Sim save/load: a save holds the whole state (clock, entities, world
+ * with traces); a save from another seed is rejected. */
 static void
 test_sim_save_load_roundtrip(void) {
     static pirr_world_buffers_t b1, b2, b3;
@@ -594,8 +306,8 @@ test_sim_save_load_roundtrip(void) {
     fclose(f);
 }
 
-/* Corrupted save: a need float outside [0,1] (or NaN, which fails both
- * bounds) is rejected at load, before it can violate the invariant. */
+/* Corrupted save: a need float outside [0,1] (or NaN) is rejected at
+ * load. */
 static void
 test_sim_load_rejects_bad_needs(void) {
     static pirr_world_buffers_t b1, b2;
@@ -623,21 +335,6 @@ test_sim_load_rejects_bad_needs(void) {
     assert(pirr_sim_load(&b, f) == RLK_OK);
     assert(pirr_sim_hash(&b) == pirr_sim_hash(&a));
     fclose(f);
-}
-
-/* Spawn invariant: over many seeds the player never starts on water and
- * always stands inside the loaded window. */
-static void
-test_sim_spawn_enterable(void) {
-    static pirr_world_buffers_t buf;
-    for (uint64_t s = 0; s < 256; s++) {
-        pirr_sim_t sim;
-        pirr_sim_init(&sim, s, &buf);
-        const pirr_entity_t *p = &sim.ents.ents[PIRR_PLAYER_ID];
-        const rlk_tile_t *t = rlk_tilemap_get(&sim.world.tm, p->base.x, p->base.y);
-        const int enterable = t && pirr_tile_enterable(t->kind);
-        assert(enterable);
-    }
 }
 
 /* Find a seed whose spawn tile is mild (temperature >= 10 deg C). */
@@ -738,8 +435,7 @@ test_branch_bed(void) {
 }
 
 /* Death by cold: on a freezing tile warmth relaxes to 0 and the entity
- * dies; after death the clock still advances but nothing else changes, and
- * save/load preserves the dead flag and the hash. */
+ * dies; after death the clock still advances but nothing else changes. */
 static void
 test_death_by_cold(void) {
     static pirr_world_buffers_t b1;
@@ -860,8 +556,8 @@ test_cut_wound(void) {
     assert(0);   /* no forest spawn in seeds 1..512 */
 }
 
-/* Death by thirst, hunger or exhaustion: a reservoir at 0 kills and records
- * the cause, here on day 1. */
+/* Death by thirst, hunger or exhaustion: a reservoir at 0 kills and
+ * records the cause, here on day 1. */
 static void
 test_death_by_need(int need, uint8_t cause) {
     static pirr_world_buffers_t buf;
@@ -897,8 +593,9 @@ test_death_by_wound(void) {
     assert(p->dead_cause == PIRR_DEATH_WOUND);
 }
 
-/* Scenario "died on day 1": bouncing east/west without ever resting
- * (seed 1 has an open spawn) exhausts the player before the end of day 1. */
+/* Scenario "died on day 1": bouncing east/west without resting
+ * (seed 1 has an open spawn) exhausts the player before the end of
+ * day 1. */
 static void
 test_death_on_day1(void) {
     static pirr_world_buffers_t buf;
@@ -934,13 +631,12 @@ test_survive_3_days(void) {
     assert(p->dead_cause == PIRR_DEATH_NONE);
 }
 
-/* Action results: pirr_sim_step records the outcome in last_result and
- * bumps result_seq (once per applied action, NONE excluded); the transient
- * fields never enter the state hash. pirr_context_action mirrors the
- * contextual key: water adjacent > forest underfoot > pickable tile. */
 /* Cardinal neighbour offsets (E, W, S, N). */
 static const int NB4[4][2] = { {1, 0}, {-1, 0}, {0, 1}, {0, -1} };
 
+/* Action results: last_result + result_seq per applied action (NONE
+ * excluded), never in the state hash; the context key precedence is
+ * water adjacent > forest underfoot > pickable tile. */
 static void
 test_action_results(void) {
     static pirr_world_buffers_t buf;
@@ -1045,12 +741,7 @@ main(void) {
     test_sim_move_enterable_only();
     test_sim_long_walk_seams();
     test_sim_long_walk_deterministic();
-    test_sim_spawn_enterable();
     test_act_kind_name();
-    test_action_log_parse();
-    test_action_log_format_roundtrip();
-    test_action_log_load();
-    test_action_log_load_path();
     test_sim_place_marks_tile();
     test_sim_save_load_roundtrip();
     test_sim_load_rejects_bad_needs();

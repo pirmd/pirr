@@ -8,8 +8,8 @@
 
 static pirr_world_buffers_t wbuf;
 
-/* Force the tile under the player to a kind (a diff, like the game does),
- * so a test does not depend on the spawn surroundings. */
+/* Force the tile under the player to a kind (a diff, like the game
+ * does), so a test does not depend on the spawn surroundings. */
 static void
 force_tile_kind(pirr_sim_t *s, uint8_t kind) {
     pirr_entity_t *p = pirr_entity_get(&s->ents, PIRR_PLAYER_ID);
@@ -34,9 +34,8 @@ test_item_templates(void) {
     assert(strcmp(pirr_item_name(PIRR_ITEM_STONE), "stone") == 0);
 }
 
-/* Yield is a pure function of (seed, tile): same tile -> same items, and
- * a harvested tile yields nothing. Rock yields stones, forest yields
- * nothing through take (cut fells it). */
+/* Yield is a pure function of (seed, tile): same tile -> same items, a
+ * harvested tile yields nothing, forest yields through fell, not take. */
 static void
 test_tile_yield(void) {
     pirr_sim_t s;
@@ -76,7 +75,7 @@ test_tile_yield(void) {
 }
 
 /* TAKE picks up everything on the tile, marks it harvested, costs its
- * time, and folds the items into the hash. A second take finds nothing. */
+ * time, and folds the items into the hash. */
 static void
 test_take_action(void) {
     pirr_sim_t s;
@@ -102,8 +101,8 @@ test_take_action(void) {
     assert(s.turn == PIRR_CLOCK_START_S + 2 * PIRR_COST_TAKE_S);
 }
 
-/* CUT on a forest tile fells it to grass (window + single-tile eval) and
- * yields the branches; on other tiles it does nothing. */
+/* CUT on a forest tile fells it to grass and yields the branches; on
+ * other tiles it does nothing. */
 static void
 test_cut_action(void) {
     pirr_sim_t s;

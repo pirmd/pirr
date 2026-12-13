@@ -10,6 +10,7 @@
 
 #include "rlk.h"
 
+#include "item.h"   /* pirr_item_t, the pack payload */
 #include "world.h"   /* pirr_tile_vals_t */
 
 typedef enum {
@@ -102,30 +103,6 @@ pirr_death_cause_name(uint8_t cause) {
     }
 }
 
-typedef enum {
-    PIRR_ITEM_BERRY = 0,
-    PIRR_ITEM_BRANCH,
-    PIRR_ITEM_STONE,
-    PIRR_ITEM_COUNT
-} pirr_item_kind_t;
-
-typedef struct {
-    uint8_t kind;      /* pirr_item_kind_t */
-    float   mass_kg;
-    float   nutrition; /* hunger restored when eaten, 0 = not edible */
-} pirr_item_t;
-
-/* Display name of an item kind; "unknown" outside the enum. */
-static inline const char *
-pirr_item_name(uint8_t kind) {
-    switch (kind) {
-    case PIRR_ITEM_BERRY:  return "berries";
-    case PIRR_ITEM_BRANCH: return "branch";
-    case PIRR_ITEM_STONE:  return "stone";
-    default:               return "unknown";
-    }
-}
-
 #define PIRR_INV_CAP         32
 #define PIRR_CARRY_LIMIT_KG  15.0f
 
@@ -191,27 +168,11 @@ uint8_t pirr_wound_update(pirr_wound_t *w, uint64_t seed, uint64_t turn,
 void pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
                      pirr_wound_t *w);
 
-/* Item template of a kind (mass, nutrition); the kind field is set. */
-pirr_item_t pirr_item_make(uint8_t kind);
-
 /* Total carried mass in kg. */
 float pirr_entity_mass(const pirr_entity_t *e);
 
 /* Add n items to the pack, all or nothing: returns n if they fit (cap
  * and PIRR_CARRY_LIMIT_KG), else 0 and the pack is unchanged. */
 int pirr_entity_add(pirr_entity_t *e, const pirr_item_t *items, int n);
-
-/* Items pickable on world tile (x, y): a pure function of the seed
- * and the tile. Returns 0 outside the window, on a harvested tile
- * (PIRR_TILE_FLAG_HARVESTED) or with nothing pickable (forest yields
- * branches through `cut`, not `take`). Fills out up to cap, returns
- * the count. */
-int pirr_tile_yield(const pirr_world_t *w, int x, int y,
-                    pirr_item_t *out, int cap);
-
-/* Branch items felled by `cut` on a forest tile. Fills out up to cap,
- * returns the count; 0 if not a forest tile. */
-int pirr_tile_fell(const pirr_world_t *w, int x, int y,
-                   pirr_item_t *out, int cap);
 
 #endif /* PIRR_ENTITY_H */
