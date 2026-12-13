@@ -1,10 +1,10 @@
 ---
-entry: 022
+entry: 018
 date: 2026-11-27
 title: keyboard zoom +/- (1..4) and --zoom at launch
 ---
 
-# 022 - zoom
+# 018 - zoom
 
 The view zooms with `+` / `-` (factor 1..4, default 2, clamped), and
 `--zoom Z` starts the game zoomed (also honored in `--shots-dir` mode).
@@ -24,6 +24,6 @@ z=2/4, clamp at 4, scaled message line, identical consecutive 1x
 frames), `bmake lint` rc=0, `bmake fuzz` rc=0 byte-identical.
 `./pirr --zoom 5` is rejected (usage, exit 2).
 
-![zoom 1 (left) vs zoom 2 (right) on the sprite, same frame](img/022-zoom-1-vs-2.png)
+![zoom 1 (left) vs zoom 2 (right) on the sprite, same frame](img/018-zoom-1-vs-2.png)
 
-![zoom 2, full 960x720 frame](img/022-zoom2-full.png)
+![zoom 2, full 960x720 frame](img/018-zoom2-full.png)

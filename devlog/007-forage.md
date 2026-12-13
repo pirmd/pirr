@@ -1,10 +1,10 @@
 ---
-entry: 009
+entry: 007
 date: 2026-11-27
 title: forage actions (drink/take/cut/eat) and the pack
 ---
 
-# 009 - forage actions (drink/take/cut/eat) and the pack
+# 007 - forage actions (drink/take/cut/eat) and the pack
 
 The world now gives something back. Four new actions, each with its own
 time cost on the action clock: `drink` (60 s) next to a water tile,

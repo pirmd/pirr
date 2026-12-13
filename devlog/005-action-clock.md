@@ -1,10 +1,10 @@
 ---
-entry: 007
-date: 2026-11-21
+entry: 005
+date: 2026-11-25
 title: action clock in seconds, journal v4
 ---
 
-# 007 - action clock in seconds, journal v4
+# 005 - action clock in seconds, journal v4
 
 The walk now has a price: every action costs time on a sim clock in
 seconds, and the clock is visible. The game starts at J1 08:00 and the HUD

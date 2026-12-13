@@ -1,10 +1,10 @@
 ---
-entry: 008
+entry: 006
 date: 2026-11-27
 title: need tiers P0-P3, wounds, entity module
 ---
 
-# 008 - need tiers P0-P3, wounds, entity module
+# 006 - need tiers P0-P3, wounds, entity module
 
 The body now has a price. Every action ages the four needs (thirst, hunger,
 warmth, fatigue) by its cost in seconds, and the needs show on screen as

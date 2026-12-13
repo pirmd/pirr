@@ -11,7 +11,7 @@ saved and resumed. Journal format is now v3.
 
 ## What the game can now do
 
-- `p` poses a marker (caillou) on the current tile, costs one turn. The
+- `p` poses a marker on the current tile, costs one turn. The
   marker is a persistent tile diff: it stays when the player walks away,
   when the loaded window slides, and after a save/load roundtrip.
 - `headless --seed N --save out.bin` writes the whole state after the

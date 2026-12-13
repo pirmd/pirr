@@ -1,10 +1,10 @@
 ---
-entry: 011
+entry: 009
 date: 2026-11-27
 title: wounds (dirty/infected), clean at water, death by any need, death screen
 ---
 
-# 011 - wounds (dirty/infected), clean at water, death by any need, death screen
+# 009 - wounds (dirty/infected), clean at water, death by any need, death screen
 
 A wound is now a full state, not just a severity number: severity 0..3,
 dirty until cleaned, infected once the dirt festers. A dirty wound turns

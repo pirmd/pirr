@@ -1,10 +1,10 @@
 ---
-entry: 016
+entry: 013
 date: 2026-11-27
 title: contextual [f] hint under the sprite, action-result messages on the message line
 ---
 
-# 016 - contextual [f] hint and action-result messages
+# 013 - contextual [f] hint and action-result messages
 
 Two pieces of feedback that were specified but not implemented:
 
@@ -31,4 +31,4 @@ hashes), `bmake fuzz` rc=0 byte-identical on both reports,
 transient fields) and `test_render_action_message` in test_app_render.c
 (message posted once, wait stays silent).
 
-![seed 42 after a drink: "[f] drink" hint, "You drink." message](img/016-action-messages.png)
+![seed 42 after a drink: "[f] drink" hint, "You drink." message](img/013-action-messages.png)

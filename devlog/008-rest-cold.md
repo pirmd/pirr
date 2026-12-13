@@ -1,10 +1,10 @@
 ---
-entry: 010
+entry: 008
 date: 2026-11-27
 title: rest/sleep actions, branch bed, death by cold
 ---
 
-# 010 - rest/sleep actions, branch bed, death by cold
+# 008 - rest/sleep actions, branch bed, death by cold
 
 Two new actions, each with its own time cost on the action clock: `rest`
 (10 min, key `R`) recovers fatigue, and `sleep` (up to 8 h, key `S`)

@@ -42,6 +42,7 @@ Developer docs:
   doc/conventions.md    # pirr naming, on top of rlk's
   fuzz/README           # the fuzz oracle gate
   devlog/               # dated entries: what the game can do
+                        # (index.md groups them per version)
 
 Sibling libraries, as in-repo directories: rlk (procedural world
 generation), pxl (pixels, window, input).

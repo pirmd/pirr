@@ -1,10 +1,10 @@
 ---
-entry: 019
+entry: 015
 date: 2026-11-27
 title: no seed prompt (default 1, n = next seed), message line repeats at P2/P3
 ---
 
-# 019 - seed without prompt + message line that insists
+# 015 - seed without prompt + message line that insists
 
 Two UX flow fixes:
 
@@ -26,7 +26,7 @@ test_app_render.c: entry post, no re-post on an arbitrary frame, re-post
 at the interval, action result wins on the repeat frame), `bmake lint`
 rc=0, `bmake fuzz` rc=0 byte-identical.
 
-![zoom on the message line at the bottom: "You are parched." re-posted while thirsty P3](img/019-msg-line-zoom.png)
+![zoom on the message line at the bottom: "You are parched." re-posted while thirsty P3](img/015-msg-line-zoom.png)
 
 (The sprite with its blinking P3 keyword and outlined `[f]` hint looks like
-in entry 018: `img/018-outline-sprite-zoom.png`.)
+in entry 014: `img/014-outline-sprite-zoom.png`.)

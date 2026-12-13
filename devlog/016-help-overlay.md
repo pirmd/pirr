@@ -1,10 +1,10 @@
 ---
-entry: 020
+entry: 016
 date: 2026-11-27
 title: help overlay on ? (modal panel, categories, 2x mini font zoom)
 ---
 
-# 020 - help overlay on ?
+# 016 - help overlay on ?
 
 The `?` key (QWERTY slash position) toggles a transient help overlay: an
 opaque dark panel (`PAL_OUTLINE`, pxl has no alpha and a solid panel is
@@ -36,6 +36,6 @@ also asserts the accent border/title).
 Oracle impact: none. `bmake test` rc=0 (goldens unchanged),
 `bmake lint` rc=0, `bmake fuzz` rc=0 byte-identical.
 
-![zoom on the help panel](img/020-help-zoom.png)
+![zoom on the help panel](img/016-help-zoom.png)
 
-![full 960x720 frame with the help overlay open](img/020-help-overlay.png)
+![full 960x720 frame with the help overlay open](img/016-help-overlay.png)

@@ -1,10 +1,10 @@
 ---
-entry: 015
+entry: 012
 date: 2026-11-27
 title: 8-direction movement (journal v8, diagonal moves cost 3 s, numpad keys)
 ---
 
-# 015 - 8-direction movement (journal v8, diagonal moves cost 3 s, numpad keys)
+# 012 - 8-direction movement (journal v8, diagonal moves cost 3 s, numpad keys)
 
 Moves are no longer limited to the 4 cardinal directions: the journal
 gains `move NE/NW/SE/SW` (magic `pirr-journal v8`), costing 3 s instead
@@ -25,4 +25,4 @@ untouched). fuzz-robustness re-recorded: policy line only (walk now picks
 among 8 directions), 0 crashes / 0 unplayable / 0 invariant violations over
 1000 seeds -- the clock_cost_sum invariant covers the new diagonal cost.
 
-![after diagonal moves NE, NE, SE, E, SW on seed 42](img/015-8-directions.png)
+![after diagonal moves NE, NE, SE, E, SW on seed 42](img/012-8-directions.png)

@@ -1,10 +1,10 @@
 ---
-entry: 021
+entry: 017
 date: 2026-11-27
 title: alpha-aware sprite (no more black box on light ground)
 ---
 
-# 021 - sprite transparency
+# 017 - sprite transparency
 
 `pxl_draw_tile` / `pxl_blit_rect` are raw memcpys: the sprite's transparent
 cells (`.` in the 16x16 grid, left as 0 in the atlas) were stamped over the
@@ -25,4 +25,4 @@ the sand underneath (194,168,114). `bmake test` rc=0 with a new assertion
 in test_render_offscreen (transparent corner cell leaves the ground
 visible), `bmake lint` rc=0, `bmake fuzz` rc=0 byte-identical.
 
-![before (left, black box on sandy ground) vs after (right, ground shows through)](img/021-sprite-before-after.png)
+![before (left, black box on sandy ground) vs after (right, ground shows through)](img/017-sprite-before-after.png)

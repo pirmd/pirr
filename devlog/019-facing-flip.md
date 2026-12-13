@@ -1,10 +1,10 @@
 ---
-entry: 023
+entry: 019
 date: 2026-11-29
 title: the character sprite mirrors when walking left
 ---
 
-# 023 - facing flip
+# 019 - facing flip
 
 The player sprite now faces the direction of the last horizontal move:
 walking left mirrors the sprite (the eyes shift to the left of the face),
@@ -27,4 +27,4 @@ back). Offscreen shots (seed 42, one `move E` vs one `move W`) show the
 eye pixel at screen x 480 vs 474 mirrored. `bmake test` rc=0, `bmake lint`
 rc=0, `bmake fuzz` rc=0 byte-identical; golden hashes unchanged.
 
-![move E (left) vs move W (right), sprite crop x8, seed 42](img/023-facing-e-vs-w.png)
+![move E (left) vs move W (right), sprite crop x8, seed 42](img/019-facing-e-vs-w.png)

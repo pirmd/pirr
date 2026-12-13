@@ -1,10 +1,10 @@
 ---
-entry: 012
+entry: 010
 date: 2026-11-27
 title: UI language unified to English
 ---
 
-# 012 - UI language unified to English
+# 010 - UI language unified to English
 
 Every player-visible string is now English, ASCII only. The need
 keywords and messages, wound keywords and messages, and item labels
