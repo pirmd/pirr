@@ -1,64 +1,55 @@
-/* pirr-fuzz engine: the mass frontend over the pirr core.
- *
- * The robustness batch emits the tracked oracle report byte-for-byte
- * (deterministic policy logs over seeds 1..N, one forked child per seed so a
- * crashing seed is recorded instead of aborting the run; the credibility
- * batch lives in credibility.c), and three single-case stdin modes for
- * AFL/zzuf: stdin replays a v9 action log (parser on the path), stdin-raw
- * feeds raw u32 words straight to the sim (no parser, so mutation cycles
- * explore sim_step, not the parser), and save-stdin loads a raw pirr
- * save
- * (crash = signal, parse/load error = exit 3, invariant violation =
- * exit 4 so AFL records it with AFL_CRASH_EXITCODE=4; the raw input is
- * optionally dumped under PIRR_FUZZ_DUMP for repro).
- *
- * Batch replays apply the actions directly on a pirr_sim_t; the
- * single-case stdin mode goes through the libpirr-replay engine. The
- * report writers come from libpirr-replay, so pirr-fuzz and pirr-cli
- * emit the same bytes. */
+/* pirr-fuzz engine, shared by the fuzz_log/fuzz_raw/fuzz_save/
+ * fuzz_robustness/fuzz_credibility binaries and test_fuzz: the
+ * deterministic policy, the per-step invariant replay, the stdin
+ * modes for AFL/zzuf and the --ref oracle helpers. Batch replays run
+ * directly on a pirr_sim_t; the stdin modes go through libpirr-replay,
+ * whose report writers keep the fuzz reports and pirr-cli
+ * byte-identical. */
 
 #define _POSIX_C_SOURCE 200809L   /* fmemopen */
 
 #include <inttypes.h>
-#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <sys/types.h>
-#include <sys/wait.h>
-#include <unistd.h>
 
 #include "fuzz.h"
 
-/* awk gen_log uses doubles throughout; every intermediate here is exact
- * in a double (16807 * s < 2^45), so the C sequence is bit-identical. */
+/* Park-Miller LCG (16807, 2^31-1) in a uint64: the seed is folded in
+ * with Knuth's multiplicative constant, the state never hits 0. */
 int
 pirr_fuzz_gen_policy(uint64_t seed, long steps, pirr_action_log_t *log) {
     if (steps < 0 || (size_t)steps > log->cap)
         return -1;
     static const int8_t ddx[8] = { 0, 1, 0, -1, 1, -1, 1, -1 };
     static const int8_t ddy[8] = { -1, 0, 1, 0, -1, -1, 1, 1 };
-    double s = fmod((double)seed * 2654435761.0, 2147483647.0);
-    if (s <= 0)
-        s += 2147483646.0;
+    uint64_t s = (seed * 2654435761ull) % 2147483646ull + 1;
     log->n = 0;
     for (long i = 0; i < steps; i++) {
-        s = fmod(16807.0 * s, 2147483647.0);
-        const double r = s / 2147483647.0;
-        pirr_action_t a = PIRR_ACTION_NONE;
-        if (r < 0.10)
+        s = s * 16807ull % 2147483647ull;
+        const unsigned pm = (unsigned)(s % 1000u);
+        pirr_action_t a;
+        if (pm < 100) {
             a = PIRR_ACTION_WAIT;
-        else if (r < 0.12)
+        } else if (pm < 120) {
             a = PIRR_ACTION_REST;
-        else if (r < 0.13)
+        } else if (pm < 130) {
             a = PIRR_ACTION_SLEEP;
-        else if (r < 0.18)
+        } else if (pm < 180) {
             a = PIRR_ACTION_PLACE;
-        else if (r < 0.19)
+        } else if (pm < 190) {
             a = PIRR_ACTION_CLEAN;
-        else {
-            s = fmod(16807.0 * s, 2147483647.0);
-            const int d = (int)((s / 2147483647.0) * 8.0);
+        } else if (pm < 240) {
+            a = PIRR_ACTION_DRINK;
+        } else if (pm < 290) {
+            a = PIRR_ACTION_TAKE;
+        } else if (pm < 310) {
+            a = PIRR_ACTION_CUT;
+        } else if (pm < 330) {
+            a = (pirr_action_t){ .kind = PIRR_ACT_EAT, .arg = 0 };
+        } else {
+            s = s * 16807ull % 2147483647ull;
+            const int d = (int)(s % 8u);
             a = (pirr_action_t){ .kind = PIRR_ACT_MOVE, .arg = 0,
                                  .dx = ddx[d], .dy = ddy[d] };
         }
@@ -341,229 +332,22 @@ pirr_fuzz_save_stdin(FILE *in, FILE *out) {
     return 0;
 }
 
-/* --- robustness batch --------------------------------------------------- */
-
-/* Hit kinds (report arrays) and the invariant each hit flags. */
-enum { FZ_HIT_CRASH, FZ_HIT_UNPLAYABLE, FZ_HIT_INVARIANT };
-enum { FZ_INV_ENTITIES, FZ_INV_CLOCK, FZ_INV_NEEDS, FZ_INV_SAVE,
-       FZ_INV_MONO, FZ_INV_COST };
-
-typedef struct {
-    long seed;
-    int kind;        /* FZ_HIT_* */
-    int rc;          /* crash: exit code / 128+signal */
-    int inv;         /* FZ_INV_* */
-} fz_hit_t;
-
-/* Print the hits of one kind as a JSON array body on out (streamed, no
- * intermediate buffer). */
-static void
-print_hits(FILE *out, const fz_hit_t *hits, long n, int kind) {
-    int first = 1;
-    for (long i = 0; i < n; i++) {
-        if (hits[i].kind != kind)
-            continue;
-        const char *detail;
-        char dbuf[64];
-        if (kind == FZ_HIT_CRASH) {
-            snprintf(dbuf, sizeof dbuf, "pirr-fuzz rc=%d", hits[i].rc);
-            detail = dbuf;
-        } else if (kind == FZ_HIT_UNPLAYABLE) {
-            detail = "no water in spawn window";
-        } else {
-            detail = hits[i].inv == FZ_INV_ENTITIES
-                   ? "entities_inside_window false"
-                   : hits[i].inv == FZ_INV_CLOCK
-                   ? "clock_cost_sum false"
-                   : hits[i].inv == FZ_INV_NEEDS
-                   ? "needs_in_bounds false"
-                   : hits[i].inv == FZ_INV_SAVE
-                   ? "save_load_hash mismatch"
-                   : hits[i].inv == FZ_INV_MONO
-                   ? "needs not monotone"
-                   : "cost_per_step exceeded";
-        }
-        fprintf(out, "%s{\"seed\": %ld, \"detail\": \"%s\"}",
-                first ? "" : ", ", hits[i].seed, detail);
-        first = 0;
-    }
-}
-
-int
-pirr_fuzz_robustness(long n, long steps, FILE *out) {
-    if (n < 1 || steps < 1 || steps > (long)PIRR_ACTION_LOG_CAP_MAX)
-        return 2;
-    /* max 8 hits per seed: 6 invariant violations + 1 unplayable (a crash
-     * records 1 hit and skips the rest) */
-    fz_hit_t *hits = malloc((size_t)n * 8 * sizeof *hits);
-    const size_t seed_cap = (size_t)n * 12 + 16;
-    char *seeds_mem = malloc(3 * seed_cap);
-    if (!hits || !seeds_mem) {
-        free(hits);
-        free(seeds_mem);
-        return 2;
-    }
-    char *seeds_c = seeds_mem;
-    char *seeds_u = seeds_mem + seed_cap;
-    char *seeds_v = seeds_mem + 2 * seed_cap;
-    seeds_c[0] = seeds_u[0] = seeds_v[0] = '\0';
-    long nh = 0, nc = 0, nu = 0, nv = 0;
-
-    for (long i = 1; i <= n; i++) {
-        int fd[2];
-        if (pipe(fd)) {
-            free(hits);
-            free(seeds_mem);
-            return 2;
-        }
-        const pid_t pid = fork();
-        if (pid == 0) {
-            /* child: one seed, direct replay */
-            close(fd[0]);
-            alarm(60);   /* a hung seed dies on SIGALRM, waitpid unblocks */
-            static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
-            static pirr_world_buffers_t wbuf;
-            pirr_action_log_t log = { .actions = actions,
-                                      .cap = PIRR_ACTION_LOG_CAP_MAX };
-            if (pirr_fuzz_gen_policy((uint64_t)i, steps, &log))
-                _exit(2);   /* steps > cap: recorded as a crash by the parent */
-            pirr_sim_t sim;
-            pirr_sim_init(&sim, (uint64_t)i, &wbuf);
-            pirr_fuzz_run_t run;
-            pirr_fuzz_run(&sim, log.actions, log.n, &run, 0);   /* no hash */
-            /* save -> load -> hash round-trip: the serialized state must
-             * reproduce the same hash (chunk summary consistency). Each
-             * check needs a fresh pirr_sim_init (full worldgen, ~90 ms on
-             * this host), so it is sampled every 16th seed to keep the
-             * gate fast. */
-            if (i % 16 == 1) {
-                FILE *sf = tmpfile();
-                if (!sf || pirr_sim_save(&sim, sf) != RLK_OK) {
-                    if (sf)
-                        fclose(sf);
-                    run.save_ok = 0;
-                } else {
-                    rewind(sf);
-                    static pirr_world_buffers_t wbuf2;
-                    pirr_sim_t sim2;
-                    pirr_sim_init(&sim2, (uint64_t)i, &wbuf2);
-                    if (pirr_sim_load(&sim2, sf) != RLK_OK ||
-                        pirr_sim_hash(&sim2) != pirr_sim_hash(&sim))
-                        run.save_ok = 0;
-                    fclose(sf);
-                }
-            }
-            ssize_t w = write(fd[1], &run, sizeof run);
-            (void)w;
-            close(fd[1]);
-            _exit(0);
-        }
-        close(fd[1]);
-        pirr_fuzz_run_t run;
-        size_t got = 0;
-        while (got < sizeof run) {
-            const ssize_t r = read(fd[0], (char *)&run + got,
-                                   sizeof run - got);
-            if (r <= 0)
-                break;
-            got += (size_t)r;
-        }
-        close(fd[0]);
-        int status = 0;
-        waitpid(pid, &status, 0);
-        const int crashed = got != sizeof run || !WIFEXITED(status)
-                            || WEXITSTATUS(status) != 0;
-        const int rc = WIFEXITED(status) ? WEXITSTATUS(status)
-                                         : 128 + WTERMSIG(status);
-        if (crashed) {
-            hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_CRASH,
-                                     .rc = rc };
-            nc++;
-            size_t l = strlen(seeds_c);
-            snprintf(seeds_c + l, seed_cap - l, " %ld", i);
-        } else {
-            if (!run.entities_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
-                                         .inv = FZ_INV_ENTITIES };
-                nv++;
-                size_t l = strlen(seeds_v);
-                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
-            }
-            if (!run.clock_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
-                                         .inv = FZ_INV_CLOCK };
-                nv++;
-                size_t l = strlen(seeds_v);
-                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
-            }
-            if (!run.needs_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
-                                         .inv = FZ_INV_NEEDS };
-                nv++;
-                size_t l = strlen(seeds_v);
-                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
-            }
-            if (!run.save_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
-                                         .inv = FZ_INV_SAVE };
-                nv++;
-                size_t l = strlen(seeds_v);
-                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
-            }
-            if (!run.needs_mono_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
-                                         .inv = FZ_INV_MONO };
-                nv++;
-                size_t l = strlen(seeds_v);
-                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
-            }
-            if (!run.cost_ok) {
-                hits[nh++] = (fz_hit_t){ .seed = i, .kind = FZ_HIT_INVARIANT,
-                                         .inv = FZ_INV_COST };
-                nv++;
-                size_t l = strlen(seeds_v);
-                snprintf(seeds_v + l, seed_cap - l, " %ld", i);
-            }
-            if (run.water == 0) {
-                hits[nh++] = (fz_hit_t){ .seed = i,
-                                        .kind = FZ_HIT_UNPLAYABLE };
-                nu++;
-                size_t l = strlen(seeds_u);
-                snprintf(seeds_u + l, seed_cap - l, " %ld", i);
-            }
-        }
-    }
-
-    fprintf(out, "{\n  \"format\": \"pirr-fuzz-robustness v1\",\n");
-    fprintf(out, "  \"seeds\": %ld, \"steps_per_seed\": %ld,\n", n, steps);
-    fprintf(out, "  \"policy\": \"park-miller lcg walk 8 directions (10%%"
-            " wait, 2%% rest, 1%% sleep, 5%% place, 1%% clean), action log v9"
-            " (repro: fuzz/fuzz_pirr log SEED)\",\n");
-    fprintf(out, "  \"summary\": {\"crashes\": %ld, \"unplayable\": %ld,"
-            " \"invariant_violations\": %ld, \"balance_anomalies\": 0},\n",
-            nc, nu, nv);
-    fprintf(out, "  \"crashes\": [");
-    print_hits(out, hits, nh, FZ_HIT_CRASH);
-    fprintf(out, "],\n  \"unplayable\": [");
-    print_hits(out, hits, nh, FZ_HIT_UNPLAYABLE);
-    fprintf(out, "],\n  \"invariant_violations\": [");
-    print_hits(out, hits, nh, FZ_HIT_INVARIANT);
-    fprintf(out, "],\n  \"balance_anomalies\": []\n}\n");
-
-    if (nc)
-        fprintf(stderr, "pirr-fuzz robustness: crashes on seeds:%s\n", seeds_c);
-    if (nu)
-        fprintf(stderr, "pirr-fuzz robustness: unplayable (no water in spawn"
-                " window) on seeds:%s\n", seeds_u);
-    if (nv)
-        fprintf(stderr, "pirr-fuzz robustness: invariant_violations on"
-                " seeds:%s\n", seeds_v);
-    free(hits);
-    free(seeds_mem);
-    return nc ? 1 : 0;
-}
-
 /* --- oracle gate --------------------------------------------------------- */
+
+/* Emit the batch report on out: with ref != NULL it is byte-compared
+ * against the tracked oracle first (rc 1 on drift), and always copied
+ * through; rc is the batch's own return code. */
+int
+pirr_fuzz_report(FILE *rep, const char *ref, long n, int rc, FILE *out) {
+    if (!ref)
+        return rc;
+    const int diff = pirr_fuzz_check_ref(rep, ref, n);
+    int c;
+    while ((c = fgetc(rep)) != EOF)
+        fputc(c, out);
+    fclose(rep);
+    return diff ? 1 : rc;
+}
 
 int
 pirr_fuzz_check_ref(FILE *rep, const char *ref, long n) {

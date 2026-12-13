@@ -22,15 +22,16 @@ codes: `pirr-cli -h` (source of truth: src/cli/main.c).
 
 ## Fuzz
 
-fuzz/ owns the mass harness fuzz_pirr: engine sources, Makefile, unit
-tests, AFL corpus and the tracked oracle reports in fuzz/golden/.
-Commands, report contract and exit codes are in fuzz/README; the usage
-banner is in fuzz/main.c. The root gate reaches fuzz/ through make fuzz.
+fuzz/ owns the fuzz binaries (fuzz_log, fuzz_raw, fuzz_save,
+fuzz_robustness, fuzz_credibility), the engine they share, its unit
+tests, the AFL corpus and the tracked oracle reports in fuzz/golden/.
+Commands, report contract and exit codes are in fuzz/README. The root
+gate reaches fuzz/ through make fuzz.
 
 Crash repro under gdb: rebuild sanitized first (CFLAGS_SAN on the
 command line, so the rlk/pxl sub-makes are instrumented too via
 MAKEFLAGS), bmake clean clean-deps check, then:
-    gdb -batch -ex run -ex bt --args ./fuzz/fuzz_pirr stdin < /tmp/a.log
+    gdb -batch -ex run -ex bt --args ./fuzz/fuzz_log < /tmp/a.log
 
 ## File formats
 
@@ -39,7 +40,7 @@ only; this list says where.
 
 - Action log (text, magic "pirr-action-log v9", LF line endings): grammar
   in src/core/action_log.h. Replayed by pirr-cli and `pirr shots`,
-  produced by fuzz_pirr log, kept as golden replays in test/golden/.
+  produced by fuzz_robustness log, kept as golden replays in test/golden/.
   Format history: v2 infinite chunked world, v3 `place`, v4 the action
   clock in seconds (lines unchanged), v5 `drink`, `take`, `cut`,
   `eat <index>` and the action arg field, v6 `rest` and `sleep`, v7
@@ -55,8 +56,8 @@ only; this list says where.
   v7 little-endian fields, v8 the state + severity wound pair.
 - Shots: P6 PPM images (standard format), written by `pirr shots`.
 - Reports: JSON on stdout (standard format), written by pirr-cli --json
-  (single run, "pirr-report v5") and by fuzz_pirr
-  robustness/credibility (mass "pirr-fuzz-*" reports, byte-stable,
+  (single run, "pirr-report v5") and by fuzz_robustness/fuzz_credibility
+  (mass "pirr-fuzz-*" reports, byte-stable,
   tracked in fuzz/golden/).
 - DEPS: provenance stamp of the rlk/pxl commits the tracked oracles were
   built against, refreshed by make deps.
@@ -77,7 +78,8 @@ action format, worldgen), bump the action log magic and re-record the
     sed "s/^# hash .*/# hash $h/" "$j" > "$j.new" && mv "$j.new" "$j"
   done
 
-Fuzz reports. fuzz_pirr prints bit-deterministic JSON reports on stdout
+Fuzz reports. fuzz_robustness and fuzz_credibility print
+bit-deterministic JSON reports on stdout
 (no transcendental libm in the metrics path); --ref byte-compares the
 fresh report against the tracked one in fuzz/golden/ (rc=1 on any diff,
 skipped when the oracle's "seeds" field != N). Per-axis semantics
@@ -102,7 +104,7 @@ The first checkpoint whose hash differs brackets the divergence in a
 code states, then read the state at the first divergent step:
   ./pirr-cli dump K test/golden/x.log
 A fuzz log is self-contained too:
-  ./fuzz/fuzz_pirr log SEED [STEPS] > /tmp/a.log && ./pirr-cli /tmp/a.log
+  ./fuzz/fuzz_robustness log SEED [STEPS] > /tmp/a.log && ./pirr-cli /tmp/a.log
 
 ## Devlog captures
 

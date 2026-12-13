@@ -1,10 +1,9 @@
 {
-  "format": "pirr-fuzz-robustness v1",
+  "format": "pirr-fuzz-robustness v2",
   "seeds": 1000, "steps_per_seed": 256,
-  "policy": "park-miller lcg walk 8 directions (10% wait, 2% rest, 1% sleep, 5% place, 1% clean), action log v9 (repro: fuzz/fuzz_pirr log SEED)",
-  "summary": {"crashes": 0, "unplayable": 0, "invariant_violations": 0, "balance_anomalies": 0},
+  "policy": "park-miller lcg walk 8 directions (10% wait, 2% rest, 1% sleep, 5% place, 1% clean, 5% drink, 5% take, 2% cut, 2% eat), action log v9 (repro: fuzz/fuzz_robustness log SEED)",
+  "summary": {"crashes": 0, "unplayable": 0, "invariant_violations": 0},
   "crashes": [],
   "unplayable": [],
-  "invariant_violations": [],
-  "balance_anomalies": []
+  "invariant_violations": []
 }

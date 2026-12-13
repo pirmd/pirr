@@ -1,13 +1,13 @@
-# fuzz_pirr harness + oracle gate
+# fuzz_* harnesses + oracle gate
 
 PIRR_ROOT = ${.CURDIR:H}
 
-BIN = fuzz_pirr
+BINS = fuzz_log fuzz_raw fuzz_save fuzz_robustness fuzz_credibility
 TST = test_fuzz
 
-ENG = fuzz.c credibility.c
-SRC = main.c $(ENG)
+ENG = fuzz.c
 HDR = fuzz.h
+SRC = $(BINS:=.c) test_fuzz.c
 
 -include $(PIRR_ROOT)/config.mk
 .include "$(PIRR_ROOT)/Makefile.inc"
@@ -36,28 +36,28 @@ test: $(TST)
 			|| { echo "$$t FAIL"; exit 1; }; \
 	done
 
-fuzz: $(BIN) test
-	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./$(BIN) robustness $(FUZZ_ROB_N) \
+fuzz: $(BINS) test
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_robustness $(FUZZ_ROB_N) \
 		--ref golden/robustness.json >/dev/null
-	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./$(BIN) credibility $(FUZZ_CRED_N) \
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_credibility $(FUZZ_CRED_N) \
 		--ref golden/credibility.json >/dev/null
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_credibility 4 --runs >/dev/null
 
 # Re-record the tracked oracles in golden/.
-record: $(BIN)
-	./$(BIN) robustness $(FUZZ_ROB_N) > golden/robustness.json
-	./$(BIN) credibility $(FUZZ_CRED_N) > golden/credibility.json
+record: fuzz_robustness fuzz_credibility
+	./fuzz_robustness $(FUZZ_ROB_N) > golden/robustness.json
+	./fuzz_credibility $(FUZZ_CRED_N) > golden/credibility.json
 
 lint:
-	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(SRC) $(TST).c $(HDR)
+	$(CC) -Werror -fsyntax-only $(CFLAGS) $(CFLAGS_LINT) $(ENG) $(SRC) $(HDR)
 
-$(BIN): $(SRC) $(HDR) $(CORE_LIB) $(REPLAY_LIB)
-	$(CC) $(CFLAGS) $(SRC) -o $@ $(LDFLAGS)
-
-$(TST): $(TST).c $(ENG) $(HDR) $(CORE_LIB) $(REPLAY_LIB)
-	$(CC) $(CFLAGS) $(TST).c $(ENG) -o $@ $(LDFLAGS)
+.for b in $(BINS) $(TST)
+$(b): $(b).c $(ENG) $(HDR) $(CORE_LIB) $(REPLAY_LIB)
+	$(CC) $(CFLAGS) $(b).c $(ENG) -o $@ $(LDFLAGS)
+.endfor
 
 clean:
-	rm -f $(BIN) $(TST)
+	rm -f $(BINS) $(TST)
 
 # The libs have no local rule: delegate to their own make (rebuilds only
 # when missing or stale).

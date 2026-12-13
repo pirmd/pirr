@@ -1,7 +1,7 @@
-/* Credibility batch of pirr-fuzz: worldgen metrics over seeds 1..M with
- * the 3x3 window survey around each spawn. Emits the tracked
+/* Credibility oracle batch: worldgen metrics over seeds 1..N with the
+ * 3x3 window survey around each spawn. Emits the tracked
  * pirr-fuzz-credibility v6 report byte-for-byte (oracle:
- * fuzz/golden/credibility.json); --runs adds the exploratory v7 with the
+ * golden/credibility.json); --runs adds the exploratory v7 with the
  * full pirr-report v5 embedded per seed in runs[]. */
 
 #include <stdio.h>
@@ -9,8 +9,6 @@
 #include <string.h>
 
 #include "fuzz.h"
-
-/* --- credibility batch -------------------------------------------------- */
 
 enum { FZ_NCOL = 26 };   /* survey metric columns, in report order */
 
@@ -70,21 +68,21 @@ cmp_dbl(const void *pa, const void *pb) {
     return a < b ? -1 : a > b ? 1 : 0;
 }
 
-int
-pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
+static int
+credibility(long n, int with_runs, FILE *out) {
     if (n < 1)
         return 2;
     const int W = PIRR_FUZZ_WINDOWS;
 
     long *hv = malloc((size_t)n * sizeof *hv);
-    double *sum = calloc(FZ_NCOL, sizeof *sum);
     double **vals = calloc(FZ_NCOL, sizeof *vals);
-    long *nval = calloc(FZ_NCOL, sizeof *nval);
-    long *capv = calloc(FZ_NCOL, sizeof *capv);
-    if (!hv || !sum || !vals || !nval || !capv)
+    if (!hv || !vals)
         return 2;
-    long nhv = 0;
-    char hv_seeds[8192] = "";
+    const long nrow = n * W;   /* rows per column, known upfront */
+    for (int c = 0; c < FZ_NCOL; c++)
+        if (!(vals[c] = malloc((size_t)nrow * sizeof *vals[c])))
+            return 2;
+    long nhv = 0, nr = 0, cin_n = 0;
 
     fprintf(out, "{\n  \"format\": \"%s\",\n  \"seeds\": %ld,\n"
             "  \"windows\": %d,\n",
@@ -121,14 +119,10 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
                 fprintf(out, ",\n");
             pirr_replay_report_json(&rep, out);
         }
-        if (!rep.cred_ok) {
+        if (!rep.cred_ok)
             hv[nhv++] = i;
-            size_t l = strlen(hv_seeds);
-            snprintf(hv_seeds + l, sizeof hv_seeds - l, " %ld", i);
-        }
         /* in-memory survey: W windows on a side x side grid around the
-         * spawn, values accumulated straight from the metrics (the CSV
-         * tmpfile round-trip is gone; see survey_row) */
+         * spawn */
         int sx = 0, sy = 0;
         (void)pirr_world_spawn(&sim.world, &sx, &sy);
         int side = 1;
@@ -143,36 +137,29 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
                                                      sx + dx, sy + dy);
             double row[FZ_NCOL];
             survey_row(&met, cin, row);
-            for (int c = 0; c < FZ_NCOL; c++) {
-                if (nval[c] == capv[c]) {
-                    capv[c] = capv[c] ? capv[c] * 2 : 1024;
-                    double *nv = realloc(vals[c], (size_t)capv[c] * sizeof *nv);
-                    if (!nv)
-                        return 2;
-                    vals[c] = nv;
-                }
-                vals[c][nval[c]++] = row[c];
-                sum[c] += row[c];
-            }
+            for (int c = 0; c < FZ_NCOL; c++)
+                vals[c][nr] = row[c];
+            nr++;
+            cin_n += cin;
         }
     }
     if (with_runs)
         fprintf(out, "  ],\n");
     fprintf(out, "  \"quantiles\": {\n");
 
-    /* quantiles over the in-memory survey, same order statistics as the
-     * awk: sort each column, p5 = int(0.05*m)+1, med = int((m+1)/2),
-     * p95 = int(0.95*m)+1 (1-based), no libm */
-    const long ns = nval[0];
+    /* quantiles over the in-memory survey, 1-based order statistics:
+     * sort each column, p5 = int(0.05*m)+1, med = int((m+1)/2),
+     * p95 = int(0.95*m)+1, no libm */
+    const long ns = nrow;
     for (int c = 0; c < FZ_NCOL; c++) {
-        const long m = nval[c];
+        const long m = ns;
         qsort(vals[c], (size_t)m, sizeof **vals, cmp_dbl);
         const long p5 = (long)(0.05 * (double)m) + 1;
         const long med = (long)(((double)m + 1.0) / 2.0);
         const long p95 = (long)(0.95 * (double)m) + 1;
         if (c == 25)
             fprintf(out, "    \"%s_rate\": %.6f", COLNAMES[c],
-                    sum[c] / (double)ns);
+                    (double)cin_n / (double)ns);
         else if (col_isint(c))
             fprintf(out, "    \"%s\": {\"min\": %d, \"p5\": %d, \"med\": %d,"
                     " \"p95\": %d, \"max\": %d}", COLNAMES[c],
@@ -200,15 +187,63 @@ pirr_fuzz_credibility(long n, int with_runs, FILE *out) {
     }
     fprintf(out, "  },\n  \"hard_violations\": [%s]\n}\n", hvj);
 
-    if (nhv)
-        fprintf(stderr, "pirr-fuzz credibility: credibility_ok=false on"
-                " seeds:%s\n", hv_seeds);
+    if (nhv) {
+        fprintf(stderr, "pirr-fuzz: credibility: credibility_ok=false on"
+                " seeds:");
+        for (long i = 0; i < nhv; i++)
+            fprintf(stderr, " %ld", hv[i]);
+        fputc('\n', stderr);
+    }
     for (int c = 0; c < FZ_NCOL; c++)
         free(vals[c]);
     free(vals);
-    free(nval);
-    free(capv);
-    free(sum);
     free(hv);
     return nhv ? 1 : 0;
+}
+
+static void
+usage(const char *prog) {
+    fprintf(stderr,
+            "usage: %s [N] [--runs] [--ref ORACLE.json]\n"
+            "exit:  0 ok, 1 hard violations/--ref drift, 2 usage\n",
+            prog);
+}
+
+static int
+parse_long(const char *s, long lo, long *out) {
+    char *end = NULL;
+    const long v = strtol(s, &end, 0);
+    if (end == s || *end != '\0' || v < lo)
+        return -1;
+    *out = v;
+    return 0;
+}
+
+int
+main(int argc, char **argv) {
+    const char *slash = strrchr(argv[0], '/');
+    const char *prog = slash ? slash + 1 : argv[0];
+    long n = PIRR_FUZZ_CRED_N;
+    int runs = 0;
+    const char *ref = NULL;
+    int pos = 0;
+    for (int i = 1; i < argc; i++) {
+        if (strcmp(argv[i], "--runs") == 0)
+            runs = 1;
+        else if (strcmp(argv[i], "--ref") == 0 && i + 1 < argc)
+            ref = argv[++i];
+        else if (pos == 0 && parse_long(argv[i], 1, &n) == 0)
+            pos = 1;
+        else {
+            usage(prog);
+            return 2;
+        }
+    }
+    FILE *rep = stdout;
+    if (ref) {
+        rep = tmpfile();
+        if (!rep)
+            return 2;
+    }
+    return pirr_fuzz_report(rep, ref, n, credibility(n, runs, rep), stdout);
 }

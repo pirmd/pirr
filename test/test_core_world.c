@@ -339,8 +339,7 @@ test_world_load_rejects_bad_diff(void) {
 }
 
 /* Chunk summary: the stored summaries of the loaded window match a
- * brute-force recomputation from single-tile evaluation + macro fields,
- * with the future fields present and zero. */
+ * brute-force recomputation from single-tile evaluation + macro fields. */
 static void
 test_world_summary_matches_recompute(void) {
     static pirr_world_buffers_t b1;

@@ -1,7 +1,8 @@
 #ifndef PIRR_FUZZ_H
 #define PIRR_FUZZ_H
 
-/* Fuzz engine shared by the fuzz_pirr binary and test_fuzz. */
+/* Fuzz engine shared by the fuzz_log / fuzz_raw / fuzz_save /
+ * fuzz_robustness / fuzz_credibility binaries and test_fuzz. */
 
 #include <stdint.h>
 #include <stdio.h>
@@ -9,20 +10,20 @@
 #include "pirr.h"
 #include "replay.h"
 
-#define PIRR_FUZZ_DEFAULT_N     1000L  /* robustness seeds 1..N */
-#define PIRR_FUZZ_DEFAULT_STEPS 256L   /* actions per robustness seed */
-#define PIRR_FUZZ_DEFAULT_M     64L    /* credibility seeds 1..M */
+#define PIRR_FUZZ_ROB_N     1000L  /* robustness seeds 1..N */
+#define PIRR_FUZZ_ROB_STEPS 256L   /* actions per robustness seed */
+#define PIRR_FUZZ_CRED_N    64L    /* credibility seeds 1..N */
 #define PIRR_FUZZ_WINDOWS       9      /* surveyed windows per seed (3x3) */
 #define PIRR_FUZZ_SURVEY_STRIDE 512    /* spacing between surveyed windows */
 
 /* Deterministic robustness policy: Park-Miller LCG, walk in 8 directions
- * (10% wait, 2% rest, 1% sleep, 5% place, 1% clean). Byte-identical to the
- * original awk gen_log driver. Fills log->actions (caller buffer) and sets
- * log->n/seed. Returns 0, -1 when steps > cap. */
+ * (10% wait, 2% rest, 1% sleep, 5% place, 1% clean, 5% drink, 5% take,
+ * 2% cut, 2% eat). Fills log->actions (caller buffer) and sets log->n/seed.
+ * Returns 0, -1 when steps > cap. */
 int pirr_fuzz_gen_policy(uint64_t seed, long steps, pirr_action_log_t *log);
 
 /* The policy log of seed as a v9 action log on out (repro helper:
- * `fuzz/fuzz_pirr log SEED [STEPS]`). */
+ * `fuzz_robustness log SEED [STEPS]`). */
 int pirr_fuzz_print_policy_log(uint64_t seed, long steps, FILE *out);
 
 /* Per-seed outcome of one run. */
@@ -72,17 +73,11 @@ int pirr_fuzz_stdin_raw(FILE *in, const char *dump_dir, FILE *out);
  * 2 IO, 3 load error, 4 invariant violated. */
 int pirr_fuzz_save_stdin(FILE *in, FILE *out);
 
-/* Batch modes: emit the JSON report on out, byte-identical to the tracked
- * oracles fuzz/golden/robustness.json and fuzz/golden/credibility.json.
- * Robustness sweeps seeds 1..N (the edge seeds 0 and UINT64_MAX are
- * covered by test_fuzz).
- * Return 0 ok, 1 when the report records crashes (robustness) or hard
- * violations (credibility), 2 usage. Credibility: with_runs=1 emits the
- * exploratory v7 report with the full per-seed pirr-report v5 in runs[];
- * with_runs=0 emits the tracked v6 report (quantiles + hard_violations
- * only). */
-int pirr_fuzz_robustness(long n, long steps, FILE *out);
-int pirr_fuzz_credibility(long n, int with_runs, FILE *out);
+/* Emit the batch report on out: with ref != NULL it is byte-compared
+ * against the tracked oracle first (rc 1 on drift), and always copied
+ * through; rc is the batch's own return code. The batches themselves
+ * live in their binaries (fuzz_robustness.c, fuzz_credibility.c). */
+int pirr_fuzz_report(FILE *rep, const char *ref, long n, int rc, FILE *out);
 
 /* Oracle gate: byte-compare the fresh report rep (rewound before and
  * after) against the tracked report file ref; skipped when ref is NULL or

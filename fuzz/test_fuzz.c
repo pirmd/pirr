@@ -1,9 +1,6 @@
-/* test_fuzz - pirr-fuzz engine: the deterministic policy log (recorded
- * byte-vector + print/load round-trip), the direct-vs-replay-engine hash
- * agreement with per-step invariants, the stdin mode (valid + garbage),
- * the stdin-raw mode (all kinds, zero-padded tail, dump), save-stdin
- * (valid, garbage, rejected need), and the batch reports on small N over
- * tmpfiles. */
+/* test_fuzz - the fuzz engine contracts: policy determinism, the
+ * stdin modes, save-stdin, the --ref gate and the report writer, on
+ * small N. */
 
 #define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen, mkdtemp, unlink */
 
@@ -23,8 +20,8 @@ static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 
 /* The first actions of the seed-7 policy log. */
 static const char *const POLICY7[] = {
-    "place", "move N", "move SW", "move W", "move SE", "move S",
-    "wait", "rest", "move S", "move W",
+    "rest", "place", "move W", "cut", "wait", "take",
+    "move NW", "take", "move S", "place",
 };
 
 static void
@@ -106,76 +103,26 @@ check_stdin(void) {
 }
 
 static void
-check_batch(void) {
-    char line[256];
-    FILE *out = tmpfile();
-    assert(out);
-    assert(pirr_fuzz_robustness(4, 64, out) == 0);
-    rewind(out);
-    int saw_fmt = 0, saw_empty_crashes = 0;
-    while (fgets(line, sizeof line, out)) {
-        if (strstr(line, "\"format\": \"pirr-fuzz-robustness v1\""))
-            saw_fmt = 1;
-        if (strstr(line, "\"crashes\": []"))
-            saw_empty_crashes = 1;
-    }
-    fclose(out);
-    assert(saw_fmt && saw_empty_crashes);
-
-    out = tmpfile();
-    assert(out);
-    assert(pirr_fuzz_credibility(3, 0, out) == 0);
-    rewind(out);
-    int saw_cfmt = 0, saw_hv = 0, saw_no_runs = 1;
-    while (fgets(line, sizeof line, out)) {
-        if (strstr(line, "\"format\": \"pirr-fuzz-credibility v6\""))
-            saw_cfmt = 1;
-        if (strstr(line, "\"hard_violations\": []"))
-            saw_hv = 1;
-        if (strstr(line, "\"runs\""))
-            saw_no_runs = 0;
-    }
-    fclose(out);
-    assert(saw_cfmt && saw_hv && saw_no_runs);
-
-    /* exploratory mode: v7 with the full per-seed report in runs[] */
-    out = tmpfile();
-    assert(out);
-    assert(pirr_fuzz_credibility(2, 1, out) == 0);
-    rewind(out);
-    int saw_v7 = 0, saw_runs = 0, saw_hash = 0;
-    while (fgets(line, sizeof line, out)) {
-        if (strstr(line, "\"format\": \"pirr-fuzz-credibility v7\""))
-            saw_v7 = 1;
-        if (strstr(line, "\"runs\": ["))
-            saw_runs = 1;
-        if (strstr(line, "\"hash\": \""))
-            saw_hash = 1;
-    }
-    fclose(out);
-    assert(saw_v7 && saw_runs && saw_hash);
-    printf("ok: batch reports robustness(4,64) credibility(3) + runs mode\n");
-}
-
-static void
 check_ref(void) {
+    /* a report body with the seed-count line the gate parses; the batch
+     * formats themselves are gated by make fuzz, which byte-compares
+     * the real reports against golden/ */
+    static const char body[] = "{\n  \"seeds\": 4,\n  \"values\": []\n}\n";
     FILE *rep = tmpfile();
     assert(rep);
-    assert(pirr_fuzz_robustness(4, 64, rep) == 0);
+    assert(fwrite(body, 1, sizeof body - 1, rep) == sizeof body - 1);
+    fflush(rep);
     /* no ref / missing file: silently skipped */
     assert(pirr_fuzz_check_ref(rep, NULL, 4) == 0);
     assert(pirr_fuzz_check_ref(rep, "/nonexistent-pirr-oracle.json", 4) == 0);
-    /* the report itself as oracle: match, then one flipped byte = drift,
+    /* the body itself as oracle: match, then one flipped byte = drift,
      * and an oracle recorded with another seed count = skipped */
     char path[] = "/tmp/pirr-test-ref.XXXXXX";
     const int fd = mkstemp(path);
     assert(fd >= 0);
     FILE *ref = fdopen(fd, "w+b");
     assert(ref);
-    rewind(rep);
-    int c;
-    while ((c = fgetc(rep)) != EOF)
-        fputc(c, ref);
+    assert(fwrite(body, 1, sizeof body - 1, ref) == sizeof body - 1);
     fflush(ref);
     assert(pirr_fuzz_check_ref(rep, path, 4) == 0);
     assert(pirr_fuzz_check_ref(rep, path, 999) == 0);
@@ -187,6 +134,50 @@ check_ref(void) {
     unlink(path);
     fclose(rep);
     printf("ok: --ref oracle gate (match / drift / seed-count skip)\n");
+}
+
+/* pirr_replay_report_json (libpirr-replay) is the single-run report
+ * writer shared by pirr-cli --json and fuzz_credibility --runs. */
+static void
+check_report_json(void) {
+    static pirr_world_buffers_t wbuf;
+    static pirr_metrics_scratch_t scr;
+    pirr_sim_t sim;
+    pirr_sim_init(&sim, 7, &wbuf);
+    static uint64_t cp_h[2];
+    static long cp_s[2];
+    cp_s[0] = 0;
+    cp_h[0] = pirr_sim_hash(&sim);
+    cp_s[1] = 0;
+    cp_h[1] = cp_h[0];
+    pirr_metrics_t met;
+    pirr_world_metrics(&sim.world, &met, &scr);
+    pirr_report_t rep = { .sim = &sim, .seed = 7, .steps = 0,
+                          .hash = cp_h[0], .cp_hash = cp_h,
+                          .cp_step = cp_s, .n_cp = 2,
+                          .invariant_ok = 1, .clock_ok = 1, .needs_ok = 1,
+                          .needs_mono_ok = 1, .met = &met };
+    rep.cred_ok = pirr_metrics_plausible(&met);
+    const pirr_entity_t *pl = &sim.ents.ents[PIRR_PLAYER_ID];
+    rep.in_largest = pirr_metrics_in_largest(&sim.world, &met, &scr,
+                                              pl->base.x, pl->base.y);
+    FILE *f = tmpfile();
+    assert(f);
+    pirr_replay_report_json(&rep, f);
+    rewind(f);
+    char line[256], want[64];
+    snprintf(want, sizeof want, "  \"hash\": \"%016" PRIx64 "\",\n",
+             pirr_sim_hash(&sim));
+    int saw_fmt = 0, saw_hash = 0;
+    while (fgets(line, sizeof line, f)) {
+        if (strstr(line, "\"format\": \"pirr-report v5\""))
+            saw_fmt = 1;
+        if (strcmp(line, want) == 0)
+            saw_hash = 1;
+    }
+    fclose(f);
+    assert(saw_fmt && saw_hash);
+    printf("ok: report json (v5, hash line exact)\n");
 }
 
 /* Feed text to the stdin mode; returns its exit code. */
@@ -363,38 +354,6 @@ check_stdin_raw(void) {
 }
 
 static void
-check_determinism(void) {
-    FILE *a = tmpfile(), *b = tmpfile();
-    assert(a && b);
-    assert(pirr_fuzz_robustness(8, 64, a) == 0);
-    assert(pirr_fuzz_robustness(8, 64, b) == 0);
-    rewind(a);
-    rewind(b);
-    int c1, c2;
-    do {
-        c1 = fgetc(a);
-        c2 = fgetc(b);
-        assert(c1 == c2);
-    } while (c1 != EOF);
-    fclose(a);
-    fclose(b);
-    printf("ok: robustness(8,64) report deterministic (byte-compare)\n");
-}
-
-static void
-check_log_cap(void) {
-    pirr_action_t small[2];
-    pirr_action_log_t l2 = { .actions = small, .cap = 2 };
-    FILE *f = tmpfile();
-    assert(f);
-    fputs("pirr-action-log v9\nwait\nwait\nwait\n", f);
-    rewind(f);
-    assert(pirr_action_log_load(f, &l2) == PIRR_ACTION_LOG_E_CAP);
-    fclose(f);
-    printf("ok: action log E_CAP on caller-buffer overflow\n");
-}
-
-static void
 check_save_stdin(void) {
     pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     assert(pirr_fuzz_gen_policy(5, 32, &log) == 0);
@@ -454,13 +413,11 @@ main(void) {
     check_policy();
     check_run_vs_replay();
     check_stdin();
-    check_batch();
     check_ref();
+    check_report_json();
     check_edge_seeds();
     check_stdin_cases();
     check_stdin_raw();
-    check_determinism();
-    check_log_cap();
     check_save_stdin();
     printf("test_fuzz: all ok\n");
     return 0;

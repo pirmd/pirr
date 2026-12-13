@@ -1,130 +1,258 @@
 pirr-action-log v9
 # seed 1
-move SE
-move SW
-move W
-move S
 move NE
 move SE
-move NE
 move SE
-wait
-move NW
-move S
-move E
-move SW
-move SE
-move W
-place
-move NE
-move NE
-move SE
-move SW
-move W
-move NW
+move N
 move E
 move N
-move N
-place
-move N
-move SE
-move NW
-move SE
+move NE
 rest
+move NE
 move SW
+move S
+move SW
+move SW
+move SW
+move S
+move W
+move NE
+move NE
 move N
 move SW
+wait
+move S
+move SE
+move S
+move S
+wait
+move E
+move NE
+move NW
+move N
+move W
+move SW
+move W
+move SE
+move NW
+move W
+sleep
+move SE
+move E
+move E
+move NW
+move NE
+move S
+move W
+place
+place
+place
+move S
 move NW
 move SE
 wait
-move E
+move NW
 wait
+move E
+move SW
+place
+move SE
+move SW
+move S
+move SW
+move S
+wait
+move S
+move W
+move S
+move SW
+move SE
+move NE
 move N
+move W
+move E
+move NE
+move N
+move E
+move E
+move N
+wait
+move SW
+move NE
+move E
+place
+move S
+move W
+move E
+move E
+move N
+place
+wait
+move SE
+move S
+move SE
+move NE
+move SW
+move NE
+move N
+place
+move N
+move W
+wait
+move S
+move SE
+move NE
+move SW
 rest
-move SE
-move N
-clean
 move E
-move S
-move NE
-move E
-move E
-move SE
-wait
-move S
-move SE
-move NE
-move S
-place
-move W
-move SE
-move NW
-move E
-move S
-move E
-place
-move S
-move N
-place
 move SW
-wait
-move W
-place
+move SE
+move S
 move NW
-move S
-move S
+place
 move W
-move S
 move SW
 move N
+move NE
+place
+move S
+move S
+move SW
+move E
+move S
+wait
+move NE
+move SW
 move S
 move NW
 move W
+move E
+move NW
+move SE
+move S
+move S
+move NW
+wait
+move SW
+move W
+move SE
+place
+move N
+move NW
+move W
+move NE
+move SW
+move SW
+move E
+wait
+move E
+wait
 move S
 move NE
-move S
+move N
 move NE
+wait
+move W
+move E
+move N
+move E
+move SE
+move E
+move SW
+move SE
+move SW
+move NW
+move SE
+move SW
+move SW
+wait
+move NE
+move SE
+move NW
+place
+move SW
+move E
+move S
+sleep
+move E
+wait
 wait
 sleep
-move N
-move SW
-move NW
 move SE
-clean
+move NW
+move SW
+wait
+move NW
+move NW
 move E
-move E
+rest
+place
+rest
 move S
 wait
-move SE
 move SW
-move SW
-move E
-wait
+move S
 move NE
+move NW
+move NW
+move N
+move SE
+move N
 move E
+move N
+move NW
+move SW
+move SE
+wait
+move N
+move SE
+move E
+move E
+move SE
+move SE
+move S
 move W
 move NW
+move SE
 move NW
-move SW
+rest
+move NE
+wait
+move NW
+wait
+move S
+move NE
+move N
+move NW
+move W
+move E
+move NW
+move S
+move E
+move S
+move NE
 wait
 move W
 place
-move NW
+move E
 move W
+move W
+move SE
+clean
+move SE
+move S
+move S
 wait
-move NE
-move SE
-move NE
-move SE
-move S
-move E
-move W
-move S
-move W
 move SW
+move NE
+move SE
+move N
+move SW
+move N
+move NE
+move W
+move W
 move NW
-move S
+move SE
 move N
-move N
-move E
-rest
+move SE
