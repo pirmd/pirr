@@ -56,7 +56,7 @@ void pirr_replay_dump(const pirr_replay_t *rp, FILE *out);
 void pirr_replay_map(const pirr_replay_t *rp, int r, FILE *out);
 
 /* Everything the report writer needs from one run; the byte-stable
- * output is shared by pirr-cli and fuzz_pirr. */
+ * output is shared by pirr-cli and fuzz_credibility --runs. */
 typedef struct {
     const pirr_sim_t *sim;
     uint64_t seed;

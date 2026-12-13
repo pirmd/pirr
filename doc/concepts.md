@@ -3,10 +3,11 @@
 The game's vocabulary, one definition per concept. Mechanics and API
 contracts live in the src/core headers.
 
-- Action log: a text file of player actions, one per line. With the
-  seed, it fully determines the final state. A "# seed N" comment line may
-  carry the seed, making the log self-contained for replay. This is a
-  technical artifact (src/core/action_log.h), not a game object.
+- Action log: a text file of player actions, one per line. Its
+  mandatory "# seed N" comment line carries the seed; seed and log
+  together fully determine the final state, making the log
+  self-contained for replay. This is a technical artifact
+  (src/core/action_log.h), not a game object.
 - Logbook: the in-world counterpart (doc/pitch.md, "Memory"): a physical
   notebook the character fills by hand; its sketches make the game's
   map.
