@@ -153,31 +153,26 @@ shots_main(const char *prog, int have_seed, uint64_t seed,
     else if (frames > n)
         frames = n;
 
-    /* linear shots: no snapshots, the shared replay engine applies the log
-     * exactly like pirr-cli does */
-    static pirr_replay_t j;
-    if (pirr_replay_open(&j, &log, seed, 0)) {
-        fprintf(stderr, "%s: replay init failure\n", prog);
-        return 2;
-    }
+    /* linear shots: the shared replay engine applies the log exactly
+     * like pirr-cli does */
+    static pirr_replay_t rp;
+    pirr_replay_open(&rp, &log, seed);
     static pirr_render_t view;
-    pirr_render_init(&view, &j.sim);
+    pirr_render_init(&view, &rp.sim);
 
     for (long k = 0; k < frames; k++) {
         const long target = n > 0 ? (k + 1) * n / frames : 0;
-        while (j.pos < target) {
-            pirr_replay_step(&j);
-            const pirr_action_t *a = &j.acts[j.pos - 1];
+        while (rp.step < target) {
+            pirr_replay_step(&rp);
+            const pirr_action_t *a = &rp.actions[rp.step - 1];
             if (a->kind == PIRR_ACT_MOVE && a->dx != 0)
                 view.facing = a->dx > 0 ? 1 : -1;
         }
-        if (capture(&view, &j.sim, dir, (int)k) != 0) {
+        if (capture(&view, &rp.sim, dir, (int)k) != 0) {
             fprintf(stderr, "%s: cannot write shot %ld in %s\n", prog, k, dir);
-            pirr_replay_close(&j);
             return 1;
         }
     }
-    pirr_replay_close(&j);
     return 0;
 }
 

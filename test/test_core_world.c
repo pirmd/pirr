@@ -356,8 +356,7 @@ test_world_summary_matches_recompute(void) {
             assert(pirr_world_summary(&a, cx * PIRR_CHUNK_SIZE,
                                       cy * PIRR_CHUNK_SIZE, &s) == 1);
             /* brute force over the chunk; field slots: alt = 0, hum = 1 */
-            pirr_chunk_summary_t b;
-            memset(&b, 0, sizeof b);
+            pirr_chunk_summary_t b = {0};
             b.altitude_min = b.humidity_min = 1e30f;
             b.altitude_max = b.humidity_max = -1e30f;
             float asum = 0.0f, hsum = 0.0f;

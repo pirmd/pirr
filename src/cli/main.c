@@ -12,18 +12,16 @@
  * window metrics); "-" writes it to stdout.
  *
  * -h/--help: usage on stdout, exit 0; unknown option or second positional:
- * usage on stderr, exit 2. Exit codes: 0 ok, 1 verify mismatch / never,
- * 2 usage, 3 action log, 4 save/load. --hash-only prints only the
+ * usage on stderr, exit 2. Exit codes: 0 ok, 1 stop never, 2 usage,
+ * 3 action log, 4 save/load. --hash-only prints only the
  * 16-hex-digit state hash.
  *
- * Subcommands (pure-log ones never run the sim):
- *   pirr-cli verify [log]    seek-vs-direct hash check over the replay engine
+ * Subcommands:
  *   pirr-cli dump K [log]    state at step K (position, tile, needs, ...)
  *   pirr-cli map K R [log]   ASCII map radius R around the player at step K
  *   pirr-cli stop COND [log] replay until COND first holds (rc 1 if never)
- *   pirr-cli bisect COND [log] first step where COND holds, O(log n) seeks
  *   pirr-cli fork K IN OUT [ACT...]  new log = IN[0..K) + ACT... (IN read-only)
- *     COND: dead | hash != H | tile = NAME | NEED < X
+ *     COND: dead | tile = NAME | NEED < X
  */
 
 #include <inttypes.h>
@@ -35,6 +33,7 @@
 #include "pirr.h"
 #include "replay.h"
 
+/* Report checkpoint cadence: a hash is recorded every 64 steps. */
 #define CHECKPOINT_EVERY 64
 
 static pirr_world_buffers_t wbuf;
@@ -46,18 +45,17 @@ usage(const char *prog, FILE *out) {
     fprintf(out,
             "usage: %s [-h|--help] [--seed N] [--steps K] [--report-json out.json]"
             " [--hash-only] [--load in.bin] [--save out.bin] [log]\n"
-            "       %s verify [log]\n"
             "       %s dump K [log] | map K R [log]\n"
-            "       %s stop COND [log] | bisect COND [log]\n"
+            "       %s stop COND [log]\n"
             "       %s fork K IN OUT [ACT...]\n"
-            "         COND: dead | hash != H | tile = NAME | NEED < X\n"
-            "         [log] '-' reads stdin; exit: 0 ok, 1 verify mismatch\n"
-            "         or stop/bisect never, 2 usage, 3 log, 4 save/load\n",
-            prog, prog, prog, prog, prog);
+            "         COND: dead | tile = NAME | NEED < X\n"
+            "         [log] '-' reads stdin; exit: 0 ok, 1 stop never,"
+            " 2 usage, 3 log, 4 save/load\n",
+            prog, prog, prog, prog);
 }
 
-/* Load the action log (path NULL = stdin); on error print the message and
- * return the exit code, else return 0. */
+/* Load the action log (path NULL = stdin); print the error and return
+ * the exit code, 0 on success. */
 static int
 load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
     if (log_path && strcmp(log_path, "-") == 0)
@@ -87,11 +85,11 @@ load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
     return 0;
 }
 
-/* Load the log (path NULL = stdin) into the shared action buffer and open
- * a replay on it; returns an exit code or 0. */
+/* Load the log into the shared action buffer and open a replay on it;
+ * returns the exit code, 0 on success. */
 static int
 open_replay(const char *prog, const char *log_path,
-            pirr_action_log_t *log, pirr_replay_t *j) {
+            pirr_action_log_t *log, pirr_replay_t *rp) {
     log->actions = actions_buf;
     log->cap = PIRR_ACTION_LOG_CAP_MAX;
     const int lrc = load_log(prog, log_path, log);
@@ -101,66 +99,8 @@ open_replay(const char *prog, const char *log_path,
         fprintf(stderr, "%s: the log has no \"# seed N\" line\n", prog);
         return 2;
     }
-    if (pirr_replay_open(j, log, log->seed, 1)) {
-        fprintf(stderr, "%s: cannot snapshot the initial state\n", prog);
-        return 3;
-    }
+    pirr_replay_open(rp, log, log->seed);
     return 0;
-}
-
-/* verify [log]: forward replay recording the hash at every replay
- * checkpoint, then seek back to each checkpoint from the snapshots and
- * compare -- the state at step K must not depend on the path taken to K.
- * Exit 0 ok, 1 mismatch, 2 usage, 3 log error. */
-static int
-verify_main(const char *prog, int argc, char **argv) {
-    if (argc > 2) {
-        usage(prog, stderr);
-        return 2;
-    }
-    const char *log_path = argc == 2 ? argv[1] : NULL;
-
-    pirr_action_log_t log;
-    static pirr_replay_t j;
-    const int orc = open_replay(prog, log_path, &log, &j);
-    if (orc)
-        return orc;
-
-    static uint64_t want[PIRR_ACTION_LOG_CAP_MAX / PIRR_REPLAY_CHECKPOINT + 2];
-    static long at[PIRR_ACTION_LOG_CAP_MAX / PIRR_REPLAY_CHECKPOINT + 2];
-    int n_chk = 0;
-    want[n_chk] = pirr_replay_hash(&j);
-    at[n_chk] = 0;
-    n_chk++;
-    while (j.pos < j.n) {
-        pirr_replay_step(&j);
-        if (j.pos % PIRR_REPLAY_CHECKPOINT == 0 || j.pos == j.n) {
-            want[n_chk] = pirr_replay_hash(&j);
-            at[n_chk] = j.pos;
-            n_chk++;
-        }
-    }
-
-    int ok = 1;
-    for (int i = n_chk - 1; i >= 0 && ok; i--) {
-        pirr_replay_seek(&j, at[i]);
-        const uint64_t got = pirr_replay_hash(&j);
-        if (got != want[i]) {
-            printf("verify FAIL: step %ld: seek hash %016" PRIx64
-                   " != direct %016" PRIx64 "\n", at[i], got, want[i]);
-            ok = 0;
-        }
-    }
-    pirr_replay_seek(&j, (long)log.n);
-    if (ok && pirr_replay_hash(&j) != want[n_chk - 1]) {
-        printf("verify FAIL: forward seek to %ld\n", (long)log.n);
-        ok = 0;
-    }
-    pirr_replay_close(&j);
-    if (ok)
-        printf("verify OK: %d checkpoints over %ld actions, final hash %016"
-               PRIx64 "\n", n_chk, (long)log.n, want[n_chk - 1]);
-    return ok ? 0 : 1;
 }
 
 static int
@@ -173,7 +113,7 @@ parse_long(const char *s, long lo, long hi, long *out) {
     return 0;
 }
 
-/* dump K [log]: state at step K (seeks through the replay snapshots). */
+/* dump K [log]: state at step K, reached by plain forward replay. */
 static int
 cmd_dump(const char *prog, int argc, char **argv) {
     if (argc < 2 || argc > 3) {
@@ -186,18 +126,18 @@ cmd_dump(const char *prog, int argc, char **argv) {
         return 2;
     }
     pirr_action_log_t log;
-    static pirr_replay_t j;
-    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
+    static pirr_replay_t rp;
+    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &rp);
     if (orc)
         return orc;
-    if (pirr_replay_seek(&j, k)) {
+    if (k > (long)log.n) {
         fprintf(stderr, "%s: step %ld out of range [0..%ld]\n", prog, k,
                 (long)log.n);
-        pirr_replay_close(&j);
         return 2;
     }
-    pirr_replay_dump(&j, stdout);
-    pirr_replay_close(&j);
+    while (rp.step < k)
+        pirr_replay_step(&rp);
+    pirr_replay_dump(&rp, stdout);
     return 0;
 }
 
@@ -215,44 +155,34 @@ cmd_map(const char *prog, int argc, char **argv) {
         return 2;
     }
     pirr_action_log_t log;
-    static pirr_replay_t j;
-    const int orc = open_replay(prog, argc == 4 ? argv[3] : NULL, &log, &j);
+    static pirr_replay_t rp;
+    const int orc = open_replay(prog, argc == 4 ? argv[3] : NULL, &log, &rp);
     if (orc)
         return orc;
-    if (pirr_replay_seek(&j, k)) {
+    if (k > (long)log.n) {
         fprintf(stderr, "%s: step %ld out of range [0..%ld]\n", prog, k,
                 (long)log.n);
-        pirr_replay_close(&j);
         return 2;
     }
-    pirr_replay_map(&j, (int)r, stdout);
-    pirr_replay_close(&j);
+    while (rp.step < k)
+        pirr_replay_step(&rp);
+    pirr_replay_map(&rp, (int)r, stdout);
     return 0;
 }
 
-/* Minimal stop-condition grammar: "dead", "hash != H", "tile = NAME",
+/* Minimal stop-condition grammar: "dead", "tile = NAME",
  * "NEED < X" (NEED in thirst/hunger/warmth/fatigue). */
 static int
 parse_cond(const char *s, pirr_cond_t *c) {
-    memset(c, 0, sizeof *c);
     if (strcmp(s, "dead") == 0) {
         c->kind = PIRR_COND_DEAD;
-        return 0;
-    }
-    if (strncmp(s, "hash != ", 8) == 0) {
-        char *end = NULL;
-        const uint64_t h = strtoull(s + 8, &end, 0);
-        if (end == s + 8 || *end != '\0')
-            return -1;
-        c->kind = PIRR_COND_HASH_NE;
-        c->hash = h;
         return 0;
     }
     if (strncmp(s, "tile = ", 7) == 0) {
         for (pirr_tile_kind_t t = 0; t < PIRR_TILE_COUNT; t++)
             if (strcmp(s + 7, pirr_tile_kind_name(t)) == 0) {
                 c->kind = PIRR_COND_TILE_EQ;
-                c->tile_kind = (uint8_t)t;
+                c->tile_kind = t;
                 return 0;
             }
         return -1;
@@ -277,55 +207,29 @@ cmd_stop(const char *prog, int argc, char **argv) {
         usage(prog, stderr);
         return 2;
     }
-    pirr_cond_t c;
+    pirr_cond_t c = {0};
     if (parse_cond(argv[1], &c)) {
         fprintf(stderr, "%s: bad condition: %s\n", prog, argv[1]);
+        fprintf(stderr, "  NEED:");
+        for (int k = 0; k < PIRR_NEED_COUNT; k++)
+            fprintf(stderr, " %s", pirr_need_name(k));
+        fprintf(stderr, "; tile:");
+        for (pirr_tile_kind_t t = 0; t < PIRR_TILE_COUNT; t++)
+            fprintf(stderr, " %s", pirr_tile_kind_name(t));
+        fprintf(stderr, "\n");
         return 2;
     }
     pirr_action_log_t log;
-    static pirr_replay_t j;
-    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
+    static pirr_replay_t rp;
+    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &rp);
     if (orc)
         return orc;
-    int hit = pirr_cond_holds(&j, &c);
-    while (j.pos < j.n && !hit) {
-        pirr_replay_step(&j);
-        hit = pirr_cond_holds(&j, &c);
-    }
-    if (hit)
-        printf("stop: step %ld hash %016" PRIx64 " cond '%s'\n", j.pos,
-               pirr_replay_hash(&j), argv[1]);
-    else
-        printf("stop: never after %ld steps\n", (long)log.n);
-    pirr_replay_close(&j);
-    return hit ? 0 : 1;
-}
-
-/* bisect COND [log]: first step where COND holds, by binary search over
- * replay seeks. rc 0 = found, 1 = never. */
-static int
-cmd_bisect(const char *prog, int argc, char **argv) {
-    if (argc < 2 || argc > 3) {
-        usage(prog, stderr);
-        return 2;
-    }
-    pirr_cond_t c;
-    if (parse_cond(argv[1], &c)) {
-        fprintf(stderr, "%s: bad condition: %s\n", prog, argv[1]);
-        return 2;
-    }
-    pirr_action_log_t log;
-    static pirr_replay_t j;
-    const int orc = open_replay(prog, argc == 3 ? argv[2] : NULL, &log, &j);
-    if (orc)
-        return orc;
-    const long k = pirr_replay_first(&j, &c);
+    const long k = pirr_replay_first(&rp, &c);
     if (k < 0)
-        printf("bisect: never in [0..%ld]\n", (long)log.n);
+        printf("stop: never after %ld steps\n", rp.n);
     else
-        printf("bisect: first step %ld hash %016" PRIx64 " cond '%s'\n", k,
-               pirr_replay_hash(&j), argv[1]);
-    pirr_replay_close(&j);
+        printf("stop: step %ld hash %016" PRIx64 " cond '%s'\n", k,
+               pirr_replay_hash(&rp), argv[1]);
     return k < 0 ? 1 : 0;
 }
 
@@ -510,16 +414,12 @@ main(int argc, char **argv) {
     const char *prog = slash ? slash + 1 : argv[0];
 
     if (argc >= 2 && argv[1][0] != '-') {
-        if (strcmp(argv[1], "verify") == 0)
-            return verify_main(prog, argc - 1, argv + 1);
         if (strcmp(argv[1], "dump") == 0)
             return cmd_dump(prog, argc - 1, argv + 1);
         if (strcmp(argv[1], "map") == 0)
             return cmd_map(prog, argc - 1, argv + 1);
         if (strcmp(argv[1], "stop") == 0)
             return cmd_stop(prog, argc - 1, argv + 1);
-        if (strcmp(argv[1], "bisect") == 0)
-            return cmd_bisect(prog, argc - 1, argv + 1);
         if (strcmp(argv[1], "fork") == 0)
             return cmd_fork(prog, argc - 1, argv + 1);
         /* any other bare word is the action log positional */
@@ -639,7 +539,7 @@ main(int argc, char **argv) {
                           .hash = hash, .cp_hash = cp_hash, .cp_step = cp_step,
                           .n_cp = n_cp, .invariant_ok = invariant_ok,
                           .clock_ok = clock_ok, .needs_ok = needs_ok,
-                          .met = &met, .scr = &met_scr };
+                          .met = &met };
     if (report_path) {
         pirr_world_metrics(&sim.world, &met, &met_scr);
         rep.cred_ok = pirr_metrics_plausible(&met);
@@ -648,21 +548,19 @@ main(int argc, char **argv) {
                                                  pl->base.x, pl->base.y);
     }
     if (report_path) {
-        FILE *o = stdout;
+        FILE *out = stdout;
         int owned = 0;
         if (strcmp(report_path, "-") != 0) {
-            o = fopen(report_path, "w");
+            out = fopen(report_path, "w");
             owned = 1;
         }
-        if (!o) {
+        if (!out) {
             fprintf(stderr, "%s: cannot write report %s\n", prog, report_path);
             return 2;
         }
-        const int rc = pirr_replay_report_json(&rep, o);
+        pirr_replay_report_json(&rep, out);
         if (owned)
-            fclose(o);
-        if (rc)
-            return rc;
+            fclose(out);
     }
 
     /* Plain summary on stdout, unless the report already went there. */

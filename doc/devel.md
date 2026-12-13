@@ -16,8 +16,8 @@ The contributor reference: commands, file formats, oracles, debugging.
 ## pirr-cli
 
 Single-run CLI and log inspection over core and replay: plain replay
-with report and state hash, verify (seek vs direct), dump and map at a
-step, stop and bisect on a condition, fork a log. Full usage and exit
+with report and state hash, dump and map at a step, stop on a
+condition, fork a log. Full usage and exit
 codes: `pirr-cli -h` (source of truth: src/cli/main.c).
 
 ## Fuzz
@@ -95,9 +95,12 @@ only. Normal builds stay uninstrumented; golden hashes must not move
 Replay one golden (the log carries its seed):
   ./pirr-cli test/golden/x.log
 
-Pass --report-json - for the per-checkpoint hashes, then bisect the
-divergence (first step where the hash leaves the expected value):
-  ./pirr-cli bisect 'hash != 0xH' test/golden/x.log
+To localize the first divergent action, compare old and new code:
+  ./pirr-cli --report-json - test/golden/x.log
+The first checkpoint whose hash differs brackets the divergence in a
+64-step window; bisect inside it with --steps K --hash-only under both
+code states, then read the state at the first divergent step:
+  ./pirr-cli dump K test/golden/x.log
 A fuzz log is self-contained too:
   ./fuzz/fuzz_pirr log SEED [STEPS] > /tmp/j.log && ./pirr-cli /tmp/j.log
 

@@ -68,12 +68,11 @@ check_run_vs_replay(void) {
     assert(run.entities_ok && run.clock_ok && run.needs_ok);
     assert(run.hash == pirr_sim_hash(&sim));
     /* the replay engine on the same log must land on the same hash */
-    static pirr_replay_t j;
-    assert(pirr_replay_open(&j, &log, 3, 1) == 0);
-    while (j.pos < (long)j.n)
-        pirr_replay_step(&j);
-    assert(pirr_replay_hash(&j) == run.hash);
-    pirr_replay_close(&j);
+    static pirr_replay_t rp;
+    pirr_replay_open(&rp, &log, 3);
+    while (rp.step < (long)rp.n)
+        pirr_replay_step(&rp);
+    assert(pirr_replay_hash(&rp) == run.hash);
     printf("ok: run seed 3 (512 actions) hash %016" PRIx64
            ", invariants ok\n", run.hash);
 }

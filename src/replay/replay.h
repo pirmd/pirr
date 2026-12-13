@@ -1,122 +1,81 @@
 #ifndef PIRR_REPLAY_H
 #define PIRR_REPLAY_H
 
-/* pirr-replay - step-by-step replay engine over a pirr action log.
- *
- * A seed plus an action log defines every intermediate state:
- * state at step K = f(seed, log[0..K]). The engine applies actions one at
- * a time and keeps a serialized snapshot every PIRR_REPLAY_CHECKPOINT
- * steps, so seeking to any K replays only from the nearest snapshot below
- * K. Invariant: the state at K never depends on the path taken to reach it
- * -- seek-then-hash at k always equals the hash of a direct replay to k
- * (checked by `pirr-cli verify` and test_replay).
- *
- * Depends on libpirr-core (and rlk through it) only. */
+/* pirr-replay - step-by-step replay of a pirr action log: the state at
+ * step K is f(seed, log[0..K)), reached by replaying from step 0. */
 
 #include <stdio.h>
 #include <stdint.h>
 
 #include "pirr.h"
 
-#define PIRR_REPLAY_CHECKPOINT 64
-
+/* Declare instances static: the embedded world buffers make this well
+ * over 1 MB, and a stack instance overflows the session stack. */
 typedef struct {
-    FILE *f;      /* serialized sim state (anonymous tmpfile) */
-    long step;    /* replay step this snapshot was taken at */
-} pirr_replay_snap_t;
-
-typedef struct {
-    pirr_sim_t sim;
-    pirr_world_buffers_t wbuf;
-    const pirr_action_t *acts;  /* borrowed log actions, not copied */
-    long n;                     /* action count */
     uint64_t seed;
-    long pos;                   /* state is at step pos (actions applied) */
-    int keep_snaps;             /* 0: no snapshots (linear replay only) */
-    pirr_replay_snap_t *snaps;
-    long n_snaps;
-    long cap_snaps;
+    const pirr_action_t *actions;   /* borrowed log actions, not copied */
+    long n;                         /* action count */
+    long step;                      /* the state reflects log[0..step) */
+    pirr_sim_t sim;
+    pirr_world_buffers_t wbuf;    /* core keeps world buffers caller-owned */
 } pirr_replay_t;
 
-/* Init the replay on an already-loaded log (actions borrowed). Takes the
- * step-0 snapshot, unless keep_snaps is 0: then no snapshot is ever taken
- * (a snapshot costs one save per 64 steps plus an fd) and seek() always
- * falls back to a full replay from step 0. Returns 0, or -1 on snapshot
- * failure. */
-int pirr_replay_open(pirr_replay_t *j, const pirr_action_log_t *log,
-                      uint64_t seed, int keep_snaps);
+void pirr_replay_open(pirr_replay_t *rp, const pirr_action_log_t *log,
+                      uint64_t seed);
 
-/* Close the snapshot files and free the snapshot table. */
-void pirr_replay_close(pirr_replay_t *j);
+long pirr_replay_step(pirr_replay_t *rp);
 
-/* Apply the next action, if any. Returns the new pos. */
-long pirr_replay_step(pirr_replay_t *j);
+uint64_t pirr_replay_hash(const pirr_replay_t *rp);
 
-/* Seek to step k (0..n): the replay state becomes exactly f(seed,
- * log[0..k]). Returns 0, or -1 when k is out of range. */
-int pirr_replay_seek(pirr_replay_t *j, long k);
-
-/* Hash of the state at the current pos. */
-uint64_t pirr_replay_hash(const pirr_replay_t *j);
-
-/* State inspection at the current pos (call pirr_replay_seek first).
- * Byte-stable, versioned output on out. */
-
-/* One-line-per-field dump: seed, step, hash, clock, player position and
- * tile, needs, wound, inventory, death. */
-void pirr_replay_dump(pirr_replay_t *j, FILE *out);
-
-/* ASCII map of radius r (tiles) around the player: one char per tile,
- * '@' on the player. Chars: water ~, sand :, grass ., forest T, rock #.
- * Probes tiles outside the window without moving it or changing the
- * state hash. */
-void pirr_replay_map(pirr_replay_t *j, int r, FILE *out);
-
-/* Stop conditions over the state at the current pos. */
 typedef enum {
     PIRR_COND_DEAD = 0,   /* player is dead */
     PIRR_COND_NEED_LT,    /* needs.v[need] < thresh */
-    PIRR_COND_TILE_EQ,    /* player stands on tile kind tile */
-    PIRR_COND_HASH_NE,    /* state hash != hash */
+    PIRR_COND_TILE_EQ,    /* player stands on tile_kind */
     PIRR_COND_COUNT
 } pirr_cond_kind_t;
 
 typedef struct {
-    uint8_t kind;       /* pirr_cond_kind_t */
-    int need;           /* PIRR_COND_NEED_LT: pirr_need index */
-    float thresh;       /* PIRR_COND_NEED_LT */
-    uint8_t tile_kind;  /* PIRR_COND_TILE_EQ */
-    uint64_t hash;      /* PIRR_COND_HASH_NE */
+    pirr_cond_kind_t kind;
+    int need;                     /* PIRR_COND_NEED_LT: pirr_need index */
+    float thresh;                 /* PIRR_COND_NEED_LT */
+    pirr_tile_kind_t tile_kind;  /* PIRR_COND_TILE_EQ */
 } pirr_cond_t;
 
-/* 1 when cond holds on the state at the current pos. */
-int pirr_cond_holds(pirr_replay_t *j, const pirr_cond_t *c);
+int pirr_cond_holds(const pirr_replay_t *rp, const pirr_cond_t *c);
 
-/* First step in [0..n] where cond holds, by binary search over seeks
- * (assumes cond is false on a prefix, true on the suffix -- true for
- * death, monotone need drops, ...). Returns -1 when never true. The
- * replay is left at the returned step (or at n). */
-long pirr_replay_first(pirr_replay_t *j, const pirr_cond_t *c);
+/* First step in [0..n] where cond holds, scanning from step 0 (the
+ * replay restarts). Returns -1 when never true; the replay is left at
+ * the returned step (or at n). */
+long pirr_replay_first(pirr_replay_t *rp, const pirr_cond_t *c);
 
-/* Byte-stable run report, shared by pirr-cli and fuzz_pirr. */
+/* Per-field state view at the current pos; byte-stable, so two code
+ * states can be diffed at the same step. */
+void pirr_replay_dump(const pirr_replay_t *rp, FILE *out);
 
-/* Everything the report writer needs from one replayed run. */
+/* ASCII map of radius r (tiles) around the player: water ~, sand :,
+ * grass ., forest T, rock #. Probes outside the loaded window without
+ * changing the state hash. */
+void pirr_replay_map(const pirr_replay_t *rp, int r, FILE *out);
+
+/* Everything the report writer needs from one run; the byte-stable
+ * output is shared by pirr-cli and fuzz_pirr. */
 typedef struct {
-    pirr_sim_t *sim;
+    const pirr_sim_t *sim;
     uint64_t seed;
     long steps;
     uint64_t hash;
-    const uint64_t *cp_hash;  /* checkpoints */
+    const uint64_t *cp_hash;
     const long *cp_step;
     int n_cp;
-    int invariant_ok, clock_ok, needs_ok;
-    int cred_ok, in_largest;
-    pirr_metrics_t *met;
-    pirr_metrics_scratch_t *scr;
+    int invariant_ok;
+    int clock_ok;
+    int needs_ok;
+    int cred_ok;
+    int in_largest;
+    const pirr_metrics_t *met;
 } pirr_report_t;
 
-/* Full run report as "pirr-report v5" JSON on o: hash, checkpoints,
- * invariants, credibility, window metrics. Returns 0. */
-int pirr_replay_report_json(const pirr_report_t *rep, FILE *o);
+/* Run report as "pirr-report v5" JSON on out. */
+void pirr_replay_report_json(const pirr_report_t *rep, FILE *out);
 
 #endif /* PIRR_REPLAY_H */

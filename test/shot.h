@@ -11,6 +11,6 @@
  * probes do not change the state hash. Test-only helper (shot.c lives in
  * test/, its only consumer is test_replay). */
 #define PIRR_SHOT_SCALE 8
-void pirr_replay_shot(pirr_replay_t *j, int r, FILE *out);
+void pirr_replay_shot(const pirr_replay_t *rp, int r, FILE *out);
 
 #endif /* PIRR_TEST_SHOT_H */

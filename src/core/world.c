@@ -60,8 +60,7 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
     const int in_win =
         cx >= w->win_cx && cx < w->win_cx + PIRR_WINDOW_NCHUNKS &&
         cy >= w->win_cy && cy < w->win_cy + PIRR_WINDOW_NCHUNKS;
-    pirr_chunk_summary_t s;
-    memset(&s, 0, sizeof s);
+    pirr_chunk_summary_t s = {0};
     s.altitude_min = s.humidity_min = FLT_MAX;
     s.altitude_max = s.humidity_max = -FLT_MAX;
     float alt_sum = 0.0f, hum_sum = 0.0f;

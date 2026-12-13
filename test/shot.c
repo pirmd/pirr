@@ -13,10 +13,10 @@ static const unsigned char pal[PIRR_TILE_COUNT][3] = {
 };
 
 void
-pirr_replay_shot(pirr_replay_t *j, int r, FILE *out) {
-    assert(j && out && r >= 0);
+pirr_replay_shot(const pirr_replay_t *rp, int r, FILE *out) {
+    assert(rp && out && r >= 0);
     const int side = (2 * r + 1) * PIRR_SHOT_SCALE;
-    const pirr_entity_t *pl = &j->sim.ents.ents[PIRR_PLAYER_ID];
+    const pirr_entity_t *pl = &rp->sim.ents.ents[PIRR_PLAYER_ID];
     fprintf(out, "P6\n%d %d\n255\n", side, side);
     for (int py = 0; py < side; py++) {
         for (int px = 0; px < side; px++) {
@@ -27,7 +27,7 @@ pirr_replay_shot(pirr_replay_t *j, int r, FILE *out) {
                 rgb[0] = 230; rgb[1] = 40; rgb[2] = 40;   /* player: red */
             } else {
                 const rlk_tile_t t =
-                    pirr_world_tile_anywhere(&j->sim.world, tx, ty);
+                    pirr_world_tile_anywhere(&rp->sim.world, tx, ty);
                 if (t.kind < PIRR_TILE_COUNT)
                     for (int c = 0; c < 3; c++)
                         rgb[c] = pal[t.kind][c];
@@ -37,8 +37,8 @@ pirr_replay_shot(pirr_replay_t *j, int r, FILE *out) {
                     px % PIRR_SHOT_SCALE == 0 && py % PIRR_SHOT_SCALE == 0) {
                     rgb[0] = rgb[1] = rgb[2] = 255;       /* marker corner */
                 }
-                for (int e = 0; e < j->sim.ents.n; e++) {
-                    const pirr_entity_t *en = &j->sim.ents.ents[e];
+                for (int e = 0; e < rp->sim.ents.n; e++) {
+                    const pirr_entity_t *en = &rp->sim.ents.ents[e];
                     if (en != pl && en->base.x == tx && en->base.y == ty) {
                         rgb[0] = 230; rgb[1] = 230; rgb[2] = 60;  /* yellow */
                     }

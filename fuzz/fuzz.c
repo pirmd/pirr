@@ -12,10 +12,10 @@
  * exit 4 so AFL records it with AFL_CRASH_EXITCODE=4; the raw input is
  * optionally dumped under PIRR_FUZZ_DUMP for repro).
  *
- * Batch replays apply the actions directly on a pirr_sim_t (no snapshot
- * tmpfiles per seed); the single-case stdin mode goes through the
- * libpirr-replay engine. The report writers come from libpirr-replay, so
- * pirr-fuzz and pirr-cli emit the same bytes. */
+ * Batch replays apply the actions directly on a pirr_sim_t; the
+ * single-case stdin mode goes through the libpirr-replay engine. The
+ * report writers come from libpirr-replay, so pirr-fuzz and pirr-cli
+ * emit the same bytes. */
 
 #define _POSIX_C_SOURCE 200809L   /* fmemopen */
 
@@ -176,33 +176,28 @@ dump_input(const char *buf, size_t len, const char *dump_dir,
     }
 }
 
-/* Shared by the stdin modes: linear replay of log on the replay engine
- * (no snapshots: neither mode seeks), checking the invariants at every
- * step; prints the final hash line on out. Returns 0 ok, 2 replay init
- * failure, 4 invariant violated (AFL_CRASH_EXITCODE: a violation is a
- * finding). */
+/* Shared by the stdin modes: linear replay of log on the replay engine,
+ * checking the invariants at every step; prints the final hash line on
+ * out. Returns 0 ok, 4 invariant violated (AFL_CRASH_EXITCODE: a
+ * violation is a finding). */
 static int
 replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
-    static pirr_replay_t j;
-    if (pirr_replay_open(&j, log, seed, 0)) {
-        fprintf(stderr, "pirr-fuzz: replay init failure\n");
-        return 2;
-    }
+    static pirr_replay_t rp;
+    pirr_replay_open(&rp, log, seed);
     pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     uint64_t cost_sum = 0;
-    const uint64_t clock0 = j.sim.turn;
-    while (j.pos < (long)j.n) {
-        const uint64_t prev = j.sim.turn;
-        const pirr_action_t *a = &j.acts[j.pos];
+    const uint64_t clock0 = rp.sim.turn;
+    while (rp.step < (long)rp.n) {
+        const uint64_t prev = rp.sim.turn;
+        const pirr_action_t *a = &rp.actions[rp.step];
         float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
-        pirr_sim_capture_needs(&j.sim, prev_needs);
-        pirr_replay_step(&j);
-        pirr_sim_check_step(&j.sim, a, prev, prev_needs, &cost_sum,
+        pirr_sim_capture_needs(&rp.sim, prev_needs);
+        pirr_replay_step(&rp);
+        pirr_sim_check_step(&rp.sim, a, prev, prev_needs, &cost_sum,
                             &step);
     }
-    const int clock_ok = j.sim.turn == clock0 + cost_sum;
-    const uint64_t hash = pirr_replay_hash(&j);
-    pirr_replay_close(&j);
+    const int clock_ok = rp.sim.turn == clock0 + cost_sum;
+    const uint64_t hash = pirr_replay_hash(&rp);
     fprintf(out, "hash %016" PRIx64 "\n", hash);
     if (!step.entities_ok || !step.cost_ok || !clock_ok || !step.needs_ok
         || !step.needs_mono_ok) {
@@ -438,7 +433,7 @@ pirr_fuzz_robustness(long n, long steps, FILE *out) {
         }
         const pid_t pid = fork();
         if (pid == 0) {
-            /* child: one seed, direct replay (no snapshot tmpfiles) */
+            /* child: one seed, direct replay */
             close(fd[0]);
             alarm(60);   /* a hung seed dies on SIGALRM, waitpid unblocks */
             static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];

@@ -1,8 +1,7 @@
-/* test_replay - replay-engine invariant: the state at step K never depends
- * on the path taken to reach it. For each log (one synthetic, plus golden
- * replays when run from test/), a forward replay's checkpoint hashes must
- * equal the seek-then-hash at every checkpoint k, and the final hash
- * must match the reference (direct replay, or the golden "# hash" line). */
+/* test_replay - the replay engine over a log: the engine's final hash
+ * must equal a direct sim replay of the same log (one synthetic, plus
+ * golden replays when run from test/), dump/map are byte-stable and
+ * read-only, conditions scan from step 0, shots are exact P6. */
 
 #include <assert.h>
 #include <inttypes.h>
@@ -13,40 +12,18 @@
 #include "replay.h"
 #include "shot.h"
 
-#define MAX_CHK (PIRR_ACTION_LOG_CAP_MAX / PIRR_REPLAY_CHECKPOINT + 2)
-
 static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 
 static void
 check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
-    static pirr_replay_t j;
-    assert(pirr_replay_open(&j, log, seed, 1) == 0);
-    static uint64_t want[MAX_CHK];
-    static long at[MAX_CHK];
-    int n_chk = 0;
-    want[n_chk] = pirr_replay_hash(&j);
-    at[n_chk] = 0;
-    n_chk++;
-    while (j.pos < j.n) {
-        pirr_replay_step(&j);
-        if (j.pos % PIRR_REPLAY_CHECKPOINT == 0 || j.pos == j.n) {
-            want[n_chk] = pirr_replay_hash(&j);
-            at[n_chk] = j.pos;
-            n_chk++;
-        }
-    }
-    assert(j.n == (long)log->n);
-    assert(want[n_chk - 1] == want_final);
-    for (int i = n_chk - 1; i >= 0; i--) {
-        assert(pirr_replay_seek(&j, at[i]) == 0);
-        assert(pirr_replay_hash(&j) == want[i]);
-    }
-    assert(pirr_replay_seek(&j, j.n) == 0);
-    assert(pirr_replay_hash(&j) == want_final);
-    assert(pirr_replay_seek(&j, -1) == -1);
-    assert(pirr_replay_seek(&j, j.n + 1) == -1);
-    pirr_replay_close(&j);
-    printf("ok: %ld actions, %d checkpoints\n", (long)log->n, n_chk);
+    static pirr_replay_t rp;
+    pirr_replay_open(&rp, log, seed);
+    while (rp.step < rp.n)
+        pirr_replay_step(&rp);
+    assert(rp.n == (long)log->n);
+    assert(pirr_replay_hash(&rp) == want_final);
+    printf("ok: %ld actions, final hash %016" PRIx64 "\n",
+           (long)log->n, want_final);
 }
 
 int
@@ -89,13 +66,14 @@ main(void) {
     /* dump/map at step K: byte-stable output, hash line matches, and the
      * out-of-window probes of map must not change the state hash. */
     {
-        static pirr_replay_t j;
-        assert(pirr_replay_open(&j, &log, 7, 1) == 0);
-        assert(pirr_replay_seek(&j, 128) == 0);
-        const uint64_t h = pirr_replay_hash(&j);
+        static pirr_replay_t rp;
+        pirr_replay_open(&rp, &log, 7);
+        while (rp.step < 128)
+            pirr_replay_step(&rp);
+        const uint64_t h = pirr_replay_hash(&rp);
         FILE *f = tmpfile();
         assert(f);
-        pirr_replay_dump(&j, f);
+        pirr_replay_dump(&rp, f);
         rewind(f);
         char line[256], want_hash[32];
         int saw_hash = 0, saw_step = 0;
@@ -110,7 +88,7 @@ main(void) {
         assert(saw_hash && saw_step);
         f = tmpfile();
         assert(f);
-        pirr_replay_map(&j, 2, f);
+        pirr_replay_map(&rp, 2, f);
         rewind(f);
         int rows = 0, at_center = 0;
         assert(fgets(line, sizeof line, f));   /* header line */
@@ -121,12 +99,11 @@ main(void) {
         }
         fclose(f);
         assert(rows == 5 && at_center);
-        assert(pirr_replay_hash(&j) == h);   /* map probes are read-only */
-        pirr_replay_close(&j);
+        assert(pirr_replay_hash(&rp) == h);   /* map probes are read-only */
     }
 
-    /* Stop conditions + bisect: an all-wait log on seed 5 dies of thirst;
-     * the first step where "dead" holds must agree with a linear scan. */
+    /* Stop conditions: an all-wait log on seed 5 dies of thirst; the
+     * first step where "dead" holds must agree with a manual scan. */
     {
         pirr_action_log_t wl = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
         wl.n = 100000;   /* thirst death needs ~2.5 days of 10 s waits */
@@ -134,43 +111,43 @@ main(void) {
         wl.seed = 5;
         for (long i = 0; i < (long)wl.n; i++)
             buf[i] = PIRR_ACTION_WAIT;
-        static pirr_replay_t j;
-        assert(pirr_replay_open(&j, &wl, 5, 1) == 0);
+        static pirr_replay_t rp;
+        pirr_replay_open(&rp, &wl, 5);
         pirr_cond_t dead = { .kind = PIRR_COND_DEAD };
-        assert(!pirr_cond_holds(&j, &dead));
+        assert(!pirr_cond_holds(&rp, &dead));
         long scan = -1;
-        while (j.pos < j.n) {
-            pirr_replay_step(&j);
-            if (pirr_cond_holds(&j, &dead)) {
-                scan = j.pos;
+        while (rp.step < rp.n) {
+            pirr_replay_step(&rp);
+            if (pirr_cond_holds(&rp, &dead)) {
+                scan = rp.step;
                 break;
             }
         }
         assert(scan > 0);
-        const long bis = pirr_replay_first(&j, &dead);
-        assert(bis == scan);
-        assert(pirr_cond_holds(&j, &dead));
-        /* a never-true condition */
-        pirr_cond_t never = { .kind = PIRR_COND_HASH_NE, .hash = 0 };
-        /* hash is never 0 in practice; use dead-after-death inverse instead */
-        (void)never;
+        /* first() restarts from step 0 and must land on the same step */
+        assert(pirr_replay_first(&rp, &dead) == scan);
+        assert(pirr_cond_holds(&rp, &dead));
+        /* a never-true condition: needs are clamped at 0, never below */
+        pirr_cond_t never = { .kind = PIRR_COND_NEED_LT,
+                              .need = PIRR_NEED_THIRST, .thresh = 0.0f };
+        assert(pirr_replay_first(&rp, &never) == -1);
         pirr_cond_t tile_w = { .kind = PIRR_COND_TILE_EQ,
                                .tile_kind = PIRR_TILE_WATER };
-        assert(pirr_replay_first(&j, &tile_w) == -1 ||
-               pirr_cond_holds(&j, &tile_w));
-        pirr_replay_close(&j);
-        printf("ok: dead at step %ld (bisect agrees)\n", scan);
+        assert(pirr_replay_first(&rp, &tile_w) == -1 ||
+               pirr_cond_holds(&rp, &tile_w));
+        printf("ok: dead at step %ld (first agrees)\n", scan);
     }
 
     /* shot: P6 header + exact payload size, player pixel is red at the
      * image center. */
     {
-        static pirr_replay_t j;
-        assert(pirr_replay_open(&j, &log, 7, 1) == 0);
-        assert(pirr_replay_seek(&j, 64) == 0);
+        static pirr_replay_t rp;
+        pirr_replay_open(&rp, &log, 7);
+        while (rp.step < 64)
+            pirr_replay_step(&rp);
         FILE *f = tmpfile();
         assert(f);
-        pirr_replay_shot(&j, 2, f);
+        pirr_replay_shot(&rp, 2, f);
         const long sz = ftell(f);
         rewind(f);
         char hdr[32];
@@ -186,7 +163,6 @@ main(void) {
         assert(fread(px, 1, 3, f) == 3);
         assert(px[0] == 230 && px[1] == 40 && px[2] == 40);
         fclose(f);
-        pirr_replay_close(&j);
         printf("ok: shot P6 %dx%d, player pixel red\n", w, h);
     }
 
