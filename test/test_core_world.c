@@ -311,26 +311,35 @@ test_world_load_rejects_bad_diff(void) {
     const long type_off = 24 + 8;
     const long flags_off = 24 + 9;
 
+    int rc;
     rewind(f);
-    assert(fseek(f, type_off, SEEK_SET) == 0);
-    assert(fputc(0xFF, f) != EOF);            /* kind out of range */
+    rc = fseek(f, type_off, SEEK_SET);
+    assert(rc == 0);
+    rc = fputc(0xFF, f);                       /* kind out of range */
+    assert(rc != EOF);
     rewind(f);
     assert(pirr_world_load(&b, f) == RLK_E_INVALID);
     assert(b.rw.ndiffs == 0);
 
     rewind(f);
-    assert(fseek(f, type_off, SEEK_SET) == 0);
-    assert(fputc(marker.kind, f) != EOF);     /* restore a valid kind */
-    assert(fseek(f, flags_off, SEEK_SET) == 0);
-    assert(fputc(0x80, f) != EOF);            /* undefined flag bit */
+    rc = fseek(f, type_off, SEEK_SET);
+    assert(rc == 0);
+    rc = fputc(marker.kind, f);                 /* restore a valid kind */
+    assert(rc != EOF);
+    rc = fseek(f, flags_off, SEEK_SET);
+    assert(rc == 0);
+    rc = fputc(0x80, f);                       /* undefined flag bit */
+    assert(rc != EOF);
     rewind(f);
     assert(pirr_world_load(&b, f) == RLK_E_INVALID);
     assert(b.rw.ndiffs == 0);
 
     /* same file with both bytes valid again: loads fine */
     rewind(f);
-    assert(fseek(f, flags_off, SEEK_SET) == 0);
-    assert(fputc(marker.flags, f) != EOF);
+    rc = fseek(f, flags_off, SEEK_SET);
+    assert(rc == 0);
+    rc = fputc(marker.flags, f);
+    assert(rc != EOF);
     rewind(f);
     assert(pirr_world_load(&b, f) == RLK_OK);
     assert(b.rw.ndiffs == 1);

@@ -86,7 +86,8 @@ check_stdin(void) {
     fclose(f);
     rewind(out);
     char line[64];
-    assert(fgets(line, sizeof line, out));
+    char *got = fgets(line, sizeof line, out);
+    assert(got);
     assert(strncmp(line, "hash ", 5) == 0);
     fclose(out);
     /* garbage input: log parse error, rc 3 */
@@ -110,7 +111,8 @@ check_ref(void) {
     static const char body[] = "{\n  \"seeds\": 4,\n  \"values\": []\n}\n";
     FILE *rep = tmpfile();
     assert(rep);
-    assert(fwrite(body, 1, sizeof body - 1, rep) == sizeof body - 1);
+    size_t nw = fwrite(body, 1, sizeof body - 1, rep);
+    assert(nw == sizeof body - 1);
     fflush(rep);
     /* no ref / missing file: silently skipped */
     assert(pirr_fuzz_check_ref(rep, NULL, 4) == 0);
@@ -122,7 +124,8 @@ check_ref(void) {
     assert(fd >= 0);
     FILE *ref = fdopen(fd, "w+b");
     assert(ref);
-    assert(fwrite(body, 1, sizeof body - 1, ref) == sizeof body - 1);
+    nw = fwrite(body, 1, sizeof body - 1, ref);
+    assert(nw == sizeof body - 1);
     fflush(ref);
     assert(pirr_fuzz_check_ref(rep, path, 4) == 0);
     assert(pirr_fuzz_check_ref(rep, path, 999) == 0);
@@ -371,9 +374,11 @@ check_save_stdin(void) {
     assert(pirr_fuzz_save_stdin(sf, out) == 0);
     rewind(out);
     char line[64];
-    assert(fgets(line, sizeof line, out));
+    char *got = fgets(line, sizeof line, out);
+    assert(got);
     uint64_t h = 0;
-    assert(sscanf(line, "hash %" SCNx64, &h) == 1);
+    const int ns = sscanf(line, "hash %" SCNx64, &h);
+    assert(ns == 1);
     assert(h == run.hash);
     fclose(sf);
     fclose(out);
@@ -393,11 +398,13 @@ check_save_stdin(void) {
     FILE *bad2 = tmpfile();
     assert(bad2);
     assert(pirr_sim_save(&sim, bad2) == RLK_OK);
-    assert(fseek(bad2, 36, SEEK_SET) == 0);
-    assert(fputc(0x00, bad2) != EOF);
-    assert(fputc(0x00, bad2) != EOF);
-    assert(fputc(0x00, bad2) != EOF);
-    assert(fputc(0x40, bad2) != EOF);
+    int rc = fseek(bad2, 36, SEEK_SET);
+    assert(rc == 0);
+    static const unsigned char f2le[4] = { 0x00, 0x00, 0x00, 0x40 };
+    for (int k = 0; k < 4; k++) {
+        rc = fputc(f2le[k], bad2);
+        assert(rc != EOF);
+    }
     rewind(bad2);
     FILE *out3 = tmpfile();
     assert(out3);

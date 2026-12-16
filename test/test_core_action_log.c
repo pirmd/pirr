@@ -276,8 +276,10 @@ test_action_log_load_path(void) {
     assert(fd >= 0);
     FILE *f = fdopen(fd, "w");
     assert(f);
-    assert(fputs("pirr-action-log v9\n# seed 42\nmove N\nwait\n", f) >= 0);
-    assert(fclose(f) == 0);
+    int rc = fputs("pirr-action-log v9\n# seed 42\nmove N\nwait\n", f);
+    assert(rc >= 0);
+    rc = fclose(f);
+    assert(rc == 0);
     assert(pirr_action_log_load_path(path, &log) == PIRR_ACTION_LOG_OK);
     assert(log.n == 2 && log.seed == 42);
     assert(acts[0].kind == PIRR_ACT_MOVE && acts[1].kind == PIRR_ACT_WAIT);

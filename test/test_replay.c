@@ -136,7 +136,8 @@ main(void) {
         pirr_replay_map(&rp, 2, f);
         rewind(f);
         int rows = 0, at_center = 0;
-        assert(fgets(line, sizeof line, f));   /* header line */
+        char *got = fgets(line, sizeof line, f);   /* header line */
+        assert(got);
         while (fgets(line, sizeof line, f)) {
             if (rows == 2 && line[2] == '@')
                 at_center = 1;
@@ -199,15 +200,19 @@ main(void) {
         const long sz = ftell(f);
         rewind(f);
         char hdr[32];
-        assert(fgets(hdr, sizeof hdr, f));   /* "P6" */
+        char *got = fgets(hdr, sizeof hdr, f);   /* "P6" */
+        assert(got);
         assert(strcmp(hdr, "P6\n") == 0);
         int w, h;
-        assert(fscanf(f, "%d %d\n255\n", &w, &h) == 2);
+        const int ns = fscanf(f, "%d %d\n255\n", &w, &h);
+        assert(ns == 2);
         assert(w == h && w == (2 * 2 + 1) * PIRR_SHOT_SCALE);
-        assert(sz == (long)(ftell(f)) + 3L * w * h);
+        const long pos = ftell(f);
+        assert(sz == pos + 3L * w * h);
         fseek(f, 3L * ((long)h / 2 * w + w / 2), SEEK_CUR);
         unsigned char px[3];
-        assert(fread(px, 1, 3, f) == 3);
+        const size_t nr = fread(px, 1, 3, f);
+        assert(nr == 3);
         assert(px[0] == 230 && px[1] == 40 && px[2] == 40);
         fclose(f);
         printf("ok: shot P6 %dx%d, player pixel red\n", w, h);

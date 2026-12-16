@@ -314,9 +314,12 @@ test_sim_load_rejects_bad_needs(void) {
      * + 4 y, little-endian; 2.0f, -1.0f, quiet NaN */
     static const uint32_t bad[] = { 0x40000000, 0xBF800000, 0x7FC00000 };
     for (size_t i = 0; i < sizeof bad / sizeof bad[0]; i++) {
-        assert(fseek(f, 36, SEEK_SET) == 0);
-        for (int k = 0; k < 4; k++)
-            assert(fputc((int)((bad[i] >> (8 * k)) & 0xFF), f) != EOF);
+        int rc = fseek(f, 36, SEEK_SET);
+        assert(rc == 0);
+        for (int k = 0; k < 4; k++) {
+            rc = fputc((int)((bad[i] >> (8 * k)) & 0xFF), f);
+            assert(rc != EOF);
+        }
         rewind(f);
         pirr_sim_init(&b, 42, &b2);
         assert(pirr_sim_load(&b, f) == RLK_E_INVALID);
