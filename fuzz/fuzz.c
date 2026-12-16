@@ -88,14 +88,8 @@ pirr_fuzz_run(pirr_sim_t *sim, const pirr_action_t *acts, size_t n,
     for (int i = 0; i < nw; i++)
         if (sim->world.tm.tiles[i].kind == PIRR_TILE_WATER)
             out->water++;
-    for (size_t i = 0; i < n; i++) {
-        const uint64_t prev = sim->turn;
-        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
-        pirr_sim_capture_needs(sim, prev_needs);
-        pirr_sim_step(sim, acts[i]);
-        pirr_sim_check_step(sim, &acts[i], prev, prev_needs, &cost_sum,
-                            &step);
-    }
+    for (size_t i = 0; i < n; i++)
+        pirr_sim_step_checked(sim, &acts[i], &cost_sum, &step);
     out->entities_ok = step.entities_ok;
     out->cost_ok = step.cost_ok;
     out->needs_ok = step.needs_ok;
@@ -175,13 +169,9 @@ replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
     uint64_t cost_sum = 0;
     const uint64_t clock0 = rp.sim.turn;
     while (rp.step < (long)rp.n) {
-        const uint64_t prev = rp.sim.turn;
         const pirr_action_t *a = &rp.actions[rp.step];
-        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
-        pirr_sim_capture_needs(&rp.sim, prev_needs);
-        pirr_replay_step(&rp);
-        pirr_sim_check_step(&rp.sim, a, prev, prev_needs, &cost_sum,
-                            &step);
+        pirr_sim_step_checked(&rp.sim, a, &cost_sum, &step);
+        rp.step++;
     }
     const int clock_ok = rp.sim.turn == clock0 + cost_sum;
     const uint64_t hash = pirr_replay_hash(&rp);

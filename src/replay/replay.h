@@ -28,6 +28,12 @@ long pirr_replay_step(pirr_replay_t *rp);
 
 uint64_t pirr_replay_hash(const pirr_replay_t *rp);
 
+/* pirr_log_load loads the action log (path NULL or "-" = stdin) into
+ * log; on failure prints the load error and returns the exit code (3),
+ * on success returns 0. */
+int pirr_log_load(const char *prog, const char *log_path,
+                  pirr_action_log_t *log);
+
 typedef enum {
     PIRR_COND_DEAD = 0,   /* player is dead */
     PIRR_COND_NEED_LT,    /* needs.v[need] < thresh */

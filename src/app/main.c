@@ -10,6 +10,7 @@
 
 #include "pirr.h"
 #include "replay.h"
+#include "parse.h"
 #include "render.h"
 
 #define PIRR_SEED_DEFAULT  1u
@@ -42,6 +43,26 @@ move_key(pxl_app_t *app, pirr_action_t *a) {
     return 0;
 }
 
+/* Action keys with a fixed action; the first triggered one wins. */
+static const struct { pxl_input_code_t key; pirr_action_t act; }
+    action_keys[] = {
+    { PXL_KEYB_SPACE, { .kind = PIRR_ACT_WAIT } },
+    { PXL_KEYB_P,     { .kind = PIRR_ACT_PLACE } },
+    { PXL_KEYB_C,     { .kind = PIRR_ACT_CLEAN } },
+    { PXL_KEYB_R,     { .kind = PIRR_ACT_REST } },
+    { PXL_KEYB_S,     { .kind = PIRR_ACT_SLEEP } },
+};
+
+static int
+action_key(pxl_app_t *app, pirr_action_t *a) {
+    for (size_t k = 0; k < sizeof action_keys / sizeof *action_keys; k++)
+        if (pxl_app_was_triggered(app, action_keys[k].key)) {
+            *a = action_keys[k].act;
+            return 1;
+        }
+    return 0;
+}
+
 static void
 usage(const char *prog, FILE *out) {
     fprintf(out,
@@ -58,17 +79,6 @@ static int
 bad_usage(const char *prog) {
     usage(prog, stderr);
     return 2;
-}
-
-/* Strict base-agnostic long parse within [lo..hi]; -1 on any mismatch. */
-static int
-parse_long(const char *s, long lo, long hi, long *out) {
-    char *end = NULL;
-    const long v = strtol(s, &end, 0);
-    if (end == s || *end != '\0' || v < lo || v > hi)
-        return -1;
-    *out = v;
-    return 0;
 }
 
 /* shots [STEP] [log]: one PPM frame on stdout. */
@@ -89,7 +99,7 @@ cmd_shots(const char *prog, int argc, char **argv) {
             return 2;
         }
         long v;
-        if (step < 0 && parse_long(a, 0, LONG_MAX, &v) == 0) {
+        if (step < 0 && pirr_parse_long(a, 0, LONG_MAX, &v) == 0) {
             step = v;
             continue;
         }
@@ -101,34 +111,11 @@ cmd_shots(const char *prog, int argc, char **argv) {
         if (strcmp(a, "-") != 0)
             log_path = a;
     }
-    const char *logname = log_path ? log_path : "<stdin>";
     static pirr_action_t actions[PIRR_ACTION_LOG_CAP_MAX];
     pirr_action_log_t log = { .actions = actions, .cap = PIRR_ACTION_LOG_CAP_MAX };
-    const pirr_action_log_err_t lr =
-        log_path ? pirr_action_log_load_path(log_path, &log)
-                 : pirr_action_log_load(stdin, &log);
-    if (lr == PIRR_ACTION_LOG_E_OPEN) {
-        fprintf(stderr, "%s: cannot open action log %s\n", prog, logname);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_HEADER) {
-        fprintf(stderr, "%s: %s: missing \"%s\" header\n", prog, logname,
-                PIRR_ACTION_LOG_MAGIC);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_SEED) {
-        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, logname);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_LINE) {
-        fprintf(stderr, "%s: %s: malformed line: %s", prog, logname,
-                log.err_line);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_CAP) {
-        fprintf(stderr, "%s: action log too large\n", prog);
-        return 3;
-    }
+    const int lrc = pirr_log_load(prog, log_path, &log);
+    if (lrc)
+        return lrc;
     const long n = (long)log.n;
     if (step > n) {
         fprintf(stderr, "%s: step %ld out of range [0..%ld]\n", prog, step, n);
@@ -258,11 +245,9 @@ main(int argc, char **argv) {
                 pirr_action_t a = PIRR_ACTION_NONE;
                 if (move_key(&app, &a)) {
                     /* movement bound from the table */
-                } else if (pxl_app_was_triggered(&app, PXL_KEYB_SPACE))
-                    a = PIRR_ACTION_WAIT;
-                else if (pxl_app_was_triggered(&app, PXL_KEYB_P))
-                    a = PIRR_ACTION_PLACE;
-                else if (pxl_app_was_triggered(&app, PXL_KEYB_F)) {
+                } else if (action_key(&app, &a)) {
+                    /* fixed action bound from the table */
+                } else if (pxl_app_was_triggered(&app, PXL_KEYB_F)) {
                     a = pirr_context_action(&sim, PIRR_PLAYER_ID);
                 } else if (pxl_app_was_triggered(&app, PXL_KEYB_E)) {
                     for (int i = 0; i < pl->n_inv; i++)
@@ -271,13 +256,7 @@ main(int argc, char **argv) {
                                                  .arg = (uint8_t)i };
                             break;
                         }
-                } else if (pxl_app_was_triggered(&app, PXL_KEYB_C))
-                    a = PIRR_ACTION_CLEAN;
-                else if (pxl_app_was_triggered(&app, PXL_KEYB_R))
-                    a = PIRR_ACTION_REST;
-                else if (pxl_app_was_triggered(&app, PXL_KEYB_S))
-                    a = PIRR_ACTION_SLEEP;
-                else if (pxl_app_was_triggered(&app, PXL_KEYB_I))
+                } else if (pxl_app_was_triggered(&app, PXL_KEYB_I))
                     view.show_inv = !view.show_inv;   /* panel toggle, no sim */
                 else if (pxl_app_was_triggered(&app, PXL_KEYB_SLASH))
                     view.show_help = !view.show_help; /* help toggle, no sim */

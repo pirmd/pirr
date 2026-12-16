@@ -8,6 +8,7 @@
 
 #include "pirr.h"
 #include "replay.h"
+#include "parse.h"
 
 /* Report checkpoint cadence: a hash is recorded every 64 steps. */
 #define CHECKPOINT_EVERY 64
@@ -29,41 +30,6 @@ usage(const char *prog, FILE *out) {
             prog, prog, prog);
 }
 
-/* Load the action log (path NULL = stdin); print the error and return
- * the exit code, 0 on success. */
-static int
-load_log(const char *prog, const char *log_path, pirr_action_log_t *log) {
-    if (log_path && strcmp(log_path, "-") == 0)
-        log_path = NULL;            /* "-" = stdin */
-    const char *logname = log_path ? log_path : "<stdin>";
-    const pirr_action_log_err_t lr =
-        log_path ? pirr_action_log_load_path(log_path, log)
-                 : pirr_action_log_load(stdin, log);
-    if (lr == PIRR_ACTION_LOG_E_OPEN) {
-        fprintf(stderr, "%s: cannot open action log %s\n", prog, logname);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_HEADER) {
-        fprintf(stderr, "%s: %s: missing \"%s\" header\n",
-                prog, logname, PIRR_ACTION_LOG_MAGIC);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_SEED) {
-        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, logname);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_LINE) {
-        fprintf(stderr, "%s: %s: malformed line: %s", prog, logname,
-                log->err_line);
-        return 3;
-    }
-    if (lr == PIRR_ACTION_LOG_E_CAP) {
-        fprintf(stderr, "%s: action log too large\n", prog);
-        return 3;
-    }
-    return 0;
-}
-
 /* Load the log into the shared action buffer and open a replay on it;
  * returns the exit code, 0 on success. */
 static int
@@ -71,20 +37,10 @@ open_replay(const char *prog, const char *log_path,
             pirr_action_log_t *log, pirr_replay_t *rp) {
     log->actions = actions_buf;
     log->cap = PIRR_ACTION_LOG_CAP_MAX;
-    const int lrc = load_log(prog, log_path, log);
+    const int lrc = pirr_log_load(prog, log_path, log);
     if (lrc)
         return lrc;
     pirr_replay_init(rp, log, log->seed);
-    return 0;
-}
-
-static int
-parse_long(const char *s, long lo, long hi, long *out) {
-    char *end = NULL;
-    const long v = strtol(s, &end, 0);
-    if (end == s || *end != '\0' || v < lo || v > hi)
-        return -1;
-    *out = v;
     return 0;
 }
 
@@ -109,7 +65,7 @@ cmd_dump(const char *prog, int argc, char **argv) {
         return 2;
     }
     long k;
-    if (parse_long(argv[1], 0, LONG_MAX, &k)) {
+    if (pirr_parse_long(argv[1], 0, LONG_MAX, &k)) {
         usage(prog, stderr);
         return 2;
     }
@@ -133,8 +89,8 @@ cmd_map(const char *prog, int argc, char **argv) {
         return 2;
     }
     long k, r;
-    if (parse_long(argv[1], 0, LONG_MAX, &k) ||
-        parse_long(argv[2], 0, 64, &r)) {
+    if (pirr_parse_long(argv[1], 0, LONG_MAX, &k) ||
+        pirr_parse_long(argv[2], 0, 64, &r)) {
         usage(prog, stderr);
         return 2;
     }
@@ -337,7 +293,7 @@ main(int argc, char **argv) {
 
     pirr_action_log_t log = { .actions = actions_buf,
                               .cap = PIRR_ACTION_LOG_CAP_MAX };
-    const int lrc = load_log(prog, cfg.log_path, &log);
+    const int lrc = pirr_log_load(prog, cfg.log_path, &log);
     if (lrc)
         return lrc;
     const long n_actions = (long)log.n;
@@ -361,12 +317,7 @@ main(int argc, char **argv) {
     uint64_t cost_sum = 0;
     pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     for (long i = 0; i < limit; i++) {
-        const uint64_t prev = sim.turn;
-        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
-        pirr_sim_capture_needs(&sim, prev_needs);
-        pirr_sim_step(&sim, log.actions[i]);
-        pirr_sim_check_step(&sim, &log.actions[i], prev, prev_needs,
-                            &cost_sum, &step);
+        pirr_sim_step_checked(&sim, &log.actions[i], &cost_sum, &step);
         if ((i + 1) % CHECKPOINT_EVERY == 0) {
             cp_step[n_cp] = (long)(i + 1);
             cp_hash[n_cp] = pirr_sim_hash(&sim);

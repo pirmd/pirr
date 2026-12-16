@@ -4,11 +4,13 @@
  * golden/credibility.json); --runs adds the exploratory v7 with the
  * full pirr-report v5 embedded per seed in runs[]. */
 
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 #include "fuzz.h"
+#include "parse.h"
 
 enum { FZ_NCOL = 26 };   /* survey metric columns, in report order */
 
@@ -209,16 +211,6 @@ usage(const char *prog) {
             prog);
 }
 
-static int
-parse_long(const char *s, long lo, long *out) {
-    char *end = NULL;
-    const long v = strtol(s, &end, 0);
-    if (end == s || *end != '\0' || v < lo)
-        return -1;
-    *out = v;
-    return 0;
-}
-
 int
 main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
@@ -232,7 +224,7 @@ main(int argc, char **argv) {
             runs = 1;
         else if (strcmp(argv[i], "--ref") == 0 && i + 1 < argc)
             ref = argv[++i];
-        else if (pos == 0 && parse_long(argv[i], 1, &n) == 0)
+        else if (pos == 0 && pirr_parse_long(argv[i], 1, LONG_MAX, &n) == 0)
             pos = 1;
         else {
             usage(prog);

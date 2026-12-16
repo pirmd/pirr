@@ -126,4 +126,10 @@ void pirr_sim_check_step(const pirr_sim_t *sim, const pirr_action_t *a,
                          uint64_t prev, const float *prev_needs,
                          uint64_t *cost_sum, pirr_sim_step_check_t *out);
 
+/* pirr_sim_step_checked steps the sim by a, then folds the per-step
+ * invariants into chk (init all flags to 1); *cost_sum accumulates the
+ * effective advances: turn == start + *cost_sum. */
+void pirr_sim_step_checked(pirr_sim_t *sim, const pirr_action_t *a,
+                           uint64_t *cost_sum, pirr_sim_step_check_t *chk);
+
 #endif /* PIRR_SIM_H */

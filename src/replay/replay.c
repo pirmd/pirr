@@ -61,3 +61,38 @@ pirr_replay_first(pirr_replay_t *rp, const pirr_cond_t *c) {
     return cond_holds(rp, c) ? rp->step : -1;
 }
 
+int
+pirr_log_load(const char *prog, const char *log_path,
+              pirr_action_log_t *log) {
+    assert(prog && log);
+    if (log_path && strcmp(log_path, "-") == 0)
+        log_path = NULL;            /* "-" = stdin */
+    const char *logname = log_path ? log_path : "<stdin>";
+    const pirr_action_log_err_t lr =
+        log_path ? pirr_action_log_load_path(log_path, log)
+                 : pirr_action_log_load(stdin, log);
+    if (lr == PIRR_ACTION_LOG_E_OPEN) {
+        fprintf(stderr, "%s: cannot open action log %s\n", prog, logname);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_HEADER) {
+        fprintf(stderr, "%s: %s: missing \"%s\" header\n",
+                prog, logname, PIRR_ACTION_LOG_MAGIC);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_SEED) {
+        fprintf(stderr, "%s: %s: no \"# seed N\" line\n", prog, logname);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_LINE) {
+        fprintf(stderr, "%s: %s: malformed line: %s", prog, logname,
+                log->err_line);
+        return 3;
+    }
+    if (lr == PIRR_ACTION_LOG_E_CAP) {
+        fprintf(stderr, "%s: action log too large\n", prog);
+        return 3;
+    }
+    return 0;
+}
+

@@ -79,14 +79,8 @@ test_sim_check_step(void) {
     pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     uint64_t cost_sum = 0;
     const uint64_t clock0 = s.turn;
-    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++) {
-        const uint64_t prev = s.turn;
-        float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
-        pirr_sim_capture_needs(&s, prev_needs);
-        pirr_sim_step(&s, script[i]);
-        pirr_sim_check_step(&s, &script[i], prev, prev_needs, &cost_sum,
-                            &step);
-    }
+    for (size_t i = 0; i < sizeof(script) / sizeof(script[0]); i++)
+        pirr_sim_step_checked(&s, &script[i], &cost_sum, &step);
     assert(step.cost_ok && step.entities_ok && step.needs_ok
            && step.needs_mono_ok);
     assert(s.turn == clock0 + cost_sum);

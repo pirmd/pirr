@@ -552,3 +552,14 @@ pirr_sim_check_step(const pirr_sim_t *sim, const pirr_action_t *a,
         }
     }
 }
+
+void
+pirr_sim_step_checked(pirr_sim_t *sim, const pirr_action_t *a,
+                      uint64_t *cost_sum, pirr_sim_step_check_t *chk) {
+    assert(sim && a && cost_sum && chk);
+    const uint64_t prev = sim->turn;
+    float prev_needs[PIRR_MAX_ENTITIES * PIRR_NEED_COUNT];
+    pirr_sim_capture_needs(sim, prev_needs);
+    pirr_sim_step(sim, *a);
+    pirr_sim_check_step(sim, a, prev, prev_needs, cost_sum, chk);
+}

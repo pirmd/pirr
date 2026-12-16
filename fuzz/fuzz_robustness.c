@@ -7,6 +7,7 @@
 #define _POSIX_C_SOURCE 200809L   /* fork, pipe, waitpid, alarm */
 
 #include <inttypes.h>
+#include <limits.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -15,6 +16,7 @@
 #include <unistd.h>
 
 #include "fuzz.h"
+#include "parse.h"
 
 /* Hit kinds (report arrays) and the invariant each hit flags. */
 enum { FZ_HIT_CRASH, FZ_HIT_UNPLAYABLE, FZ_HIT_INVARIANT };
@@ -220,16 +222,6 @@ parse_u64(const char *s, uint64_t *out) {
     return 0;
 }
 
-static int
-parse_long(const char *s, long lo, long *out) {
-    char *end = NULL;
-    const long v = strtol(s, &end, 0);
-    if (end == s || *end != '\0' || v < lo)
-        return -1;
-    *out = v;
-    return 0;
-}
-
 int
 main(int argc, char **argv) {
     const char *slash = strrchr(argv[0], '/');
@@ -246,7 +238,7 @@ main(int argc, char **argv) {
             usage(prog);
             return 2;
         }
-        if (argc == 4 && parse_long(argv[3], 0, &steps)) {
+        if (argc == 4 && pirr_parse_long(argv[3], 0, LONG_MAX, &steps)) {
             usage(prog);
             return 2;
         }
@@ -258,9 +250,9 @@ main(int argc, char **argv) {
     for (int i = 1; i < argc; i++) {
         if (strcmp(argv[i], "--ref") == 0 && i + 1 < argc)
             ref = argv[++i];
-        else if (pos == 0 && parse_long(argv[i], 1, &n) == 0)
+        else if (pos == 0 && pirr_parse_long(argv[i], 1, LONG_MAX, &n) == 0)
             pos = 1;
-        else if (pos == 1 && parse_long(argv[i], 1, &steps) == 0)
+        else if (pos == 1 && pirr_parse_long(argv[i], 1, LONG_MAX, &steps) == 0)
             pos = 2;
         else {
             usage(prog);
