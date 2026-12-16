@@ -40,7 +40,7 @@ typedef enum {
 /* pirr_act_kind_name returns the canonical word of an action kind:
  * the log lines parse these back. "unknown" outside the enum. */
 static inline const char *
-pirr_act_kind_name(uint8_t kind) {
+pirr_act_kind_name(pirr_act_kind_t kind) {
     switch (kind) {
     case PIRR_ACT_NONE:  return "none";
     case PIRR_ACT_MOVE:  return "move";

@@ -25,7 +25,8 @@ pirr_replay_dump(const pirr_replay_t *rp, FILE *out) {
             pirr_tile_kind_name((pirr_tile_kind_t)tp->kind));
     fprintf(out, "needs:");
     for (int k = 0; k < PIRR_NEED_COUNT; k++)
-        fprintf(out, " %s %.2f", pirr_need_name(k), (double)pl->needs.v[k]);
+        fprintf(out, " %s %.2f", pirr_need_name((pirr_need_t)k),
+                (double)pl->needs.v[k]);
     fprintf(out, "\n");
     fprintf(out, "wound: %s severity %u\n",
             pirr_wound_state_name(pl->wound.state),

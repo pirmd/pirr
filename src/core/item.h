@@ -23,7 +23,7 @@ typedef struct {
 /* pirr_item_name returns the display name of an item kind; "unknown"
  * outside the enum. */
 static inline const char *
-pirr_item_name(uint8_t kind) {
+pirr_item_name(pirr_item_kind_t kind) {
     switch (kind) {
     case PIRR_ITEM_BERRY:  return "berries";
     case PIRR_ITEM_BRANCH: return "branch";

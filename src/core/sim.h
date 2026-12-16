@@ -54,7 +54,7 @@ typedef struct {
     pirr_world_t       world;
     pirr_entity_t      ents_buf[PIRR_MAX_ENTITIES];
     pirr_entity_list_t ents;   /* points into ents_buf (pirr_sim_init) */
-    uint8_t   last_result;  /* pirr_result_t of the last pirr_sim_step */
+    pirr_result_t last_result;  /* of the last pirr_sim_step */
     uint32_t  result_seq;   /* bumped on each step; lets the UI post once */
 } pirr_sim_t;
 

@@ -23,10 +23,11 @@ pirr-specific terms.
    and on-the-spot tile evaluation (the `_anywhere` family).
 3. Enum to string: a static inline switch in the public header naming
    each value, "unknown" as the fallback; no lookup table, no assert.
-   pirr_tile_kind_name, pirr_need_name, pirr_death_cause_name. The
-   parameter takes the type its callers hold: the storage byte
-   (pirr_death_cause_name) or the family enum (pirr_tile_kind_name).
-   Each name() sits next to the enum it names.
+   pirr_tile_kind_name, pirr_act_kind_name, pirr_need_name,
+   pirr_wound_state_name, pirr_death_cause_name, pirr_item_name. The
+   parameter takes the enum's typedef type (callers holding a storage
+   byte pass it as-is: int to enum is implicit in C, out-of-range still
+   lands on "unknown"). Each name() sits next to the enum it names.
 4. Discriminant vocabulary: `kind` names every category enum -- pirr's
    own (pirr_act_kind_t, pirr_item_kind_t, pirr_cond_kind_t,
    pirr_tile_kind_t) and rlk's (rlk_tile_t.kind, rlk_wg_field_kind_t,

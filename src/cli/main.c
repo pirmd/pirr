@@ -170,7 +170,7 @@ parse_cond(const char *s, pirr_cond_t *c) {
     float v;
     if (sscanf(s, "%15s %3s %f", w, op, &v) == 3 && strcmp(op, "<") == 0)
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
-            if (strcmp(w, pirr_need_name(k)) == 0) {
+            if (strcmp(w, pirr_need_name((pirr_need_t)k)) == 0) {
                 c->kind = PIRR_COND_NEED_LT;
                 c->need = k;
                 c->thresh = v;
@@ -191,7 +191,7 @@ cmd_stop(const char *prog, int argc, char **argv) {
         fprintf(stderr, "%s: bad condition: %s\n", prog, argv[1]);
         fprintf(stderr, "  NEED:");
         for (int k = 0; k < PIRR_NEED_COUNT; k++)
-            fprintf(stderr, " %s", pirr_need_name(k));
+            fprintf(stderr, " %s", pirr_need_name((pirr_need_t)k));
         fprintf(stderr, "; tile:");
         for (pirr_tile_kind_t t = 0; t < PIRR_TILE_COUNT; t++)
             fprintf(stderr, " %s", pirr_tile_kind_name(t));

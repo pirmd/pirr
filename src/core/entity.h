@@ -28,7 +28,7 @@ typedef struct {
 /* pirr_need_name returns the display name of a need; "unknown" outside
  * the enum. */
 static inline const char *
-pirr_need_name(int need) {
+pirr_need_name(pirr_need_t need) {
     switch (need) {
     case PIRR_NEED_THIRST: return "thirst";
     case PIRR_NEED_HUNGER: return "hunger";
@@ -72,7 +72,7 @@ typedef struct {
 /* pirr_wound_state_name returns the display name of a wound state;
  * "unknown" outside the enum. */
 static inline const char *
-pirr_wound_state_name(uint8_t state) {
+pirr_wound_state_name(pirr_wound_state_t state) {
     switch (state) {
     case PIRR_WOUND_NONE:     return "none";
     case PIRR_WOUND_FRESH:    return "fresh";
@@ -95,7 +95,7 @@ typedef enum {
 /* pirr_death_cause_name returns the display name of a death cause;
  * "unknown" outside the enum. */
 static inline const char *
-pirr_death_cause_name(uint8_t cause) {
+pirr_death_cause_name(pirr_death_cause_t cause) {
     switch (cause) {
     case PIRR_DEATH_NONE:       return "none";
     case PIRR_DEATH_COLD:       return "cold";

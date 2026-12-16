@@ -219,7 +219,7 @@ test_need_name(void) {
     assert(strcmp(pirr_need_name(PIRR_NEED_WARMTH), "warmth") == 0);
     assert(strcmp(pirr_need_name(PIRR_NEED_FATIGUE), "fatigue") == 0);
     assert(strcmp(pirr_need_name(PIRR_NEED_COUNT), "unknown") == 0);
-    assert(strcmp(pirr_need_name(-1), "unknown") == 0);
+    assert(strcmp(pirr_need_name((pirr_need_t)-1), "unknown") == 0);
 }
 
 static void

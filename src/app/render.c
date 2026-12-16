@@ -370,8 +370,8 @@ draw_pack(const pirr_render_t *r, pirr_entity_t *p, pxl_canvas_t *cnv, int z) {
     int y = 4 * z;
     for (int k = 0; k < PIRR_ITEM_COUNT; k++)
         if (counts[k] > 0) {
-            snprintf(buf, sizeof(buf), "%s x%d", pirr_item_name((uint8_t)k),
-                     counts[k]);
+            snprintf(buf, sizeof(buf), "%s x%d",
+                     pirr_item_name((pirr_item_kind_t)k), counts[k]);
             draw_str_z(cnv, x, y, buf, PAL_HUD, z);
             y += 10 * z;
         }

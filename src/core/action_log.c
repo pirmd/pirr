@@ -41,7 +41,7 @@ pirr_action_log_parse(const char *line, pirr_action_t *out) {
     for (int k = PIRR_ACT_WAIT; k < PIRR_ACT_COUNT; k++) {
         if (k == PIRR_ACT_EAT)   /* takes an arg, below */
             continue;
-        if (n == 1 && strcmp(word, pirr_act_kind_name((uint8_t)k)) == 0) {
+        if (n == 1 && strcmp(word, pirr_act_kind_name((pirr_act_kind_t)k)) == 0) {
             *out = (pirr_action_t){ .kind = (uint8_t)k };
             return 1;
         }
