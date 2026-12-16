@@ -78,12 +78,20 @@ credibility(long n, int with_runs, FILE *out) {
 
     long *hv = malloc((size_t)n * sizeof *hv);
     double **vals = calloc(FZ_NCOL, sizeof *vals);
-    if (!hv || !vals)
+    if (!hv || !vals) {
+        free(hv);
+        free(vals);
         return 2;
+    }
     const long nrow = n * W;   /* rows per column, known upfront */
     for (int c = 0; c < FZ_NCOL; c++)
-        if (!(vals[c] = malloc((size_t)nrow * sizeof *vals[c])))
+        if (!(vals[c] = malloc((size_t)nrow * sizeof *vals[c]))) {
+            while (c-- > 0)
+                free(vals[c]);
+            free(vals);
+            free(hv);
             return 2;
+        }
     long nhv = 0, nr = 0, cin_n = 0;
 
     fprintf(out, "{\n  \"format\": \"%s\",\n  \"seeds\": %ld,\n"
