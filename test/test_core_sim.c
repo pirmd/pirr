@@ -109,6 +109,27 @@ test_sim_invariants_direct(void) {
     assert(pirr_sim_needs_in_bounds(&s));
 }
 
+/* End-to-end multi-entity path: a pushed second entity is aged by
+ * pirr_sim_step exactly like the player (needs drain, invariants hold). */
+static void
+test_sim_second_entity_ages(void) {
+    static pirr_world_buffers_t b1;
+    pirr_sim_t s;
+    pirr_sim_init(&s, 7, &b1);
+    const int px = s.ents.ents[PIRR_PLAYER_ID].base.x;
+    const int py = s.ents.ents[PIRR_PLAYER_ID].base.y;
+    const int id = pirr_entity_push(&s.ents, px + 1, py);
+    assert(id > 0 && s.ents.n == 2);
+    const float p0 = s.ents.ents[PIRR_PLAYER_ID].needs.v[PIRR_NEED_THIRST];
+    const float e0 = s.ents.ents[id].needs.v[PIRR_NEED_THIRST];
+    for (int i = 0; i < 100; i++)
+        pirr_sim_step(&s, PIRR_ACTION_WAIT);
+    assert(s.ents.ents[PIRR_PLAYER_ID].needs.v[PIRR_NEED_THIRST] < p0);
+    assert(s.ents.ents[id].needs.v[PIRR_NEED_THIRST] < e0);
+    assert(pirr_sim_entities_inside_window(&s));
+    assert(pirr_sim_needs_in_bounds(&s));
+}
+
 /* PIRR_ACT_NONE is the zero value and a no-op: no move, no clock advance,
  * hash unchanged. */
 static void
@@ -734,6 +755,7 @@ main(void) {
     test_sim_clock();
     test_sim_check_step();
     test_sim_invariants_direct();
+    test_sim_second_entity_ages();
     test_sim_none_noop();
     test_sim_move_enterable_only();
     test_sim_long_walk_seams();
