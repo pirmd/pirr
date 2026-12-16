@@ -32,7 +32,7 @@ tile_lum(const pirr_tileset_t *t, int idx) {
 static void
 test_tileset_geometry(void) {
     static pirr_tileset_t t;
-    pirr_tileset_build(&t, 42);
+    pirr_tileset_init(&t, 42);
     assert(PIRR_SPRITE_TILE == PIRR_TILE_COUNT * PIRR_N_VARIANTS * PIRR_N_SHADES);
     assert(t.atlas.data == t.pixels);
     assert(t.atlas.width == PIRR_ATLAS_W && t.atlas.height == PIRR_ATLAS_H);
@@ -46,17 +46,17 @@ test_tileset_geometry(void) {
 static void
 test_tileset_determinism(void) {
     static pirr_tileset_t a, b;
-    pirr_tileset_build(&a, 42);
-    pirr_tileset_build(&b, 42);
+    pirr_tileset_init(&a, 42);
+    pirr_tileset_init(&b, 42);
     assert(memcmp(a.pixels, b.pixels, sizeof(a.pixels)) == 0);
-    pirr_tileset_build(&b, 43);
+    pirr_tileset_init(&b, 43);
     assert(memcmp(a.pixels, b.pixels, sizeof(a.pixels)) != 0);
 }
 
 static void
 test_tileset_content(void) {
     static pirr_tileset_t t;
-    pirr_tileset_build(&t, 42);
+    pirr_tileset_init(&t, 42);
 
     /* every terrain pixel is opaque; only the sprite tile may be
      * transparent */

@@ -170,7 +170,7 @@ dump_input(const char *buf, size_t len, const char *dump_dir,
 static int
 replay_check(const pirr_action_log_t *log, uint64_t seed, FILE *out) {
     static pirr_replay_t rp;
-    pirr_replay_open(&rp, log, seed);
+    pirr_replay_init(&rp, log, seed);
     pirr_sim_step_check_t step = { 1, 1, 1, 1 };
     uint64_t cost_sum = 0;
     const uint64_t clock0 = rp.sim.turn;

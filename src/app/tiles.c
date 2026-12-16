@@ -31,7 +31,7 @@ kind_pal(int kind) {
 }
 
 void
-pirr_tileset_build(pirr_tileset_t *t, uint64_t seed) {
+pirr_tileset_init(pirr_tileset_t *t, uint64_t seed) {
     assert(t);
     /* PIRR_ATLAS_H divides and would truncate the last row, and the
      * topmost tiles with it. */

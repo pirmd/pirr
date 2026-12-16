@@ -139,7 +139,7 @@ cmd_shots(const char *prog, int argc, char **argv) {
 
     /* the shared replay engine: the log replays exactly like pirr-cli */
     static pirr_replay_t rp;
-    pirr_replay_open(&rp, &log, log.seed);
+    pirr_replay_init(&rp, &log, log.seed);
     static pirr_render_t view;
     pirr_render_init(&view, &rp.sim);
     while (rp.step < step) {

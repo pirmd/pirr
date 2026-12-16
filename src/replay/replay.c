@@ -4,7 +4,7 @@
 #include "replay.h"
 
 void
-pirr_replay_open(pirr_replay_t *rp, const pirr_action_log_t *log,
+pirr_replay_init(pirr_replay_t *rp, const pirr_action_log_t *log,
                  uint64_t seed) {
     assert(rp && log && log->actions);
     memset(rp, 0, sizeof *rp);

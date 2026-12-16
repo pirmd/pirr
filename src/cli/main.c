@@ -74,7 +74,7 @@ open_replay(const char *prog, const char *log_path,
     const int lrc = load_log(prog, log_path, log);
     if (lrc)
         return lrc;
-    pirr_replay_open(rp, log, log->seed);
+    pirr_replay_init(rp, log, log->seed);
     return 0;
 }
 

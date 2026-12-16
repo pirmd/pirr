@@ -38,7 +38,7 @@ test_render_offscreen(void) {
 
     /* init builds the tileset for the sim's seed */
     static pirr_tileset_t t2;
-    pirr_tileset_build(&t2, s.seed);
+    pirr_tileset_init(&t2, s.seed);
     assert(memcmp(r.tiles.pixels, t2.pixels, sizeof(t2.pixels)) == 0);
 
     draw_frame(&r, &s);

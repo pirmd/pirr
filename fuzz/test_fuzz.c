@@ -66,7 +66,7 @@ check_run_vs_replay(void) {
     assert(run.hash == pirr_sim_hash(&sim));
     /* the replay engine on the same log must land on the same hash */
     static pirr_replay_t rp;
-    pirr_replay_open(&rp, &log, 3);
+    pirr_replay_init(&rp, &log, 3);
     while (rp.step < (long)rp.n)
         pirr_replay_step(&rp);
     assert(pirr_replay_hash(&rp) == run.hash);

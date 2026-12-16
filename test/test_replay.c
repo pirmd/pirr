@@ -17,7 +17,7 @@ static pirr_action_t buf[PIRR_ACTION_LOG_CAP_MAX];
 static void
 check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
     static pirr_replay_t rp;
-    pirr_replay_open(&rp, log, seed);
+    pirr_replay_init(&rp, log, seed);
     while (rp.step < rp.n)
         pirr_replay_step(&rp);
     assert(rp.n == (long)log->n);
@@ -112,7 +112,7 @@ main(void) {
      * probes are read-only. */
     {
         static pirr_replay_t rp;
-        pirr_replay_open(&rp, &log, 7);
+        pirr_replay_init(&rp, &log, 7);
         while (rp.step < 128)
             pirr_replay_step(&rp);
         const uint64_t h = pirr_replay_hash(&rp);
@@ -157,7 +157,7 @@ main(void) {
         for (long i = 0; i < (long)wl.n; i++)
             buf[i] = PIRR_ACTION_WAIT;
         static pirr_replay_t rp;
-        pirr_replay_open(&rp, &wl, 5);
+        pirr_replay_init(&rp, &wl, 5);
         const pirr_entity_t *pl = &rp.sim.ents.ents[PIRR_PLAYER_ID];
         assert(!pl->dead);
         long scan = -1;
@@ -190,7 +190,7 @@ main(void) {
     /* shot: exact P6 payload, player pixel red at the image center. */
     {
         static pirr_replay_t rp;
-        pirr_replay_open(&rp, &log, 7);
+        pirr_replay_init(&rp, &log, 7);
         while (rp.step < 64)
             pirr_replay_step(&rp);
         FILE *f = tmpfile();

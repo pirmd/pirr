@@ -21,7 +21,7 @@ typedef struct {
     pirr_world_buffers_t wbuf;    /* core keeps world buffers caller-owned */
 } pirr_replay_t;
 
-void pirr_replay_open(pirr_replay_t *rp, const pirr_action_log_t *log,
+void pirr_replay_init(pirr_replay_t *rp, const pirr_action_log_t *log,
                       uint64_t seed);
 
 long pirr_replay_step(pirr_replay_t *rp);

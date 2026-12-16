@@ -142,7 +142,7 @@ shade_level(pirr_sim_t *sim, int wx, int wy, uint8_t kind) {
 void
 pirr_render_init(pirr_render_t *r, pirr_sim_t *sim) {
     assert(r && sim);
-    pirr_tileset_build(&r->tiles, sim->seed);
+    pirr_tileset_init(&r->tiles, sim->seed);
     r->frame = 0;
     r->msg[0] = '\0';
     r->show_inv = 0;
