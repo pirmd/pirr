@@ -26,8 +26,7 @@ Build (the Makefiles use BSD make; `bmake` or `pmake` on Linux):
   their paths; the pxl backend is set on the pxl side.
 
   make              # pirr + pirr-cli binaries at the repo root
-  make test         # unit tests + golden replays
-  # lint, fuzz, the full gate, debugging: doc/devel.md
+  # test, lint, fuzz, the full gate, debugging: doc/devel.md
 
 Player docs:
   doc/pitch.md          # the pitch: what the game wants to be

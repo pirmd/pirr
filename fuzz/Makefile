@@ -2,7 +2,14 @@
 
 PIRR_ROOT = ${.CURDIR:H}
 
-BINS = fuzz_log fuzz_raw fuzz_save fuzz_robustness fuzz_credibility
+# Two harness families on the fuzz engine :
+#   AFL_BINS    crash-hunting stdin targets for afl-fuzz/zzuf -- no gate
+#               runs the campaign, `test` smoke-runs each once
+#   ORACLE_BINS deterministic seeded campaigns -- the `fuzz` target
+#               byte-compares their reports against golden/
+AFL_BINS = fuzz_log fuzz_raw fuzz_save
+ORACLE_BINS = fuzz_robustness fuzz_credibility
+BINS = $(AFL_BINS) $(ORACLE_BINS)
 TST = test_fuzz
 
 ENG = fuzz.c
@@ -28,15 +35,24 @@ FUZZ_CRED_N ?= 64
 
 all: fuzz
 
-# fuzz/ owns the fuzz engine and its tests (fuzz.h contract); the root
-# gate reaches them through here, test/ knows nothing about fuzz/.
-test: $(TST)
+# Smoke of the crash targets: valid input -> rc 0, near-miss -> rc 3.
+test: $(AFL_BINS) $(TST)
 	@for t in $(TST); do \
 		MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./$$t >/dev/null \
 			|| { echo "$$t FAIL"; exit 1; }; \
 	done
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_log < in/golden-survive-42.txt >/dev/null \
+		|| { echo "fuzz_log smoke FAIL"; exit 1; }
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_log < in/nm-empty.txt >/dev/null; \
+		rc=$$?; [ $$rc -eq 3 ] || { echo "fuzz_log nm smoke FAIL (rc=$$rc)"; exit 1; }
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_raw < in/policy-1.txt >/dev/null \
+		|| { echo "fuzz_raw smoke FAIL"; exit 1; }
+	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_save < /dev/null >/dev/null; \
+		rc=$$?; [ $$rc -eq 3 ] || { echo "fuzz_save smoke FAIL (rc=$$rc)"; exit 1; }
 
-fuzz: $(BINS) test
+# Oracle gate: deterministic seeded campaigns, fresh report byte-compared
+# against the tracked one (rc 1 on any drift).
+fuzz: $(ORACLE_BINS) test
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_robustness $(FUZZ_ROB_N) \
 		--ref golden/robustness.json >/dev/null
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_credibility $(FUZZ_CRED_N) \
@@ -44,7 +60,7 @@ fuzz: $(BINS) test
 	MALLOC_OPTIONS='$(MALLOC_OPTIONS)' ./fuzz_credibility 4 --runs >/dev/null
 
 # Re-record the tracked oracles in golden/.
-record: fuzz_robustness fuzz_credibility
+record: $(ORACLE_BINS)
 	./fuzz_robustness $(FUZZ_ROB_N) > golden/robustness.json
 	./fuzz_credibility $(FUZZ_CRED_N) > golden/credibility.json
 

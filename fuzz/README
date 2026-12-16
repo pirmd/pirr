@@ -45,6 +45,9 @@ gate is `--ref ORACLE.json`: the fresh report is byte-compared against
 the tracked one (rc=1 on any diff; silently skipped when the oracle's
 "seeds" field != N), and `make fuzz` discards the report (>/dev/null).
 
+No make target runs these: a crash campaign is a manual, ad-hoc run --
+the gates only build and smoke the targets.
+
 Seed corpus for AFL/zzuf lives in in/ (a policy log, a golden replay,
 and nm-*.txt near-miss inputs; *.log is ignored by the workspace
 gitignore (test/golden re-includes its own), hence .txt):
@@ -63,7 +66,10 @@ Commands:
 - `bmake fuzz` (here, or from the repo root): run test_fuzz, then the
   oracle gate. Defaults FUZZ_ROB_N=1000 FUZZ_CRED_N=64; override:
   `bmake fuzz FUZZ_ROB_N=500 FUZZ_CRED_N=32`.
-- `bmake -C fuzz test`: only the engine unit tests (test_fuzz), no gate.
+- `bmake -C fuzz test`: the engine unit tests (test_fuzz) plus a smoke
+  run of each AFL/zzuf target on the seed corpus (fuzz_log on a valid
+  log -> rc 0 and on nm-empty.txt -> rc 3, fuzz_raw on policy-1.txt,
+  fuzz_save on empty stdin -> rc 3); no oracle gate.
 - Record a new oracle after an intentional change:
       bmake -C fuzz record
   review the git diff, commit it together with the change, and refresh
