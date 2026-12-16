@@ -20,7 +20,8 @@ typedef struct {
     float   nutrition; /* hunger restored when eaten, 0 = not edible */
 } pirr_item_t;
 
-/* Display name of an item kind; "unknown" outside the enum. */
+/* pirr_item_name returns the display name of an item kind; "unknown"
+ * outside the enum. */
 static inline const char *
 pirr_item_name(uint8_t kind) {
     switch (kind) {
@@ -31,19 +32,20 @@ pirr_item_name(uint8_t kind) {
     }
 }
 
-/* Item template of a kind (mass, nutrition); the kind field is set. */
+/* pirr_item_make returns the item template of a kind (mass, nutrition);
+ * the kind field is set. */
 pirr_item_t pirr_item_make(uint8_t kind);
 
-/* Items pickable on world tile (x, y): a pure function of the seed
- * and the tile. Returns 0 outside the window, on a harvested tile
- * (PIRR_TILE_FLAG_HARVESTED) or with nothing pickable (forest yields
- * branches through `cut`, not `take`). Fills out up to cap, returns
- * the count. */
+/* pirr_tile_yield lists the items pickable on world tile (x, y): a pure
+ * function of the seed and the tile, 0 outside the window, on a harvested
+ * tile (PIRR_TILE_FLAG_HARVESTED) or with nothing pickable (forest yields
+ * branches through `cut`, not `take`). Fills out up to cap, returns the
+ * count. */
 int pirr_tile_yield(const pirr_world_t *w, int x, int y,
                     pirr_item_t *out, int cap);
 
-/* Branch items felled by `cut` on a forest tile. Fills out up to cap,
- * returns the count; 0 if not a forest tile. */
+/* pirr_tile_fell lists the branch items felled by `cut` on a forest tile.
+ * Fills out up to cap, returns the count; 0 if not a forest tile. */
 int pirr_tile_fell(const pirr_world_t *w, int x, int y,
                    pirr_item_t *out, int cap);
 

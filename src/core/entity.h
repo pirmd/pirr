@@ -25,7 +25,8 @@ typedef struct {
     float v[PIRR_NEED_COUNT];   /* 0..1, 1 = satisfied */
 } pirr_needs_t;
 
-/* Display name of a need; "unknown" outside the enum. */
+/* pirr_need_name returns the display name of a need; "unknown" outside
+ * the enum. */
 static inline const char *
 pirr_need_name(int need) {
     switch (need) {
@@ -37,8 +38,9 @@ pirr_need_name(int need) {
     }
 }
 
-/* Display tier of a reservoir value: P0 >= 0.70, P1 >= 0.40, P2 >= 0.15,
- * P3 below. Not display-only: the sim keys its rules on the tiers. */
+/* pirr_need_tier returns the display tier of a reservoir value:
+ * P0 >= 0.70, P1 >= 0.40, P2 >= 0.15, P3 below. Not display-only: the sim
+ * keys its rules on the tiers. */
 static inline int
 pirr_need_tier(float v) {
     if (v >= 0.70f) return 0;
@@ -47,9 +49,9 @@ pirr_need_tier(float v) {
     return 3;
 }
 
-/* A wound is a state machine over a severity: a hit opens it FRESH
- * (not healable until cleaned), water care CLEANS it, an untended
- * FRESH wound festers into INFECTED (worsens only, never heals,
+/* pirr_wound_state_t: a wound is a state machine over a severity -- a hit
+ * opens it FRESH (not healable until cleaned), water care CLEANS it, an
+ * untended FRESH wound festers into INFECTED (worsens only, never heals,
  * mortal at the severity cap) and a CLEANED wound on a resting entity
  * heals back down to NONE. */
 typedef enum {
@@ -67,7 +69,8 @@ typedef struct {
     uint8_t severity;  /* 0..PIRR_WOUND_SEV_MAX, 0 exactly when NONE */
 } pirr_wound_t;
 
-/* Display name of a wound state; "unknown" outside the enum. */
+/* pirr_wound_state_name returns the display name of a wound state;
+ * "unknown" outside the enum. */
 static inline const char *
 pirr_wound_state_name(uint8_t state) {
     switch (state) {
@@ -89,7 +92,8 @@ typedef enum {
     PIRR_DEATH_COUNT
 } pirr_death_cause_t;
 
-/* Display name of a death cause; "unknown" outside the enum. */
+/* pirr_death_cause_name returns the display name of a death cause;
+ * "unknown" outside the enum. */
 static inline const char *
 pirr_death_cause_name(uint8_t cause) {
     switch (cause) {
@@ -121,11 +125,12 @@ typedef struct {
     int n, cap;
 } pirr_entity_list_t;
 
-/* Append an entity at (x, y) with full needs, no wound, empty pack.
- * Returns the id of the new entity, or -1 if the list is full. */
+/* pirr_entity_push appends an entity at (x, y) with full needs, no
+ * wound, empty pack. Returns the id of the new entity, or -1 if the list
+ * is full. */
 int pirr_entity_push(pirr_entity_list_t *l, int x, int y);
 
-/* Entity by id, NULL if out of range. */
+/* pirr_entity_get returns the entity by id, NULL if out of range. */
 static inline pirr_entity_t *
 pirr_entity_get(pirr_entity_list_t *l, int id) {
     assert(l);
@@ -142,37 +147,39 @@ typedef struct {
     float    cover_bonus;  /* branch-bed insulation (a `sleep` with branches) */
 } pirr_needs_ctx_t;
 
-/* Advance the needs of one entity by dt seconds of action clock,
- * clamped to [0,1]. Warmth is not a drain: it relaxes toward an
- * equilibrium of felt temperature, cover and effort -- negative on a
- * cold night, so warmth sinks to 0 and the caller flags death. */
+/* pirr_needs_update advances the needs of one entity by dt seconds of
+ * action clock, clamped to [0,1]. Warmth is not a drain: it relaxes
+ * toward an equilibrium of felt temperature, cover and effort --
+ * negative on a cold night, so warmth sinks to 0 and the caller flags
+ * death. */
 void pirr_needs_update(pirr_needs_t *n, const pirr_wound_t *wound,
                        uint64_t dt, const pirr_needs_ctx_t *ctx);
 
-/* 1 if moving under these needs on this tile risks a wound: fatigue
- * tier >= 2 on wet (humidity >= 0.7) or rough ground. */
+/* pirr_move_risky returns 1 if moving under these needs on this tile
+ * risks a wound: fatigue tier >= 2 on wet (humidity >= 0.7) or rough
+ * ground. */
 int pirr_move_risky(const pirr_needs_t *n, const pirr_tile_vals_t *v,
                     int rough);
 
-/* Advance a wound by dt seconds of action clock: the
- * pirr_wound_state_t machine, rolled per hour per mille from
- * (seed, turn, id, stage) -- no PRNG state. Returns PIRR_DEATH_WOUND
- * when an infected wound at the severity cap worsens again, else
- * PIRR_DEATH_NONE. */
+/* pirr_wound_update advances a wound by dt seconds of action clock: the
+ * pirr_wound_state_t machine, rolled per hour per mille from (seed, turn,
+ * id, stage) -- no PRNG state. Returns PIRR_DEATH_WOUND when an infected
+ * wound at the severity cap worsens again, else PIRR_DEATH_NONE. */
 uint8_t pirr_wound_update(pirr_wound_t *w, uint64_t seed, uint64_t turn,
                           int id, uint64_t dt, int resting);
 
-/* Deterministic hit roll (per-mille chance pm, hashed from seed, turn
- * and id -- no PRNG state): severity +1 up to PIRR_WOUND_SEV_MAX,
- * and a non-infected wound reopens FRESH. */
+/* pirr_wound_roll rolls a deterministic hit (per-mille chance pm, hashed
+ * from seed, turn and id -- no PRNG state): severity +1 up to
+ * PIRR_WOUND_SEV_MAX, and a non-infected wound reopens FRESH. */
 void pirr_wound_roll(uint64_t seed, uint64_t turn, int id, unsigned pm,
                      pirr_wound_t *w);
 
-/* Total carried mass in kg. */
+/* pirr_entity_mass returns the total carried mass in kg. */
 float pirr_entity_mass(const pirr_entity_t *e);
 
-/* Add n items to the pack, all or nothing: returns n if they fit (cap
- * and PIRR_CARRY_LIMIT_KG), else 0 and the pack is unchanged. */
+/* pirr_entity_add adds n items to the pack, all or nothing: returns n if
+ * they fit (cap and PIRR_CARRY_LIMIT_KG), else 0 and the pack is
+ * unchanged. */
 int pirr_entity_add(pirr_entity_t *e, const pirr_item_t *items, int n);
 
 #endif /* PIRR_ENTITY_H */

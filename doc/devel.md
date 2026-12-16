@@ -38,8 +38,13 @@ MAKEFLAGS), bmake clean clean-deps check, then:
 pirr reads and writes a few files. Each format is specified in one place
 only; this list says where.
 
-- Action log (text, magic "pirr-action-log v9", LF line endings): grammar
-  in src/core/action_log.h. Replayed by pirr-cli and `pirr shots`,
+- Action log (text, magic "pirr-action-log v9" on the first line, LF
+  line endings -- any CR byte is rejected as malformed): one action per
+  line, a bare action word, "move DIR" (N E S W NE NW SE SW) or
+  "eat INDEX"; blank lines and '#' comments are ignored, and one
+  "# seed N" comment line (N unsigned decimal, required) carries the
+  replay seed. Action words and costs: src/core/action.h. Replayed by
+  pirr-cli and `pirr shots`,
   produced by fuzz_robustness log, kept as golden replays in test/golden/.
   Format history: v2 infinite chunked world, v3 `place`, v4 the action
   clock in seconds (lines unchanged), v5 `drink`, `take`, `cut`,

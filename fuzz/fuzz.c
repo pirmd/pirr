@@ -1,10 +1,7 @@
-/* pirr-fuzz engine, shared by the fuzz_log/fuzz_raw/fuzz_save/
- * fuzz_robustness/fuzz_credibility binaries and test_fuzz: the
- * deterministic policy, the per-step invariant replay, the stdin
- * modes for AFL/zzuf and the --ref oracle helpers. Batch replays run
- * directly on a pirr_sim_t; the stdin modes go through libpirr-replay,
- * whose report writers keep the fuzz reports and pirr-cli
- * byte-identical. */
+/* pirr-fuzz engine, shared by the fuzz_* binaries and test_fuzz: the
+ * deterministic policy, the per-step invariant replay, the stdin modes
+ * for AFL/zzuf and the --ref oracle helpers. The stdin modes go through
+ * libpirr-replay, keeping the fuzz reports and pirr-cli byte-identical. */
 
 #define _POSIX_C_SOURCE 200809L   /* fmemopen */
 

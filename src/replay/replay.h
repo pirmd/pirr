@@ -9,8 +9,9 @@
 
 #include "pirr.h"
 
-/* Declare instances static: the embedded world buffers make this well
- * over 1 MB, and a stack instance overflows the session stack. */
+/* pirr_replay_t: declare instances static -- the embedded world buffers
+ * make this well over 1 MB, and a stack instance overflows the session
+ * stack. */
 typedef struct {
     uint64_t seed;
     const pirr_action_t *actions;   /* borrowed log actions, not copied */
@@ -41,22 +42,22 @@ typedef struct {
     pirr_tile_kind_t tile_kind;  /* PIRR_COND_TILE_EQ */
 } pirr_cond_t;
 
-/* First step in [0..n] where cond holds, scanning from step 0 (the
- * replay restarts). Returns -1 when never true; the replay is left at
- * the returned step (or at n). */
+/* pirr_replay_first returns the first step in [0..n] where cond holds,
+ * scanning from step 0 (the replay restarts). Returns -1 when never
+ * true; the replay is left at the returned step (or at n). */
 long pirr_replay_first(pirr_replay_t *rp, const pirr_cond_t *c);
 
-/* Per-field state view at the current pos; byte-stable, so two code
- * states can be diffed at the same step. */
+/* pirr_replay_dump writes the per-field state view at the current pos to
+ * out; byte-stable, so two code states can be diffed at the same step. */
 void pirr_replay_dump(const pirr_replay_t *rp, FILE *out);
 
-/* ASCII map of radius r (tiles) around the player: water ~, sand :,
- * grass ., forest T, rock #. Probes outside the loaded window without
- * changing the state hash. */
+/* pirr_replay_map writes an ASCII map of radius r (tiles) around the
+ * player to out: water ~, sand :, grass ., forest T, rock #. Probes
+ * outside the loaded window without changing the state hash. */
 void pirr_replay_map(const pirr_replay_t *rp, int r, FILE *out);
 
-/* Everything the report writer needs from one run; the byte-stable
- * output is shared by pirr-cli and fuzz_credibility --runs. */
+/* pirr_report_t: everything the report writer needs from one run; the
+ * byte-stable output is shared by pirr-cli and fuzz_credibility --runs. */
 typedef struct {
     const pirr_sim_t *sim;
     uint64_t seed;
@@ -74,7 +75,7 @@ typedef struct {
     const pirr_metrics_t *met;
 } pirr_report_t;
 
-/* Run report as "pirr-report v5" JSON on out. */
+/* pirr_replay_report_json writes rep as "pirr-report v5" JSON on out. */
 void pirr_replay_report_json(const pirr_report_t *rep, FILE *out);
 
 #endif /* PIRR_REPLAY_H */

@@ -25,7 +25,8 @@ typedef struct {
     rlk_stats_field_t altitude, humidity, temperature, fertility;
 } pirr_metrics_t;
 
-/* Caller-owned scratch for pirr_world_metrics (no allocation in core). */
+/* pirr_metrics_scratch_t is caller-owned scratch for pirr_world_metrics
+ * (no allocation in core). */
 typedef struct {
     uint8_t stream[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* kind stream */
     int pair_count[PIRR_TILE_COUNT * PIRR_TILE_COUNT]; /* pair entropy */
@@ -35,16 +36,16 @@ typedef struct {
     int labels[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* component labels */
 } pirr_metrics_scratch_t;
 
-/* Fill *out with the metrics of the loaded window. scr is caller-owned,
- * sized for a PIRR_WINDOW_NTILES x PIRR_WINDOW_NTILES window; on return
- * scr->labels holds the scan-order component labelling, read back by
- * pirr_metrics_in_largest. */
+/* pirr_world_metrics fills *out with the metrics of the loaded window.
+ * scr is caller-owned, sized for a PIRR_WINDOW_NTILES x PIRR_WINDOW_NTILES
+ * window; on return scr->labels holds the scan-order component labelling,
+ * read back by pirr_metrics_in_largest. */
 void pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
                         pirr_metrics_scratch_t *scr);
 
-/* Is the tile at (x, y) part of the largest walkable component? Reads
- * back pirr_world_metrics's labelling; 0 for a tile outside the loaded
- * window. */
+/* pirr_metrics_in_largest reports whether the tile at (x, y) is part of
+ * the largest walkable component. Reads back pirr_world_metrics's
+ * labelling; 0 for a tile outside the loaded window. */
 static inline int
 pirr_metrics_in_largest(const pirr_world_t *w, const pirr_metrics_t *met,
                         const pirr_metrics_scratch_t *scr, int x, int y) {
@@ -52,12 +53,11 @@ pirr_metrics_in_largest(const pirr_world_t *w, const pirr_metrics_t *met,
     return pi >= 0 && scr->labels[pi] == met->largest_label;
 }
 
-/* Hard plausibility gate over the window metrics: the generator
- * contract only -- fields inside their domain, walkable components
- * coherent, one component covering at least 1% of the window.
- * Returns 1 if plausible, 0 otherwise. Distribution choices (water
- * share, entropy, clustering) are not gated per window: a deep-land
- * or all-ocean window is legitimate, reviewed on the report diff. */
+/* pirr_metrics_plausible is the hard plausibility gate over the window
+ * metrics: the generator contract only (fields in domain, components
+ * coherent, one covering at least 1% of the window). Returns 1 if
+ * plausible, 0 otherwise; distribution choices are not gated per window
+ * (a deep-land or all-ocean window is legitimate). */
 int pirr_metrics_plausible(const pirr_metrics_t *m);
 
 #endif /* PIRR_METRICS_H */

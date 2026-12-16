@@ -21,11 +21,14 @@ over the pirr core (no display needed):
   required) on stdin; a parse error is exit 3, the replay runs on the
   replay engine.
 - `fuzz_raw`: AFL/zzuf target, raw little-endian u32 words on stdin --
-  word 0 is the seed, one word per action. No parser on the path (byte
-  layout contract: fuzz.h, pirr_fuzz_stdin_raw), so every mutation
-  cycle explores sim_step, and dx/dy/arg reach values the v9 text
-  format cannot encode (8 compass moves only). Any input is valid, even
-  empty (it replays the initial state).
+  word 0 is the seed, then one action per word: kind = 1 + word %
+  (PIRR_ACT_COUNT - 1), MOVE takes bytes 1-2 as signed dx/dy, EAT byte 1
+  as the inventory index; a trailing partial word (seed included) is
+  zero-padded, and inputs longer than the action cap replay their head.
+  No parser on the path, so every mutation cycle explores sim_step, and
+  dx/dy/arg reach values the v9 text format cannot encode (8 compass
+  moves only). Any input is valid, even empty (it replays the initial
+  state).
 - `fuzz_save`: AFL/zzuf target, a raw pirr save (pirr_sim_save format)
   on stdin; a load error is exit 3, the loaded state must pass the
   invariants.

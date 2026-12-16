@@ -37,8 +37,8 @@ typedef enum {
     PIRR_ACT_COUNT
 } pirr_act_kind_t;
 
-/* Canonical word of an action kind: the log lines parse these back.
- * "unknown" outside the enum. */
+/* pirr_act_kind_name returns the canonical word of an action kind:
+ * the log lines parse these back. "unknown" outside the enum. */
 static inline const char *
 pirr_act_kind_name(uint8_t kind) {
     switch (kind) {
@@ -74,8 +74,8 @@ typedef struct {
 #define PIRR_ACTION_SLEEP ((pirr_action_t){ .kind = PIRR_ACT_SLEEP })
 #define PIRR_ACTION_CLEAN ((pirr_action_t){ .kind = PIRR_ACT_CLEAN })
 
-/* Cost of an action in seconds; a diagonal PIRR_ACT_MOVE costs
- * PIRR_COST_MOVE_DIAG_S. PIRR_ACT_NONE costs 0. */
+/* pirr_action_cost returns the cost of an action in seconds; a diagonal
+ * PIRR_ACT_MOVE costs PIRR_COST_MOVE_DIAG_S. PIRR_ACT_NONE costs 0. */
 static inline uint64_t
 pirr_action_cost(const pirr_action_t *a) {
     assert(a);

@@ -33,8 +33,8 @@ typedef struct {
     int      facing;                     /* +1 right / -1 left */
 } pirr_render_t;
 
-/* App-side facing from the last horizontal move: never folded into the
- * sim or the hash. */
+/* pirr_render_face sets the app-side facing from the last horizontal
+ * move: never folded into the sim or the hash. */
 static inline void
 pirr_render_face(pirr_render_t *r, const pirr_action_t *a) {
     if (a->kind == PIRR_ACT_MOVE && a->dx != 0)

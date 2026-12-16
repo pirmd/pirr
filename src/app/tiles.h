@@ -49,10 +49,11 @@ typedef struct {
     pxl_sprite_t sprite;   /* character: the last atlas tile, 1 frame */
 } pirr_tileset_t;
 
-/* Build the tileset for the given world seed. */
+/* pirr_tileset_build builds the tileset for the given world seed. */
 void pirr_tileset_build(pirr_tileset_t *t, uint64_t seed);
 
-/* Atlas tile index for a world tile at a shade level (0 = darkest). */
+/* pirr_tile_index returns the atlas tile index for a world tile at a
+ * shade level (0 = darkest). */
 static inline int
 pirr_tile_index(const rlk_tile_t *t, int shade) {
     return (t->kind * PIRR_N_VARIANTS + t->variant % PIRR_N_VARIANTS)
