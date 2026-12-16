@@ -1,12 +1,17 @@
 /* Replay engine vs a direct sim replay of the same log (synthetic),
  * byte-stable read-only dump/map, stop conditions scanned from step 0,
- * shot is an exact P6. */
+ * shot is an exact P6; shared helpers (parse_long, log_load). */
+
+#define _POSIX_C_SOURCE 200809L   /* mkstemp, fdopen */
 
 #include <assert.h>
 #include <inttypes.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 
+#include "parse.h"
 #include "pirr.h"
 #include "replay.h"
 
@@ -24,6 +29,37 @@ check_log(const pirr_action_log_t *log, uint64_t seed, uint64_t want_final) {
     assert(pirr_replay_hash(&rp) == want_final);
     printf("ok: %ld actions, final hash %016" PRIx64 "\n",
            (long)log->n, want_final);
+}
+
+/* Shared private helpers used by the app/cli/fuzz binaries: the long
+ * parser (bounds, full consumption, any base) and the log-load wrapper
+ * exit codes (0 on a valid file, 3 on an unreadable one). */
+static void
+test_helpers(void) {
+    long v = -1;
+    assert(pirr_parse_long("42", 0, 100, &v) == 0 && v == 42);
+    assert(pirr_parse_long("0x10", 0, 100, &v) == 0 && v == 16);
+    assert(pirr_parse_long("-5", -10, 10, &v) == 0 && v == -5);
+    assert(pirr_parse_long("10", 0, 9, &v) == -1);
+    assert(pirr_parse_long("", 0, 9, &v) == -1);
+    assert(pirr_parse_long("12x", 0, 99, &v) == -1);
+    assert(pirr_parse_long("abc", 0, 99, &v) == -1);
+
+    static pirr_action_t acts[4];
+    pirr_action_log_t log = { .actions = acts, .cap = 4 };
+    assert(pirr_log_load("test_replay", "/nonexistent-pirr-log-xyz",
+                         &log) == 3);
+    char path[] = "/tmp/pirr_log_load_test_XXXXXX";
+    const int fd = mkstemp(path);
+    assert(fd >= 0);
+    FILE *f = fdopen(fd, "w");
+    assert(f);
+    fputs("pirr-action-log v9\n# seed 42\n\nwait\nmove N\n", f);
+    fclose(f);
+    assert(pirr_log_load("test_replay", path, &log) == 0);
+    assert(log.n == 2 && log.seed == 42);
+    unlink(path);
+    printf("ok: parse_long bounds, log_load rc 0/3\n");
 }
 
 /* Debug shot: P6 image of the (2r+1)-tile square around the player, one
@@ -74,6 +110,8 @@ shot(const pirr_replay_t *rp, int r, FILE *out) {
 
 int
 main(void) {
+    test_helpers();
+
     /* Synthetic 200-action log over seed 7. */
     pirr_action_log_t log = { .actions = buf, .cap = PIRR_ACTION_LOG_CAP_MAX };
     log.n = 200;
