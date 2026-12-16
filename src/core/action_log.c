@@ -1,3 +1,5 @@
+#define _POSIX_C_SOURCE 200809L   /* getc_unlocked */
+
 #include <assert.h>
 #include <errno.h>
 #include <inttypes.h>
@@ -103,7 +105,7 @@ static long
 read_line(FILE *f, char *buf, size_t cap) {
     size_t n = 0;
     int c = EOF;
-    while ((c = fgetc(f)) != EOF) {
+    while ((c = getc_unlocked(f)) != EOF) {
         if (c == '\0') {
             buf[n] = '\0';
             return -3;
