@@ -11,7 +11,7 @@ Playable today: the survival loop -- walk, drink, forage, eat, rest,
 sleep, wounds, death. The rest -- settling, building, farming, the
 rare others -- is the road ahead, told entry by entry in devlog/.
 
-![pirr gameplay, zoom 2](devlog/img/022-zoom2-full.png)
+![pirr gameplay, zoom 2](devlog/img/018-zoom2-full.png)
 
 Play:
   ./pirr [--seed N]      # options and keys: ? overlay, doc/manual.md
