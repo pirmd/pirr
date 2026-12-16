@@ -11,7 +11,7 @@
 #include "world.h"
 
 typedef struct {
-    int tile_counts[PIRR_TILE_COUNT]; /* kind histogram of the window */
+    int n_tiles[PIRR_TILE_COUNT]; /* kind histogram of the window */
     float water_frac, land_frac; /* water / land fractions */
     float entropy;               /* histogram entropy, bits */
     float edge_frac;             /* share of adjacent pairs changing kind */
@@ -29,7 +29,7 @@ typedef struct {
  * (no allocation in core). */
 typedef struct {
     uint8_t stream[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* kind stream */
-    int pair_count[PIRR_TILE_COUNT * PIRR_TILE_COUNT]; /* pair entropy */
+    int n_pairs[PIRR_TILE_COUNT * PIRR_TILE_COUNT]; /* pair entropy */
     uint8_t seen[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* patches seen */
     int stack[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* flood scratch */
     uint8_t wbuf[PIRR_WINDOW_NTILES * PIRR_WINDOW_NTILES]; /* walkable mask */

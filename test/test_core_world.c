@@ -362,7 +362,7 @@ test_world_summary_matches_recompute(void) {
                     rlk_tile_t t;
                     rlk_world_tile(&a.rw, wx, wy, &t);
                     assert(t.kind < PIRR_TILE_COUNT);
-                    b.tile_counts[t.kind]++;
+                    b.n_tiles[t.kind]++;
                     const float al = rlk_world_field(&a.rw, 0, wx, wy) * PIRR_ALT_SCALE_M;
                     const float h = rlk_world_field(&a.rw, 1, wx, wy);
                     if (al < b.altitude_min) b.altitude_min = al;
@@ -374,8 +374,8 @@ test_world_summary_matches_recompute(void) {
                 }
             b.altitude_mean = asum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
             b.humidity_mean = hsum / (float)(PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
-            assert(memcmp(s.tile_counts, b.tile_counts,
-                          sizeof s.tile_counts) == 0);
+            assert(memcmp(s.n_tiles, b.n_tiles,
+                          sizeof s.n_tiles) == 0);
             assert(s.altitude_min == b.altitude_min
                    && s.altitude_max == b.altitude_max
                    && s.altitude_mean == b.altitude_mean);
@@ -384,7 +384,7 @@ test_world_summary_matches_recompute(void) {
                    && s.humidity_mean == b.humidity_mean);
             int total = 0;
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
-                total += s.tile_counts[t];
+                total += s.n_tiles[t];
             assert(total == PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
         }
 }
@@ -409,8 +409,8 @@ test_world_summary_set_updates(void) {
 
     pirr_chunk_summary_t after;
     assert(pirr_world_summary(&a, mx, my, &after) == 1);
-    assert(after.tile_counts[orig.kind] == before.tile_counts[orig.kind] - 1);
-    assert(after.tile_counts[m.kind] == before.tile_counts[m.kind] + 1);
+    assert(after.n_tiles[orig.kind] == before.n_tiles[orig.kind] - 1);
+    assert(after.n_tiles[m.kind] == before.n_tiles[m.kind] + 1);
     /* diffs never touch the continuous fields */
     assert(after.altitude_min == before.altitude_min
            && after.altitude_max == before.altitude_max
@@ -440,8 +440,8 @@ test_world_summary_visit_save_load(void) {
     assert(pirr_world_summary(&a, 5000, 5000, &before) == 1);
     assert(pirr_world_last_visit(&a, 5000, 5000) == 7);
     /* stored == on-demand, bit for bit except the visit stamp */
-    assert(memcmp(od.tile_counts, before.tile_counts,
-                  sizeof od.tile_counts) == 0);
+    assert(memcmp(od.n_tiles, before.n_tiles,
+                  sizeof od.n_tiles) == 0);
     assert(od.altitude_min == before.altitude_min
            && od.altitude_max == before.altitude_max
            && od.altitude_mean == before.altitude_mean);
@@ -460,8 +460,8 @@ test_world_summary_visit_save_load(void) {
     assert(pirr_world_summary(&b, 5000, 5000, &after) == 1);
     assert(pirr_world_last_visit(&b, 5000, 5000) ==
            pirr_world_last_visit(&a, 5000, 5000));
-    assert(memcmp(after.tile_counts, before.tile_counts,
-                  sizeof after.tile_counts) == 0);
+    assert(memcmp(after.n_tiles, before.n_tiles,
+                  sizeof after.n_tiles) == 0);
     assert(after.altitude_min == before.altitude_min
            && after.altitude_max == before.altitude_max
            && after.altitude_mean == before.altitude_mean);
@@ -477,7 +477,7 @@ test_world_summary_visit_save_load(void) {
                                       cy * PIRR_CHUNK_SIZE, &s) == 1);
             int total = 0;
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
-                total += s.tile_counts[t];
+                total += s.n_tiles[t];
             assert(total == PIRR_CHUNK_SIZE * PIRR_CHUNK_SIZE);
         }
     fclose(f);

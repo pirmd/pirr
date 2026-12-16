@@ -25,8 +25,8 @@ test_metrics_deterministic(void) {
     pirr_metrics_t m1, m2;
     pirr_world_metrics(&a, &m1, &s1);
     pirr_world_metrics(&b, &m2, &s2);
-    assert(memcmp(m1.tile_counts, m2.tile_counts,
-                  sizeof(m1.tile_counts)) == 0);
+    assert(memcmp(m1.n_tiles, m2.n_tiles,
+                  sizeof(m1.n_tiles)) == 0);
     assert(m1.water_frac == m2.water_frac);
     assert(m1.land_frac == m2.land_frac);
     assert(m1.entropy == m2.entropy);
@@ -72,7 +72,7 @@ test_metrics_sane_ranges(void) {
 
         int total = 0;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            total += m.tile_counts[t];
+            total += m.n_tiles[t];
         assert(total == N_TILES);
         assert(m.water_frac > 0.0f && m.water_frac < 0.75f);
         assert(fabsf(m.land_frac + m.water_frac - 1.0f) < 1e-6f);
@@ -85,7 +85,7 @@ test_metrics_sane_ranges(void) {
         assert(m.n_patches >= 1 && m.n_patches <= N_TILES);
         assert(m.speckle_tiles >= 0 && m.speckle_tiles <= N_TILES);
         assert(m.n_components >= 1);
-        int walkable = N_TILES - m.tile_counts[PIRR_TILE_WATER];
+        int walkable = N_TILES - m.n_tiles[PIRR_TILE_WATER];
         assert(m.n_components <= walkable);
         assert(m.largest_component >= 1 && m.largest_component <= walkable);
 
@@ -124,7 +124,7 @@ test_metrics_three_ambiances(void) {
             pirr_metrics_t m;
             pirr_world_metrics(&w, &m, &scr);
             for (int t = 0; t < PIRR_TILE_COUNT; t++)
-                if ((float)m.tile_counts[t] / (float)N_TILES >= 0.10f)
+                if ((float)m.n_tiles[t] / (float)N_TILES >= 0.10f)
                     seen[t] = 1;
         }
         int amb = 0;

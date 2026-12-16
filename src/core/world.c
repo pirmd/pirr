@@ -83,7 +83,7 @@ compute_chunk_summary(const pirr_world_t *w, int cx, int cy,
                 h = rlk_world_field(&w->rw, F_HUM, wx, wy);
             }
             assert(kind < PIRR_TILE_COUNT);
-            s.tile_counts[kind]++;
+            s.n_tiles[kind]++;
             if (a < s.altitude_min) s.altitude_min = a;
             if (a > s.altitude_max) s.altitude_max = a;
             if (h < s.humidity_min) s.humidity_min = h;
@@ -388,7 +388,7 @@ pirr_world_save(const pirr_world_t *w, FILE *f) {
             !rlk_serialize_write_i32(f, r->cy))
             return RLK_E_INVALID;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            if (!rlk_serialize_write_u16(f, s->tile_counts[t]))
+            if (!rlk_serialize_write_u16(f, s->n_tiles[t]))
                 return RLK_E_INVALID;
         if (!rlk_serialize_write_float(f, s->altitude_min) ||
             !rlk_serialize_write_float(f, s->altitude_max) ||
@@ -433,7 +433,7 @@ pirr_world_load(pirr_world_t *w, FILE *f) {
         if (!rlk_serialize_read_i32(f, &cx) || !rlk_serialize_read_i32(f, &cy))
             return RLK_E_INVALID;
         for (int t = 0; t < PIRR_TILE_COUNT; t++)
-            if (!rlk_serialize_read_u16(f, &s.tile_counts[t]))
+            if (!rlk_serialize_read_u16(f, &s.n_tiles[t]))
                 return RLK_E_INVALID;
         if (!rlk_serialize_read_float(f, &s.altitude_min) ||
             !rlk_serialize_read_float(f, &s.altitude_max) ||

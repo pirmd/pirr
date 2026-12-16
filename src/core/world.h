@@ -98,7 +98,7 @@ typedef struct {
  * diffs, so it can also be computed on demand; not folded into the hash
  * (the visit clock lives in the rlk record header). */
 typedef struct {
-    uint16_t tile_counts[PIRR_TILE_COUNT];  /* per-kind tile counts */
+    uint16_t n_tiles[PIRR_TILE_COUNT];  /* per-kind tile counts */
     float altitude_min, altitude_max, altitude_mean;  /* m */
     float humidity_min, humidity_max, humidity_mean;  /* 0..1 */
 } pirr_chunk_summary_t;

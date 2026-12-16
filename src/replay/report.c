@@ -25,7 +25,7 @@ pirr_replay_report_json(const pirr_report_t *rep, FILE *out) {
     fprintf(out, "    \"tiles\": {");
     for (pirr_tile_kind_t t = 0; t < PIRR_TILE_COUNT; t++)
         fprintf(out, "%s\"%s\": %d", t ? ", " : "", pirr_tile_kind_name(t),
-                met->tile_counts[t]);
+                met->n_tiles[t]);
     fprintf(out, "},\n");
     fprintf(out, "    \"water_frac\": %.6f, \"land_frac\": %.6f,\n",
             met->water_frac, met->land_frac);

@@ -30,7 +30,7 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
         counts[t]++;
     }
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        out->tile_counts[t] = (int)counts[t];
+        out->n_tiles[t] = (int)counts[t];
     out->water_frac = (float)counts[PIRR_TILE_WATER] / (float)n;
     out->land_frac =
         (float)((long)n - (long)counts[PIRR_TILE_WATER]) / (float)n;
@@ -38,7 +38,7 @@ pirr_world_metrics(const pirr_world_t *w, pirr_metrics_t *out,
     out->edge_frac = rlk_stats_edge_frac(scr->stream, W, H);
     out->pair_entropy =
         rlk_stats_pair_entropy(scr->stream, W, H, PIRR_TILE_COUNT,
-                               scr->pair_count);
+                               scr->n_pairs);
     out->n_patches =
         rlk_stats_patches(scr->stream, W, H, scr->seen, scr->stack,
                           &out->speckle_tiles);
@@ -82,7 +82,7 @@ pirr_metrics_plausible(const pirr_metrics_t *m) {
     /* n is the histogram sum: the gate is over the metrics alone. */
     int n = 0;
     for (int t = 0; t < PIRR_TILE_COUNT; t++)
-        n += m->tile_counts[t];
+        n += m->n_tiles[t];
     const float eps = 1e-6f;
     /* Generator contract only; each test is written !(x >= lo) so a
      * NaN fails. temperature is latitude-dependent, unbounded: no
@@ -94,7 +94,7 @@ pirr_metrics_plausible(const pirr_metrics_t *m) {
         return 0;
     if (!(m->fertility.min >= 0.0f) || !(m->fertility.max <= 1.0f + eps))
         return 0;
-    const int walkable = n - m->tile_counts[PIRR_TILE_WATER];
+    const int walkable = n - m->n_tiles[PIRR_TILE_WATER];
     if (m->n_components < 1 || m->n_components > walkable)
         return 0;
     /* One walkable component must cover at least 1% of the window, else
