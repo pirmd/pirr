@@ -1,8 +1,8 @@
 # Naming conventions
 
 Base C conventions (verbs, counts and sizes, argument order) live in
-rlk/doc/conventions.md, which pirr follows; this file lists only
-pirr-specific terms.
+the rlk repo's docs/conventions.md, which pirr follows; this file
+lists only pirr-specific terms.
 
 1. Accessor suffix `_anywhere`: the value is defined at any world
    position, loaded window or not, and the call never returns NULL.

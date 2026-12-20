@@ -4,7 +4,7 @@ The worldgen knobs, in game terms. Units and contracts live with the
 defines (src/core/world.h tuning block, src/core/world.c
 pirr_world_init); update this file in the same commit as any change.
 A knob change is a mechanics change: re-record the oracles with it
-(doc/devel.md, "Oracles"). Every knob reshapes the world for all
+(doc/devel.md). Every knob reshapes the world for all
 seeds at once: a seed fixes a map, the knobs fix the kind of maps.
 
 ## Terrain shape

@@ -8,15 +8,14 @@ contracts live in the src/core headers.
   together fully determine the final state, making the log
   self-contained for replay. This is a technical artifact
   (src/core/action_log.h), not a game object.
-- Logbook: the in-world counterpart (doc/pitch.md, "Memory"): a physical
+- Logbook: the in-world counterpart (doc/pitch.md): a physical
   notebook the character fills by hand; its sketches make the game's
   map.
 - State hash: the deterministic fold of seed, clock, entities, tiles and
   tile values (pirr_sim_hash). Same seed and same log give the same
   hash.
 - Golden replay: one committed action log in test/golden/ replayed by
-  make test as the cross-machine reproducibility check (doc/devel.md,
-  "Oracles").
+  make test as the cross-machine reproducibility check (doc/devel.md).
 
 World state, save and the clock:
 
@@ -32,4 +31,4 @@ World state, save and the clock:
   instead of re-evaluating every tile of a chunk.
 - Action clock: the simulation time in seconds (sim.turn). Only applied
   actions advance it, each by its cost (src/core/action.h). A day is
-  86400 s; the unit choices are in doc/architecture.md "Scales".
+  86400 s; the unit choices are in doc/architecture.md.

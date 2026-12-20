@@ -140,9 +140,9 @@ reads in days, tiles and kilos:
 ## Determinism
 
 The final state is a pure function of the seed and the action log; the
-fold is pirr_sim_hash (doc/concepts.md, "State hash"). Reference hashes
+fold is pirr_sim_hash (doc/concepts.md). Reference hashes
 live in test/golden/, replayed by make test; the never-silent rule for a
-moved hash is in doc/devel.md, "Oracles".
+moved hash is in doc/devel.md.
 
 Worldgen is IEEE-exact, with no transcendental libm and no FMA
 contraction, so hashes reproduce on any conforming machine.

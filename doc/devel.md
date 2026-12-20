@@ -111,6 +111,9 @@ code states, then read the state at the first divergent step:
 A fuzz log is self-contained too:
   ./fuzz/fuzz_robustness log SEED [STEPS] > /tmp/a.log && ./pirr-cli /tmp/a.log
 
+Report the expected hash, the obtained hash, the first divergent action
+number and a log excerpt around that action.
+
 ## Devlog captures
 
 `./pirr shots [STEP] LOG > shot.ppm` writes one P6 PPM frame
