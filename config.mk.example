@@ -5,8 +5,8 @@
 # them on the make command line.
 
 # External deps (defaults: sibling checkouts)
-#RLK_DIR = /home/lechat/devel/rlk
-#PXL_DIR = /home/lechat/devel/pxl
+#RLK_DIR = /absolute/path/to/rlk
+#PXL_DIR = /absolute/path/to/pxl
 
 # The pxl backend (x11 default, sdl) is pxl's own config: pxl/config.mk;
 # env override: PXL_BACKEND=sdl make
